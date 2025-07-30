@@ -1,147 +1,489 @@
-# 🧪 Qualix — Proof of Concept (PoC)
+# Qualix
 
-**Qualix** is a multi-tenant QA platform that helps teams generate, manage, and approve test cases using AI.
+A multi-tenant QA platform for AI-powered test case generation and management.
 
-This is a fresh, minimal, scalable PoC implementation built from scratch — no shortcuts, no legacy bloat.
+## Overview
 
----
+Qualix is a modern QA platform that helps teams generate, manage, and approve test cases using AI. Built with a clean monorepo architecture, it provides role-based access control and multi-tenant support for organizations of all sizes.
 
-## 🚀 Stack Overview
+### Key Features
 
-| Layer     | Tech Stack                                 |
-| --------- | ------------------------------------------ |
-| Frontend  | React 19.1.0 + TypeScript + Ant Design Pro |
-| Backend   | FastAPI + Python 3.11+                     |
-| Auth      | Firebase Authentication                    |
-| DB (PoC)  | Firebase Firestore / In-memory data        |
-| AI Engine | Local LLM (via FastAPI)                    |
+- **AI-Powered Test Generation**: Generate comprehensive test cases from user stories using local LLM integration
+- **Multi-Tenant Architecture**: Secure tenant isolation with role-based access control
+- **Project Management**: Organize work with projects, user stories, and test cases
+- **Approval Workflows**: Review and approve AI-generated test cases before execution
+- **Modern Tech Stack**: FastAPI backend with React TypeScript frontend
 
----
+### User Roles
 
-## 📂 Project Structure
+- `super_admin`: Platform-wide access to all tenants
+- `tenant_admin`: Organization-level management and configuration
+- `project_manager`: Project oversight and test case approval
+- `qa_engineer`: Test case creation, validation, and management
+- `viewer`: Read-only access for audit and compliance purposes
+
+## Technology Stack
+
+### Backend
+- **FastAPI** - Modern Python web framework for APIs
+- **Python 3.11+** - Backend language with async support
+- **Firebase Admin SDK** - Authentication and Firestore database
+- **Pydantic** - Data validation and schema enforcement
+- **Uvicorn** - ASGI server for production deployment
+
+### Frontend
+- **React 19.1.0** - Modern UI library with TypeScript
+- **Ant Design Pro** - Enterprise-class UI components
+- **React Router DOM** - Client-side routing
+- **Axios** - HTTP client with interceptor support
+- **Firebase Auth SDK** - Authentication session management
+
+### Database & Authentication
+- **Firebase Firestore** - NoSQL document database
+- **Firebase Authentication** - JWT tokens with custom claims
+- **Role-Based Access Control** - Enforced at both frontend and backend
+
+## Project Structure
 
 ```
 qualix/
-├── backend/                # FastAPI backend
+├── backend/                # FastAPI backend application
 │   ├── app/
-│   │   ├── main.py         # Entry point
-│   │   ├── routes/         # API routes (projects, stories, testcases)
-│   │   ├── models/         # Pydantic schemas
-│   │   └── services/       # Business logic (AI, validation)
+│   │   ├── main.py         # Application entry point
+│   │   ├── routes/         # API endpoint modules
+│   │   ├── models/         # Pydantic data schemas
+│   │   ├── services/       # Business logic layer
+│   │   └── middleware/     # Authentication and tenant middleware
 │   └── requirements.txt    # Python dependencies
 │
-├── frontend/               # React + Ant Design Pro frontend
-│   └── (coming soon)
+├── frontend/               # React TypeScript frontend
+│   ├── src/
+│   │   ├── pages/          # Route-based page components
+│   │   ├── components/     # Reusable UI components
+│   │   ├── services/       # API client functions
+│   │   ├── firebase.ts     # Firebase configuration
+│   │   └── App.tsx         # Main application component
+│   ├── .env.example        # Environment variables template
+│   └── package.json        # Frontend dependencies
 │
-└── README.md
+├── .kiro/                  # Kiro AI assistant configuration
+└── README.md               # This file
 ```
 
----
+## Getting Started
 
-## 🔑 Core Modules (PoC Phase)
+### Prerequisites
 
-| Module       | Description                                      |
-| ------------ | ------------------------------------------------ |
-| Auth         | Firebase login/register + RBAC via custom claims |
-| Project CRUD | Create, update, delete QA projects per tenant    |
-| User Stories | Add user stories inside each project             |
-| Test Cases   | Generate test cases via AI and approve/reject    |
-| AI Generator | `/generate-testcases` endpoint using LLM         |
+- **Python 3.11+** - For backend development
+- **Node.js 18+** - For frontend development
+- **Firebase Project** - For authentication and database
+- **Git** - Version control
 
----
+### Backend Setup
 
-## ⚙️ Backend Setup (FastAPI)
+1. Navigate to the backend directory:
+   ```bash
+   cd backend
+   ```
+
+2. Create and activate a Python virtual environment:
+   ```bash
+   python3 -m venv venv
+   source venv/bin/activate  # On Windows: venv\Scripts\activate
+   ```
+
+3. Install Python dependencies:
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+4. Set up environment variables:
+   ```bash
+   cp .env.example .env
+   # Edit .env with your Firebase configuration
+   ```
+
+5. Start the development server:
+   ```bash
+   uvicorn app.main:app --reload --port 8000
+   ```
+
+The backend API will be available at:
+- **API**: http://localhost:8000
+- **Interactive Docs**: http://localhost:8000/docs
+- **ReDoc**: http://localhost:8000/redoc
+
+### Frontend Setup
+
+1. Navigate to the frontend directory:
+   ```bash
+   cd frontend
+   ```
+
+2. Install Node.js dependencies:
+   ```bash
+   npm install
+   ```
+
+3. Set up environment variables:
+   ```bash
+   cp .env.example .env
+   # Edit .env with your Firebase configuration
+   ```
+
+4. Start the development server:
+   ```bash
+   npm start
+   ```
+
+The frontend application will be available at http://localhost:3000
+
+### Firebase Configuration
+
+1. Create a new Firebase project at https://console.firebase.google.com
+2. Enable Authentication with Email/Password provider
+3. Create a Firestore database in production mode
+4. Generate service account credentials for the backend
+5. Get web app configuration for the frontend
+6. Update environment variables in both backend and frontend
+
+## Development Workflow
+
+### Code Organization
+
+- **Backend**: Follow FastAPI best practices with clear separation between routes, models, services, and middleware
+- **Frontend**: Use React functional components with TypeScript, organized by pages and reusable components
+- **API Design**: RESTful endpoints with consistent naming and response formats
+- **Database**: Document-based structure with tenant isolation
+
+### Development Environment Setup
+
+#### Prerequisites Verification
+Before starting development, ensure you have the required tools installed:
 
 ```bash
-# Navigate to backend
+# Check Python version (3.11+ required)
+python3 --version
+
+# Check Node.js version (18+ required)
+node --version
+
+# Check npm version
+npm --version
+
+# Check Git version
+git --version
+```
+
+#### Environment Variables Setup
+
+**Backend Environment (.env)**
+```bash
+# Copy the example file
+cd backend
+cp .env.example .env
+
+# Required variables:
+FIREBASE_PROJECT_ID=your-project-id
+FIREBASE_PRIVATE_KEY_ID=your-private-key-id
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+FIREBASE_CLIENT_EMAIL=your-service-account@your-project.iam.gserviceaccount.com
+FIREBASE_CLIENT_ID=your-client-id
+FIREBASE_AUTH_URI=https://accounts.google.com/o/oauth2/auth
+FIREBASE_TOKEN_URI=https://oauth2.googleapis.com/token
+```
+
+**Frontend Environment (.env.local)**
+```bash
+# Copy the example file
+cd frontend
+cp .env.example .env.local
+
+# Required variables:
+REACT_APP_FIREBASE_API_KEY=your-api-key
+REACT_APP_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
+REACT_APP_FIREBASE_PROJECT_ID=your-project-id
+REACT_APP_FIREBASE_STORAGE_BUCKET=your-project.appspot.com
+REACT_APP_FIREBASE_MESSAGING_SENDER_ID=123456789
+REACT_APP_FIREBASE_APP_ID=1:123456789:web:abcdef123456
+REACT_APP_API_BASE_URL=http://localhost:8000
+```
+
+### Development Commands
+
+#### Backend Development
+```bash
+# Navigate to backend directory
 cd backend
 
-# Create virtual environment
+# Create virtual environment (first time only)
 python3 -m venv venv
-source venv/bin/activate
 
-# Install dependencies
+# Activate virtual environment
+source venv/bin/activate  # macOS/Linux
+# or
+venv\Scripts\activate     # Windows
+
+# Install/update dependencies
 pip install -r requirements.txt
 
-# Run FastAPI server
+# Start development server with auto-reload
 uvicorn app.main:app --reload --port 8000
+
+# Start with specific host (for network access)
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+
+# Run with debug logging
+uvicorn app.main:app --reload --port 8000 --log-level debug
 ```
 
-> API will be available at: [http://localhost:8000](http://localhost:8000)\
-> Swagger Docs: [http://localhost:8000/docs](http://localhost:8000/docs)
-
----
-
-## 🌐 Frontend Setup (React + AntD Pro)
-
+#### Frontend Development
 ```bash
-# Navigate to frontend
+# Navigate to frontend directory
 cd frontend
 
 # Install dependencies
 npm install
 
-# Start dev server
+# Start development server
 npm start
+
+# Start on specific port
+PORT=3001 npm start
+
+# Build for production
+npm run build
+
+# Serve production build locally
+npm run serve
 ```
 
-> App runs on [http://localhost:3000](http://localhost:3000)\
-> Make sure Firebase Auth is correctly initialized.
+### Common Development Tasks
 
----
+#### Running Tests
+```bash
+# Backend tests
+cd backend
+source venv/bin/activate
+python -m pytest                    # Run all tests
+python -m pytest -v                 # Verbose output
+python -m pytest tests/test_auth.py # Run specific test file
+python -m pytest -k "test_login"    # Run tests matching pattern
 
-## 🔐 Firebase Configuration
-
-Create a `.env` file in `frontend/`:
-
-```env
-REACT_APP_FIREBASE_API_KEY=your_firebase_key
-REACT_APP_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
-REACT_APP_FIREBASE_PROJECT_ID=your_project_id
-REACT_APP_API_URL=http://localhost:8000
+# Frontend tests
+cd frontend
+npm test                            # Interactive test runner
+npm test -- --coverage             # Run with coverage report
+npm test -- --watchAll=false       # Run once and exit
 ```
 
----
+#### Code Quality and Formatting
+```bash
+# Backend code quality
+cd backend
+source venv/bin/activate
 
-## 🤖 AI Test Generation (Backend)
+# Install development tools (if not in requirements.txt)
+pip install black isort flake8 mypy
 
-The FastAPI backend will expose:
+# Format code
+black app/                          # Format Python code
+isort app/                          # Sort imports
 
-```http
-POST /generate-testcases
+# Lint code
+flake8 app/                         # Check style issues
+mypy app/                           # Type checking
+
+# Frontend code quality
+cd frontend
+
+# Format code (if prettier is configured)
+npm run format                      # Format TypeScript/JavaScript
+npm run lint                        # Run ESLint
+npm run lint:fix                    # Fix auto-fixable lint issues
 ```
 
-Send a payload with user story content. The response will be a set of structured test cases (title, steps, expected result).
+#### Database Management
 
----
+**Firestore Collections Structure:**
+- `tenants/{tenantId}` - Tenant configuration and settings
+- `users/{userId}` - User profiles and role assignments
+- `projects/{projectId}` - Project information and metadata
+- `user-stories/{storyId}` - User story details and acceptance criteria
+- `test-cases/{testCaseId}` - Generated and manual test cases
 
-## 📌 Status
+**Database Seeding:**
+```bash
+# Navigate to backend directory
+cd backend
+source venv/bin/activate
 
-- ✅ Clean architecture defined
-- ✅ Stack finalized
-- 🔄 Firebase Auth integration in progress
-- 🔄 Frontend scaffolding in progress
-- 🔄 AI integration (local LLM or mock)
+# Run comprehensive seeding script
+python scripts/seed_firestore.py
 
----
+# Run quick seeding for development
+python scripts/quick_seed.py
 
-## 🧠 Developer Goals
+# Check setup status
+python scripts/setup_summary.py
+```
 
-This project is intentionally designed to:
+#### Development Debugging
 
-- Be minimal, readable, and modern
-- Build features incrementally, with clean boundaries
-- Separate backend logic from frontend UI
-- Use real auth and real data flows (no hardcoded hacks)
+**Backend Debugging:**
+```bash
+# Start with debug mode
+cd backend
+source venv/bin/activate
+uvicorn app.main:app --reload --port 8000 --log-level debug
 
----
+# Check API documentation
+# Visit: http://localhost:8000/docs (Swagger UI)
+# Visit: http://localhost:8000/redoc (ReDoc)
 
-## 🛠 Todo (Next Steps)
+# Test API endpoints
+curl -X GET "http://localhost:8000/health"
+```
 
--
+**Frontend Debugging:**
+```bash
+# Start with debug information
+cd frontend
+REACT_APP_DEBUG=true npm start
 
----
+# Build and analyze bundle
+npm run build
+npm run analyze  # If configured
+```
 
-Happy testing! 🚀\
-**Qualix — Built right, from the start.**
+### Git Workflow
 
+#### Branch Management
+```bash
+# Create feature branch
+git checkout -b feature/your-feature-name
+
+# Create bugfix branch
+git checkout -b bugfix/issue-description
+
+# Switch between branches
+git checkout main
+git checkout feature/your-feature-name
+```
+
+#### Commit Guidelines
+```bash
+# Stage changes
+git add .
+
+# Commit with descriptive message
+git commit -m "feat: add user authentication middleware"
+git commit -m "fix: resolve CORS issue in API endpoints"
+git commit -m "docs: update README with setup instructions"
+
+# Push to remote
+git push origin feature/your-feature-name
+```
+
+### Troubleshooting
+
+#### Common Backend Issues
+- **Port already in use**: Change port with `--port 8001`
+- **Module not found**: Ensure virtual environment is activated
+- **Firebase connection**: Verify environment variables and service account key
+- **CORS errors**: Check CORS configuration in `main.py`
+
+#### Common Frontend Issues
+- **Node modules issues**: Delete `node_modules` and run `npm install`
+- **Port conflicts**: Set `PORT=3001` environment variable
+- **Build failures**: Clear cache with `npm start -- --reset-cache`
+- **Firebase auth errors**: Verify Firebase configuration in `.env.local`
+
+#### Development Helper Script
+
+The backend includes a development helper script for common tasks:
+
+```bash
+# Navigate to backend directory
+cd backend
+
+# Set up development environment
+python scripts/dev_helper.py setup
+
+# Format code
+python scripts/dev_helper.py format
+
+# Lint code
+python scripts/dev_helper.py lint
+
+# Run tests
+python scripts/dev_helper.py test
+
+# Seed database
+python scripts/dev_helper.py seed
+
+# Start development server
+python scripts/dev_helper.py start
+
+# Check development setup
+python scripts/dev_helper.py check
+
+# Run all tasks (format, lint, test)
+python scripts/dev_helper.py all
+```
+
+#### Performance Monitoring
+```bash
+# Backend performance
+cd backend
+pip install uvicorn[standard]  # Includes performance dependencies
+
+# Frontend performance
+cd frontend
+npm run build
+npm run analyze  # If bundle analyzer is configured
+```
+
+### API Endpoints
+
+#### Authentication
+- `POST /auth/login` - User authentication
+- `POST /auth/logout` - User logout
+- `GET /auth/me` - Current user profile
+
+#### Projects
+- `GET /projects` - List user's projects
+- `POST /projects` - Create new project
+- `GET /projects/{id}` - Get project details
+- `PUT /projects/{id}` - Update project
+- `DELETE /projects/{id}` - Delete project
+
+#### User Stories
+- `GET /projects/{id}/user-stories` - List project user stories
+- `POST /projects/{id}/user-stories` - Create user story
+- `PUT /user-stories/{id}` - Update user story
+- `DELETE /user-stories/{id}` - Delete user story
+
+#### Test Cases
+- `GET /user-stories/{id}/test-cases` - List story test cases
+- `POST /generate-testcases` - Generate test cases with AI
+- `PUT /test-cases/{id}` - Update test case
+- `DELETE /test-cases/{id}` - Delete test case
+
+## Contributing
+
+1. Fork the repository
+2. Create a feature branch: `git checkout -b feature/your-feature-name`
+3. Make your changes following the coding standards
+4. Add tests for new functionality
+5. Commit your changes: `git commit -m 'Add some feature'`
+6. Push to the branch: `git push origin feature/your-feature-name`
+7. Submit a pull request
+
+## License
+
+This project is licensed under the MIT License - see the LICENSE file for details.
+
+## Support
+
+For questions and support, please open an issue in the GitHub repository.

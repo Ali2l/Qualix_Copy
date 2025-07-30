@@ -1,0 +1,143 @@
+"""
+FastAPI application entry point for Qualix QA platform.
+
+This module creates the FastAPI application with proper CORS configuration,
+middleware setup, and basic health check endpoint.
+"""
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+import uvicorn
+from datetime import datetime
+import logging
+from .routes import register_routes
+from .middleware.auth_middleware import AuthMiddleware
+from .middleware.tenant_middleware import TenantMiddleware
+
+# Configure logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+
+def create_app() -> FastAPI:
+    """
+    Application factory that creates and configures the FastAPI application.
+    
+    Returns:
+        FastAPI: Configured FastAPI application instance
+    """
+    app = FastAPI(
+        title="Qualix API",
+        description="Multi-tenant QA platform with AI-powered test case generation",
+        version="1.0.0",
+        docs_url="/docs",
+        redoc_url="/redoc"
+    )
+    
+    # Configure CORS for frontend integration
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://localhost:3000",  # React development server
+            "http://127.0.0.1:3000",  # Alternative localhost
+        ],
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["*"],
+    )
+    
+    # Initialize middleware instances
+    auth_middleware = AuthMiddleware()
+    tenant_middleware = TenantMiddleware()
+    
+    # Add custom middleware for authentication and tenant isolation
+    @app.middleware("http")
+    async def auth_and_tenant_middleware(request: Request, call_next):
+        """
+        Combined middleware for authentication and tenant isolation.
+        
+        This middleware runs authentication first, then tenant isolation,
+        before passing the request to the route handler.
+        """
+        try:
+            # Skip auth for development testing
+            import os
+            if os.getenv("SKIP_AUTH", "false").lower() == "true":
+                # Set dummy user context for testing
+                request.state.user = {
+                    "uid": "test-user-001",
+                    "email": "test@example.com",
+                    "tenant_id": "tenant-001",
+                    "role": "project_manager"
+                }
+            else:
+                # Step 1: Authentication middleware
+                await auth_middleware(request)
+                
+                # Step 2: Tenant middleware (only if user is authenticated)
+                await tenant_middleware(request)
+            
+            # Process the request
+            response = await call_next(request)
+            return response
+            
+        except Exception as e:
+            logger.error(f"Middleware error: {e}")
+            # Re-raise the exception to be handled by FastAPI's exception handlers
+            raise
+    
+    # Health check endpoint
+    @app.get("/health", tags=["Health"])
+    async def health_check():
+        """
+        Health check endpoint to verify API availability.
+        
+        Returns:
+            dict: Health status with timestamp
+        """
+        return JSONResponse(
+            status_code=200,
+            content={
+                "status": "healthy",
+                "timestamp": datetime.utcnow().isoformat(),
+                "service": "qualix-api",
+                "version": "1.0.0"
+            }
+        )
+    
+    # Root endpoint
+    @app.get("/", tags=["Root"])
+    async def root():
+        """
+        Root endpoint providing API information.
+        
+        Returns:
+            dict: API welcome message and documentation links
+        """
+        return {
+            "message": "Welcome to Qualix API",
+            "documentation": "/docs",
+            "health": "/health",
+            "version": "1.0.0"
+        }
+    
+    # Register all API routes
+    register_routes(app)
+    
+    return app
+
+
+# Create the application instance
+app = create_app()
+
+
+if __name__ == "__main__":
+    # Development server configuration
+    uvicorn.run(
+        "main:app",
+        host="0.0.0.0",
+        port=8000,
+        reload=True,
+        log_level="info"
+    )

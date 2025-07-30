@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Allow authenticated users to access their tenant's data
+    match /tenants/{tenantId} {
+      allow read, write: if request.auth != null && 
+        request.auth.token.tenant_id == tenantId;
+      
+      // Projects within tenant
+      match /projects/{projectId} {
+        allow read, write: if request.auth != null && 
+          request.auth.token.tenant_id == tenantId;
+      }
+      
+      // User stories within tenant
+      match /user-stories/{storyId} {
+        allow read, write: if request.auth != null && 
+          request.auth.token.tenant_id == tenantId;
+      }
+      
+      // Test cases within tenant
+      match /test-cases/{testCaseId} {
+        allow read, write: if request.auth != null && 
+          request.auth.token.tenant_id == tenantId;
+      }
+    }
+    
+    // Global collections (accessible by super admins)
+    match /users/{userId} {
+      allow read, write: if request.auth != null && 
+        (request.auth.uid == userId || 
+         request.auth.token.role == 'super_admin');
+    }
+  }
+}
