@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { PageContainer } from '@ant-design/pro-components';
 import { Card, Button, Table, Space, Tag, message, Spin, Input, Select, Row, Col, Empty, Drawer } from 'antd';
-import { PlusOutlined, EyeOutlined, EditOutlined, SearchOutlined } from '@ant-design/icons';
+import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, SearchOutlined } from '@ant-design/icons';
 import { useAuth } from '../../contexts/AuthContext';
 import { projectsService, Project, GetProjectsParams } from '../../services/projects';
-import ProjectForm, { CreateProjectFormData } from '../../components/projects/ProjectForm';
+import ProjectForm, { CreateProjectFormData, EditProjectFormData } from '../../components/projects/ProjectForm';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 
 const ProjectsListPage: React.FC = () => {
   const { currentUser, hasAnyRole } = useAuth();
@@ -34,6 +35,9 @@ const ProjectsListPage: React.FC = () => {
     create: false,
     edit: false
   });
+  
+  // Selected project for editing
+  const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   
   // Form loading state
   const [formLoading, setFormLoading] = useState(false);
@@ -160,7 +164,7 @@ const ProjectsListPage: React.FC = () => {
       setFormLoading(true);
       const response = await projectsService.createProject(formData);
       
-      if (response.success) {
+      if (response.data) {
         message.success('Project created successfully');
         setDrawers(prev => ({ ...prev, create: false }));
         // Refresh the projects list
@@ -177,6 +181,66 @@ const ProjectsListPage: React.FC = () => {
     }
   };
 
+  // Handle edit project
+  const handleEditProject = async (formData: EditProjectFormData) => {
+    if (!selectedProject) {
+      message.error('No project selected for editing');
+      return;
+    }
+
+    try {
+      setFormLoading(true);
+      const response = await projectsService.updateProject(selectedProject.id, formData);
+      
+      if (response.data) {
+        message.success('Project updated successfully');
+        setDrawers(prev => ({ ...prev, edit: false }));
+        setSelectedProject(null);
+        // Refresh the projects list
+        fetchProjects(pagination.current, pagination.pageSize, filters.search, filters.status, filters.sortBy, filters.sortOrder);
+      } else {
+        throw new Error(response.message || 'Failed to update project');
+      }
+    } catch (error: any) {
+      console.error('Error updating project:', error);
+      message.error(error.message || 'Failed to update project. Please try again.');
+      throw error; // Re-throw to prevent form from closing
+    } finally {
+      setFormLoading(false);
+    }
+  };
+
+  // Handle delete project
+  const handleDeleteProject = async (project: Project) => {
+    ConfirmDialog.delete({
+      title: 'Delete Project',
+      content: (
+        <div>
+          <p>Are you sure you want to delete the project <strong>"{project.name}"</strong>?</p>
+          <p>This action will archive the project and it can be restored later if needed. All associated user stories and test cases will be preserved.</p>
+        </div>
+      ),
+      okText: 'Delete Project',
+      cancelText: 'Cancel',
+      onConfirm: async () => {
+        try {
+          const response = await projectsService.deleteProject(project.id);
+          
+          if (response.data !== undefined) {
+            message.success(`Project "${project.name}" has been deleted successfully`);
+            // Refresh the projects list
+            fetchProjects(pagination.current, pagination.pageSize, filters.search, filters.status, filters.sortBy, filters.sortOrder);
+          } else {
+            throw new Error(response.message || 'Failed to delete project');
+          }
+        } catch (error: any) {
+          console.error('Error deleting project:', error);
+          message.error(error.message || 'Failed to delete project. Please try again.');
+        }
+      }
+    });
+  };
+
   // Handle drawer open/close
   const handleOpenCreateDrawer = () => {
     setDrawers(prev => ({ ...prev, create: true }));
@@ -184,6 +248,16 @@ const ProjectsListPage: React.FC = () => {
 
   const handleCloseCreateDrawer = () => {
     setDrawers(prev => ({ ...prev, create: false }));
+  };
+
+  const handleOpenEditDrawer = (project: Project) => {
+    setSelectedProject(project);
+    setDrawers(prev => ({ ...prev, edit: true }));
+  };
+
+  const handleCloseEditDrawer = () => {
+    setDrawers(prev => ({ ...prev, edit: false }));
+    setSelectedProject(null);
   };
 
   // Cleanup debounced searches on unmount
@@ -288,9 +362,19 @@ const ProjectsListPage: React.FC = () => {
             <Button 
               type="link" 
               icon={<EditOutlined />}
-              onClick={() => console.log('Edit project:', record.id)}
+              onClick={() => handleOpenEditDrawer(record)}
             >
               Edit
+            </Button>
+          )}
+          {hasAnyRole(['tenant_admin', 'super_admin']) && (
+            <Button 
+              type="link" 
+              icon={<DeleteOutlined />}
+              danger
+              onClick={() => handleDeleteProject(record)}
+            >
+              Delete
             </Button>
           )}
         </Space>
@@ -404,6 +488,30 @@ const ProjectsListPage: React.FC = () => {
           onCancel={handleCloseCreateDrawer}
           loading={formLoading}
         />
+      </Drawer>
+
+      {/* Edit Project Drawer */}
+      <Drawer
+        title="Edit Project"
+        width={600}
+        open={drawers.edit}
+        onClose={handleCloseEditDrawer}
+        destroyOnClose
+        styles={{
+          body: {
+            paddingBottom: 80,
+          },
+        }}
+      >
+        {selectedProject && (
+          <ProjectForm
+            mode="edit"
+            initialValues={selectedProject}
+            onSubmit={handleEditProject}
+            onCancel={handleCloseEditDrawer}
+            loading={formLoading}
+          />
+        )}
       </Drawer>
     </PageContainer>
   );

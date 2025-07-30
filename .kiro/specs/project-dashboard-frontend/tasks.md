@@ -32,7 +32,7 @@
     - Write unit tests using Jest + React Testing Library for filter functionality and state management
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 8.1_
 
-  - [ ] 3.2 Add create project functionality with drawer modal
+  - [x] 3.2 Add create project functionality with drawer modal
     - Implement "Create Project" button with role-based visibility
     - Create drawer modal that opens ProjectForm component for new projects
     - Add form submission logic that calls projects service create method
@@ -40,7 +40,7 @@
     - Write integration tests using Jest + React Testing Library for create project workflow
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5_
 
-  - [ ] 3.3 Add edit project functionality with pre-populated drawer
+  - [x] 3.3 Add edit project functionality with pre-populated drawer
     - Add "Edit" action buttons to table rows with role-based visibility
     - Implement edit drawer that pre-populates ProjectForm with existing data
     - Add form submission logic that calls projects service update method
@@ -48,7 +48,7 @@
     - Write integration tests using Jest + React Testing Library for edit project workflow
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5_
 
-  - [ ] 3.4 Add delete project functionality with confirmation dialog
+  - [x] 3.4 Add delete project functionality with confirmation dialog
     - Add "Delete" action buttons for tenant_admin and super_admin roles only
     - Implement confirmation dialog using existing ConfirmDialog component
     - Add delete logic that calls projects service delete method
@@ -62,7 +62,6 @@
   - Implement proper access control for qa_engineer (read-only) and viewer (no access) roles
   - Add role-based messaging and tooltips to explain permission restrictions
   - Write unit tests using Jest + React Testing Library for role-based rendering logic and access control
-  - ⏱️ Estimated: 1d - 🏷️ Priority: High
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5
 
 - [ ] 5. Add comprehensive error handling and loading states

@@ -15,13 +15,12 @@ jest.mock('../../../services/projects', () => ({
 
 // Mock the auth context
 jest.mock('../../../contexts/AuthContext', () => ({
-  useAuth: () => ({
-    currentUser: { uid: 'user1', email: 'test@example.com' },
-    hasAnyRole: jest.fn(),
-    loading: false,
-    signOut: jest.fn()
-  })
+  useAuth: jest.fn()
 }));
+
+// Import after mocking
+import { useAuth } from '../../../contexts/AuthContext';
+const mockUseAuth = useAuth as jest.MockedFunction<typeof useAuth>;
 
 // Mock antd message
 jest.mock('antd', () => ({
@@ -33,31 +32,29 @@ jest.mock('antd', () => ({
 }));
 
 // Mock ProjectForm component to avoid complex form testing
-const MockProjectForm = jest.fn(({ onSubmit, onCancel, loading }) => (
-  <div data-testid="project-form">
-    <button 
-      data-testid="form-submit" 
-      onClick={() => onSubmit({ name: 'Test Project', status: 'active', priority: 'medium' })}
-      disabled={loading}
-    >
-      {loading ? 'Creating...' : 'Create Project'}
-    </button>
-    <button data-testid="form-cancel" onClick={onCancel}>
-      Cancel
-    </button>
-  </div>
-));
-
 jest.mock('../../../components/projects/ProjectForm', () => ({
   __esModule: true,
-  default: MockProjectForm
+  default: jest.fn(({ onSubmit, onCancel, loading }) => (
+    <div data-testid="project-form">
+      <button
+        data-testid="form-submit"
+        onClick={() => onSubmit({ name: 'Test Project', status: 'active', priority: 'medium' })}
+        disabled={loading}
+      >
+        {loading ? 'Creating...' : 'Create Project'}
+      </button>
+      <button data-testid="form-cancel" onClick={onCancel}>
+        Cancel
+      </button>
+    </div>
+  ))
 }));
 
 // Import the component after mocking
 import ProjectsListPage from '../ProjectsListPage';
 import { message } from 'antd';
 import { projectsService } from '../../../services/projects';
-import { useAuth } from '../../../contexts/AuthContext';
+import MockProjectForm from '../../../components/projects/ProjectForm';
 
 // Mock projects data
 const mockProjects = [
@@ -98,19 +95,39 @@ const TestWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 describe('ProjectsListPage - Create Project Functionality', () => {
   const mockCreateProject = projectsService.createProject as jest.MockedFunction<typeof projectsService.createProject>;
   const mockGetProjects = projectsService.getProjects as jest.MockedFunction<typeof projectsService.getProjects>;
-  const mockCancelPendingSearches = projectsService.cancelPendingSearches as jest.MockedFunction<typeof projectsService.cancelPendingSearches>;
-  const mockHasAnyRole = (useAuth as jest.MockedFunction<typeof useAuth>)().hasAnyRole as jest.MockedFunction<any>;
+  const mockProjectsService = projectsService as jest.Mocked<typeof projectsService>;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    
-    // Default mocks
-    mockHasAnyRole.mockReturnValue(true);
+
+    // Default auth mock
+    mockUseAuth.mockReturnValue({
+      currentUser: {
+        uid: 'user1',
+        email: 'test@example.com',
+        displayName: 'Test User',
+        photoURL: null,
+        emailVerified: true,
+        getIdToken: jest.fn(),
+        getIdTokenResult: jest.fn()
+      },
+      hasAnyRole: jest.fn().mockReturnValue(true),
+      hasRole: jest.fn(),
+      loading: false,
+      login: jest.fn(),
+      register: jest.fn(),
+      logout: jest.fn()
+    });
+
+    // Default service mock
     mockGetProjects.mockResolvedValue(mockApiResponse);
+    mockProjectsService.getProjectsDebounced.mockResolvedValue(mockApiResponse);
+    mockProjectsService.cancelPendingSearches.mockImplementation(() => { });
     mockCreateProject.mockResolvedValue({
       data: {
         id: '2',
         name: 'Test Project',
+        description: 'Test project description',
         status: 'active',
         priority: 'medium',
         tenant_id: 'tenant1',
@@ -118,15 +135,31 @@ describe('ProjectsListPage - Create Project Functionality', () => {
         created_at: '2024-01-02T00:00:00Z',
         updated_at: '2024-01-02T00:00:00Z'
       },
-      success: true,
+      status: 'success' as const,
       message: 'Project created successfully'
     });
   });
 
   describe('Create Button Visibility', () => {
     it('should show create button for authorized roles', async () => {
-      mockHasAnyRole.mockReturnValue(true);
-      
+      mockUseAuth.mockReturnValue({
+        currentUser: {
+          uid: 'user1',
+          email: 'test@example.com',
+          displayName: 'Test User',
+          photoURL: null,
+          emailVerified: true,
+          getIdToken: jest.fn(),
+          getIdTokenResult: jest.fn()
+        },
+        hasAnyRole: jest.fn().mockReturnValue(true),
+        hasRole: jest.fn(),
+        loading: false,
+        login: jest.fn(),
+        register: jest.fn(),
+        logout: jest.fn()
+      });
+
       render(
         <TestWrapper>
           <ProjectsListPage />
@@ -139,8 +172,24 @@ describe('ProjectsListPage - Create Project Functionality', () => {
     });
 
     it('should hide create button for unauthorized roles', async () => {
-      mockHasAnyRole.mockReturnValue(false);
-      
+      mockUseAuth.mockReturnValue({
+        currentUser: {
+          uid: 'user1',
+          email: 'test@example.com',
+          displayName: 'Test User',
+          photoURL: null,
+          emailVerified: true,
+          getIdToken: jest.fn(),
+          getIdTokenResult: jest.fn()
+        },
+        hasAnyRole: jest.fn().mockReturnValue(false),
+        hasRole: jest.fn(),
+        loading: false,
+        login: jest.fn(),
+        register: jest.fn(),
+        logout: jest.fn()
+      });
+
       render(
         <TestWrapper>
           <ProjectsListPage />
@@ -160,7 +209,8 @@ describe('ProjectsListPage - Create Project Functionality', () => {
       );
 
       await waitFor(() => {
-        expect(mockHasAnyRole).toHaveBeenCalledWith(['project_manager', 'tenant_admin', 'super_admin']);
+        const mockAuth = mockUseAuth.mock.results[0].value;
+        expect(mockAuth.hasAnyRole).toHaveBeenCalledWith(['project_manager', 'tenant_admin', 'super_admin']);
       });
     });
   });
@@ -168,8 +218,25 @@ describe('ProjectsListPage - Create Project Functionality', () => {
   describe('Create Drawer Functionality', () => {
     it('should open create drawer when create button is clicked', async () => {
       const user = userEvent.setup();
-      mockHasAnyRole.mockReturnValue(true);
-      
+      const mockHasAnyRole = jest.fn().mockReturnValue(true);
+      mockUseAuth.mockReturnValue({
+        currentUser: {
+          uid: 'user1',
+          email: 'test@example.com',
+          displayName: 'Test User',
+          photoURL: null,
+          emailVerified: true,
+          getIdToken: jest.fn(),
+          getIdTokenResult: jest.fn()
+        },
+        hasAnyRole: mockHasAnyRole,
+        hasRole: jest.fn(),
+        loading: false,
+        login: jest.fn(),
+        register: jest.fn(),
+        logout: jest.fn()
+      });
+
       render(
         <TestWrapper>
           <ProjectsListPage />
@@ -191,8 +258,25 @@ describe('ProjectsListPage - Create Project Functionality', () => {
 
     it('should close create drawer when cancel is clicked', async () => {
       const user = userEvent.setup();
-      mockHasAnyRole.mockReturnValue(true);
-      
+      const mockHasAnyRole = jest.fn().mockReturnValue(true);
+      mockUseAuth.mockReturnValue({
+        currentUser: {
+          uid: 'user1',
+          email: 'test@example.com',
+          displayName: 'Test User',
+          photoURL: null,
+          emailVerified: true,
+          getIdToken: jest.fn(),
+          getIdTokenResult: jest.fn()
+        },
+        hasAnyRole: mockHasAnyRole,
+        hasRole: jest.fn(),
+        loading: false,
+        login: jest.fn(),
+        register: jest.fn(),
+        logout: jest.fn()
+      });
+
       render(
         <TestWrapper>
           <ProjectsListPage />
@@ -220,8 +304,25 @@ describe('ProjectsListPage - Create Project Functionality', () => {
 
     it('should close drawer when clicking outside (onClose)', async () => {
       const user = userEvent.setup();
-      mockHasAnyRole.mockReturnValue(true);
-      
+      const mockHasAnyRole = jest.fn().mockReturnValue(true);
+      mockUseAuth.mockReturnValue({
+        currentUser: {
+          uid: 'user1',
+          email: 'test@example.com',
+          displayName: 'Test User',
+          photoURL: null,
+          emailVerified: true,
+          getIdToken: jest.fn(),
+          getIdTokenResult: jest.fn()
+        },
+        hasAnyRole: mockHasAnyRole,
+        hasRole: jest.fn(),
+        loading: false,
+        login: jest.fn(),
+        register: jest.fn(),
+        logout: jest.fn()
+      });
+
       render(
         <TestWrapper>
           <ProjectsListPage />
@@ -251,8 +352,25 @@ describe('ProjectsListPage - Create Project Functionality', () => {
   describe('Project Creation Process', () => {
     it('should create project successfully and refresh list', async () => {
       const user = userEvent.setup();
-      mockHasAnyRole.mockReturnValue(true);
-      
+      const mockHasAnyRole = jest.fn().mockReturnValue(true);
+      mockUseAuth.mockReturnValue({
+        currentUser: {
+          uid: 'user1',
+          email: 'test@example.com',
+          displayName: 'Test User',
+          photoURL: null,
+          emailVerified: true,
+          getIdToken: jest.fn(),
+          getIdTokenResult: jest.fn()
+        },
+        hasAnyRole: mockHasAnyRole,
+        hasRole: jest.fn(),
+        loading: false,
+        login: jest.fn(),
+        register: jest.fn(),
+        logout: jest.fn()
+      });
+
       render(
         <TestWrapper>
           <ProjectsListPage />
@@ -294,9 +412,26 @@ describe('ProjectsListPage - Create Project Functionality', () => {
 
     it('should handle project creation failure', async () => {
       const user = userEvent.setup();
-      mockHasAnyRole.mockReturnValue(true);
+      const mockHasAnyRole = jest.fn().mockReturnValue(true);
+      mockUseAuth.mockReturnValue({
+        currentUser: {
+          uid: 'user1',
+          email: 'test@example.com',
+          displayName: 'Test User',
+          photoURL: null,
+          emailVerified: true,
+          getIdToken: jest.fn(),
+          getIdTokenResult: jest.fn()
+        },
+        hasAnyRole: mockHasAnyRole,
+        hasRole: jest.fn(),
+        loading: false,
+        login: jest.fn(),
+        register: jest.fn(),
+        logout: jest.fn()
+      });
       mockCreateProject.mockRejectedValue(new Error('Creation failed'));
-      
+
       render(
         <TestWrapper>
           <ProjectsListPage />
@@ -324,15 +459,32 @@ describe('ProjectsListPage - Create Project Functionality', () => {
       expect(screen.getByText('Create New Project')).toBeInTheDocument();
     });
 
-    it('should handle API response with success: false', async () => {
+    it('should handle API response with no data', async () => {
       const user = userEvent.setup();
-      mockHasAnyRole.mockReturnValue(true);
+      const mockHasAnyRole = jest.fn().mockReturnValue(true);
+      mockUseAuth.mockReturnValue({
+        currentUser: {
+          uid: 'user1',
+          email: 'test@example.com',
+          displayName: 'Test User',
+          photoURL: null,
+          emailVerified: true,
+          getIdToken: jest.fn(),
+          getIdTokenResult: jest.fn()
+        },
+        hasAnyRole: mockHasAnyRole,
+        hasRole: jest.fn(),
+        loading: false,
+        login: jest.fn(),
+        register: jest.fn(),
+        logout: jest.fn()
+      });
       mockCreateProject.mockResolvedValue({
-        data: null,
-        success: false,
+        data: null as any,
+        status: 'error' as const,
         message: 'Validation error'
       });
-      
+
       render(
         <TestWrapper>
           <ProjectsListPage />
@@ -362,17 +514,44 @@ describe('ProjectsListPage - Create Project Functionality', () => {
 
     it('should show loading state during project creation', async () => {
       const user = userEvent.setup();
-      mockHasAnyRole.mockReturnValue(true);
-      
+      const mockHasAnyRole = jest.fn().mockReturnValue(true);
+      mockUseAuth.mockReturnValue({
+        currentUser: {
+          uid: 'user1',
+          email: 'test@example.com',
+          displayName: 'Test User',
+          photoURL: null,
+          emailVerified: true,
+          getIdToken: jest.fn(),
+          getIdTokenResult: jest.fn()
+        },
+        hasAnyRole: mockHasAnyRole,
+        hasRole: jest.fn(),
+        loading: false,
+        login: jest.fn(),
+        register: jest.fn(),
+        logout: jest.fn()
+      });
+
       // Mock a delayed response
       mockCreateProject.mockImplementation(
         () => new Promise(resolve => setTimeout(() => resolve({
-          data: { id: '2', name: 'Test Project' },
-          success: true,
+          data: {
+            id: '2',
+            name: 'Test Project',
+            description: 'Test project description',
+            status: 'active',
+            priority: 'medium',
+            tenant_id: 'tenant1',
+            created_by: 'user1',
+            created_at: '2024-01-02T00:00:00Z',
+            updated_at: '2024-01-02T00:00:00Z'
+          },
+          status: 'success' as const,
           message: 'Success'
         }), 100))
       );
-      
+
       render(
         <TestWrapper>
           <ProjectsListPage />
@@ -405,8 +584,25 @@ describe('ProjectsListPage - Create Project Functionality', () => {
   describe('Form Integration', () => {
     it('should pass correct props to ProjectForm', async () => {
       const user = userEvent.setup();
-      mockHasAnyRole.mockReturnValue(true);
-      
+      const mockHasAnyRole = jest.fn().mockReturnValue(true);
+      mockUseAuth.mockReturnValue({
+        currentUser: {
+          uid: 'user1',
+          email: 'test@example.com',
+          displayName: 'Test User',
+          photoURL: null,
+          emailVerified: true,
+          getIdToken: jest.fn(),
+          getIdTokenResult: jest.fn()
+        },
+        hasAnyRole: mockHasAnyRole,
+        hasRole: jest.fn(),
+        loading: false,
+        login: jest.fn(),
+        register: jest.fn(),
+        logout: jest.fn()
+      });
+
       render(
         <TestWrapper>
           <ProjectsListPage />
@@ -433,13 +629,30 @@ describe('ProjectsListPage - Create Project Functionality', () => {
 
     it('should pass loading state to ProjectForm', async () => {
       const user = userEvent.setup();
-      mockHasAnyRole.mockReturnValue(true);
-      
+      const mockHasAnyRole = jest.fn().mockReturnValue(true);
+      mockUseAuth.mockReturnValue({
+        currentUser: {
+          uid: 'user1',
+          email: 'test@example.com',
+          displayName: 'Test User',
+          photoURL: null,
+          emailVerified: true,
+          getIdToken: jest.fn(),
+          getIdTokenResult: jest.fn()
+        },
+        hasAnyRole: mockHasAnyRole,
+        hasRole: jest.fn(),
+        loading: false,
+        login: jest.fn(),
+        register: jest.fn(),
+        logout: jest.fn()
+      });
+
       // Mock delayed response to capture loading state
       mockCreateProject.mockImplementation(
         () => new Promise(resolve => setTimeout(resolve, 100))
       );
-      
+
       render(
         <TestWrapper>
           <ProjectsListPage />
@@ -471,8 +684,25 @@ describe('ProjectsListPage - Create Project Functionality', () => {
   describe('Drawer Configuration', () => {
     it('should configure drawer with correct properties', async () => {
       const user = userEvent.setup();
-      mockHasAnyRole.mockReturnValue(true);
-      
+      const mockHasAnyRole = jest.fn().mockReturnValue(true);
+      mockUseAuth.mockReturnValue({
+        currentUser: {
+          uid: 'user1',
+          email: 'test@example.com',
+          displayName: 'Test User',
+          photoURL: null,
+          emailVerified: true,
+          getIdToken: jest.fn(),
+          getIdTokenResult: jest.fn()
+        },
+        hasAnyRole: mockHasAnyRole,
+        hasRole: jest.fn(),
+        loading: false,
+        login: jest.fn(),
+        register: jest.fn(),
+        logout: jest.fn()
+      });
+
       render(
         <TestWrapper>
           <ProjectsListPage />
@@ -487,7 +717,7 @@ describe('ProjectsListPage - Create Project Functionality', () => {
 
       // Verify drawer title
       expect(screen.getByText('Create New Project')).toBeInTheDocument();
-      
+
       // Verify drawer is open
       const drawer = screen.getByRole('dialog');
       expect(drawer).toBeInTheDocument();
@@ -495,8 +725,25 @@ describe('ProjectsListPage - Create Project Functionality', () => {
 
     it('should destroy drawer content on close', async () => {
       const user = userEvent.setup();
-      mockHasAnyRole.mockReturnValue(true);
-      
+      const mockHasAnyRole = jest.fn().mockReturnValue(true);
+      mockUseAuth.mockReturnValue({
+        currentUser: {
+          uid: 'user1',
+          email: 'test@example.com',
+          displayName: 'Test User',
+          photoURL: null,
+          emailVerified: true,
+          getIdToken: jest.fn(),
+          getIdTokenResult: jest.fn()
+        },
+        hasAnyRole: mockHasAnyRole,
+        hasRole: jest.fn(),
+        loading: false,
+        login: jest.fn(),
+        register: jest.fn(),
+        logout: jest.fn()
+      });
+
       render(
         <TestWrapper>
           <ProjectsListPage />
@@ -524,8 +771,25 @@ describe('ProjectsListPage - Create Project Functionality', () => {
   describe('List Refresh After Creation', () => {
     it('should refresh projects list with current filters after successful creation', async () => {
       const user = userEvent.setup();
-      mockHasAnyRole.mockReturnValue(true);
-      
+      const mockHasAnyRole = jest.fn().mockReturnValue(true);
+      mockUseAuth.mockReturnValue({
+        currentUser: {
+          uid: 'user1',
+          email: 'test@example.com',
+          displayName: 'Test User',
+          photoURL: null,
+          emailVerified: true,
+          getIdToken: jest.fn(),
+          getIdTokenResult: jest.fn()
+        },
+        hasAnyRole: mockHasAnyRole,
+        hasRole: jest.fn(),
+        loading: false,
+        login: jest.fn(),
+        register: jest.fn(),
+        logout: jest.fn()
+      });
+
       render(
         <TestWrapper>
           <ProjectsListPage />
@@ -568,8 +832,25 @@ describe('ProjectsListPage - Create Project Functionality', () => {
 
     it('should reset to first page when refreshing after creation', async () => {
       const user = userEvent.setup();
-      mockHasAnyRole.mockReturnValue(true);
-      
+      const mockHasAnyRole = jest.fn().mockReturnValue(true);
+      mockUseAuth.mockReturnValue({
+        currentUser: {
+          uid: 'user1',
+          email: 'test@example.com',
+          displayName: 'Test User',
+          photoURL: null,
+          emailVerified: true,
+          getIdToken: jest.fn(),
+          getIdTokenResult: jest.fn()
+        },
+        hasAnyRole: mockHasAnyRole,
+        hasRole: jest.fn(),
+        loading: false,
+        login: jest.fn(),
+        register: jest.fn(),
+        logout: jest.fn()
+      });
+
       render(
         <TestWrapper>
           <ProjectsListPage />
