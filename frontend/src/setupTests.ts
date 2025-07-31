@@ -20,3 +20,25 @@ jest.mock('./contexts/AuthContext', () => ({
   useAuth: jest.fn(),
   AuthProvider: ({ children }: { children: React.ReactNode }) => children
 }));
+
+// Mock axios to prevent import issues
+jest.mock('axios', () => {
+  const mockAxiosInstance = {
+    get: jest.fn(),
+    post: jest.fn(),
+    put: jest.fn(),
+    delete: jest.fn(),
+    patch: jest.fn(),
+    interceptors: {
+      request: { use: jest.fn() },
+      response: { use: jest.fn() }
+    }
+  };
+
+  return {
+    default: {
+      create: jest.fn(() => mockAxiosInstance),
+      ...mockAxiosInstance
+    }
+  };
+});

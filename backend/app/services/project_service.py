@@ -310,10 +310,12 @@ class ProjectService:
         limit: int = 50,
         offset: int = 0,
         status_filter: Optional[str] = None,
-        search_query: Optional[str] = None
+        search_query: Optional[str] = None,
+        sort_by: Optional[str] = None,
+        sort_order: Optional[str] = None
     ) -> List[ProjectResponse]:
         """
-        List projects for a tenant with filtering and pagination.
+        List projects for a tenant with filtering, sorting, and pagination.
         
         Args:
             tenant_id: Tenant ID for filtering
@@ -321,6 +323,8 @@ class ProjectService:
             offset: Number of projects to skip for pagination
             status_filter: Optional status filter (active, draft, archived)
             search_query: Optional search query for project name/description
+            sort_by: Optional sort field (name, created_at, updated_at, priority)
+            sort_order: Optional sort order (asc, desc)
             
         Returns:
             List of project data matching the criteria
@@ -342,7 +346,9 @@ class ProjectService:
                     "offset": offset,
                     "status_filter": status_filter,
                     "search_query": search_query[:50] if search_query else None,  # Truncate for logging
-                    "has_search": bool(search_query)
+                    "has_search": bool(search_query),
+                    "sort_by": sort_by,
+                    "sort_order": sort_order
                 }
             )
             
@@ -369,11 +375,22 @@ class ProjectService:
                     extra_data={"adjusted_offset": offset}
                 )
             
+            # Validate and set default sorting parameters
+            valid_sort_fields = ["name", "created_at", "updated_at", "priority"]
+            if not sort_by or sort_by not in valid_sort_fields:
+                sort_by = "created_at"
+                
+            valid_sort_orders = ["asc", "desc"]
+            if not sort_order or sort_order not in valid_sort_orders:
+                sort_order = "desc"
+            
             # Build query parameters for logging
             query_params = {
                 "tenant_id": tenant_id,
                 "limit": limit,
-                "offset": offset
+                "offset": offset,
+                "sort_by": sort_by,
+                "sort_order": sort_order
             }
             
             if status_filter:
@@ -409,8 +426,17 @@ class ProjectService:
                             }
                         )
                 
-                # Order by created_at in descending order (newest first)
-                query = query.order_by("created_at", direction=firestore.Query.DESCENDING)
+                # Apply sorting
+                sort_direction = firestore.Query.ASCENDING if sort_order == "asc" else firestore.Query.DESCENDING
+                
+                # Handle priority sorting with custom order
+                if sort_by == "priority":
+                    # For priority, we need to sort by a numeric representation
+                    # Since Firestore doesn't support custom sort orders, we'll sort client-side for priority
+                    # For now, just use alphabetical sorting and handle priority client-side
+                    query = query.order_by(sort_by, direction=sort_direction)
+                else:
+                    query = query.order_by(sort_by, direction=sort_direction)
                 
                 # Apply pagination
                 if offset > 0:
@@ -456,6 +482,14 @@ class ProjectService:
                             extra_data={"project_data_keys": list(project_data.keys())}
                         )
                         continue
+                
+                # Handle priority sorting client-side since Firestore doesn't support custom sort orders
+                if sort_by == "priority":
+                    priority_order = {"critical": 4, "high": 3, "medium": 2, "low": 1}
+                    projects.sort(
+                        key=lambda p: priority_order.get(p.priority, 0),
+                        reverse=(sort_order == "desc")
+                    )
             
             # Log successful audit trail
             audit_logger.log_operation(

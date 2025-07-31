@@ -6,7 +6,7 @@ route modules for the FastAPI application.
 """
 
 from fastapi import APIRouter
-from . import projects, user_stories, test_cases, ai, admin
+from . import projects, user_stories, test_cases, ai, admin, dashboard, user_stories_api, requests_api, projects_simple, simple_api, test_api, mock_api
 
 
 def register_routes(app) -> None:
@@ -49,6 +49,15 @@ def register_routes(app) -> None:
         prefix="/admin",
         tags=["Admin"]
     )
+    
+    # Register new API routes
+    app.include_router(dashboard.router)
+    app.include_router(user_stories_api.router)
+    app.include_router(requests_api.router)
+    app.include_router(projects_simple.router)
+    app.include_router(simple_api.router)
+    app.include_router(test_api.router)
+    app.include_router(mock_api.router)
     
     # Include the main API router in the app
     app.include_router(api_router)

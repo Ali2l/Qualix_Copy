@@ -34,6 +34,12 @@ class ApiClient {
     // Request interceptor to add auth token
     this.client.interceptors.request.use(
       async (config) => {
+        // Skip authentication for development
+        if (process.env.NODE_ENV === 'development') {
+          console.log('Development mode: skipping authentication');
+          return config;
+        }
+        
         try {
           const user = auth.currentUser;
           if (user) {

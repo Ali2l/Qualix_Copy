@@ -44,7 +44,9 @@ async def list_projects(
     page: int = Query(1, ge=1, description="Page number (1-based)"),
     limit: int = Query(10, ge=1, le=100, description="Items per page (1-100)"),
     status: Optional[str] = Query(None, description="Filter by status (active, draft, archived)"),
-    search: Optional[str] = Query(None, description="Search in name and description")
+    search: Optional[str] = Query(None, description="Search in name and description"),
+    sortBy: Optional[str] = Query("created_at", description="Sort field (name, created_at, updated_at, priority)"),
+    sortOrder: Optional[str] = Query("desc", description="Sort order (asc, desc)")
 ):
     """
     Retrieve all projects for the authenticated user's tenant.
@@ -96,7 +98,9 @@ async def list_projects(
             limit=limit,
             offset=offset,
             status_filter=status,
-            search_query=search
+            search_query=search,
+            sort_by=sortBy,
+            sort_order=sortOrder
         )
         
         # For pagination metadata, we need to get total count
@@ -107,7 +111,9 @@ async def list_projects(
             limit=1000,  # Large limit to get all projects for count
             offset=0,
             status_filter=status,
-            search_query=search
+            search_query=search,
+            sort_by=sortBy,
+            sort_order=sortOrder
         )
         total = len(all_projects)
         

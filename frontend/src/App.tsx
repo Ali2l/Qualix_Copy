@@ -5,10 +5,10 @@ import { ProLayout } from '@ant-design/pro-components';
 import type { MenuDataItem } from '@ant-design/pro-components';
 
 // Import page components
-import { ProjectsListPage, ProjectDetailPage, CreateProjectPage } from './pages/projects';
-import { StoriesListPage, StoryDetailPage, CreateStoryPage } from './pages/stories';
-import { TestCasesListPage, TestCaseDetailPage, TestCaseReviewPage } from './pages/testcases';
-import { AdminDashboardPage } from './pages/admin';
+import { DashboardPage } from './pages/dashboard';
+import { GenerateTestCasesPage } from './pages/generate';
+import { UserStoriesPage } from './pages/user-stories';
+import { RequestsManagementPage } from './pages/requests';
 import ApiTestPage from './pages/test/ApiTestPage';
 import { RequireAuth, RequireRole, LoginForm, RegisterForm } from './components/auth';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -17,53 +17,35 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 const getMenuData = (userRole?: string): MenuDataItem[] => {
   const baseMenu: MenuDataItem[] = [
     {
-      path: '/projects',
-      name: 'Projects',
-      icon: 'ProjectOutlined',
+      path: '/dashboard',
+      name: 'Dashboard',
+      // icon: 'DashboardOutlined',
+    },
+    {
+      path: '/generate-testcases',
+      name: 'Generate Test Cases',
+      // icon: 'RobotOutlined',
+    },
+    {
+      path: '/user-stories',
+      name: 'View User Stories',
+      // icon: 'FileTextOutlined',
+    },
+    {
+      path: '/requests',
+      name: 'Requests Management',
+      // icon: 'InboxOutlined',
     },
   ];
 
-  // Add role-specific menu items
-  if (userRole === 'qa_engineer' || userRole === 'project_manager' || userRole === 'tenant_admin' || userRole === 'super_admin') {
-    baseMenu.push({
-      path: '/stories',
-      name: 'User Stories',
-      icon: 'FileTextOutlined',
-    });
-  }
-
-  if (userRole === 'project_manager' || userRole === 'tenant_admin' || userRole === 'super_admin') {
-    baseMenu.push({
-      path: '/testcases',
-      name: 'Test Cases',
-      icon: 'CheckSquareOutlined',
-      children: [
-        {
-          path: '/testcases',
-          name: 'All Test Cases',
-        },
-        {
-          path: '/testcases/review',
-          name: 'Review Queue',
-        }
-      ]
-    });
-  }
-
+  // Add API test page for development (only for admins)
   if (userRole === 'tenant_admin' || userRole === 'super_admin') {
     baseMenu.push({
-      path: '/admin',
-      name: 'Administration',
-      icon: 'SettingOutlined',
+      path: '/api-test',
+      name: 'API Test',
+      // icon: 'ApiOutlined',
     });
   }
-
-  // Add API test page for development
-  baseMenu.push({
-    path: '/api-test',
-    name: 'API Test',
-    icon: 'ApiOutlined',
-  });
 
   return baseMenu;
 };
@@ -132,91 +114,69 @@ const App: React.FC = () => {
             {/* Public routes */}
             <Route path="/login" element={<LoginForm />} />
             <Route path="/register" element={<RegisterForm />} />
-            
+
             {/* Protected routes with layout */}
             <Route path="/*" element={
               <RequireAuth>
                 <AppLayout>
                   <Routes>
-                {/* Default redirect */}
-                <Route path="/" element={<Navigate to="/projects" replace />} />
-                
-                {/* Projects - accessible to all authenticated users */}
-                <Route path="/projects" element={<ProjectsListPage />} />
-                <Route path="/projects/create" element={
-                  <RequireRole allowedRoles={['project_manager', 'tenant_admin', 'super_admin']}>
-                    <CreateProjectPage />
-                  </RequireRole>
-                } />
-                <Route path="/projects/:id" element={<ProjectDetailPage />} />
-                
-                {/* User Stories - accessible to QA engineers and above */}
-                <Route path="/stories" element={
-                  <RequireRole allowedRoles={['qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
-                    <StoriesListPage />
-                  </RequireRole>
-                } />
-                <Route path="/stories/create" element={
-                  <RequireRole allowedRoles={['qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
-                    <CreateStoryPage />
-                  </RequireRole>
-                } />
-                <Route path="/stories/:id" element={
-                  <RequireRole allowedRoles={['qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
-                    <StoryDetailPage />
-                  </RequireRole>
-                } />
-                
-                {/* Test Cases - accessible to project managers and above */}
-                <Route path="/testcases" element={
-                  <RequireRole allowedRoles={['project_manager', 'tenant_admin', 'super_admin']}>
-                    <TestCasesListPage />
-                  </RequireRole>
-                } />
-                <Route path="/testcases/review" element={
-                  <RequireRole allowedRoles={['project_manager', 'tenant_admin', 'super_admin']}>
-                    <TestCaseReviewPage />
-                  </RequireRole>
-                } />
-                <Route path="/testcases/:id" element={
-                  <RequireRole allowedRoles={['project_manager', 'tenant_admin', 'super_admin']}>
-                    <TestCaseDetailPage />
-                  </RequireRole>
-                } />
-                
-                {/* Admin - accessible to tenant and super admins */}
-                <Route path="/admin" element={
-                  <RequireRole allowedRoles={['tenant_admin', 'super_admin']}>
-                    <AdminDashboardPage />
-                  </RequireRole>
-                } />
-                
-                {/* API Test Page - for development */}
-                <Route path="/api-test" element={<ApiTestPage />} />
-                
-                {/* Unauthorized access page */}
-                <Route 
-                  path="/unauthorized" 
-                  element={
-                    <div className="unauthorized-page">
-                      <div>
-                        <h2>Unauthorized</h2>
-                        <p>You don't have permission to access this page.</p>
-                      </div>
-                    </div>
-                  } 
-                />
-                
-                {/* 404 fallback */}
-                <Route 
-                  path="*" 
-                  element={
-                    <div className="page-content">
-                      <h1>Page Not Found</h1>
-                      <p>The page you're looking for doesn't exist.</p>
-                    </div>
-                  } 
-                />
+                    {/* Default redirect */}
+                    <Route path="/" element={<Navigate to="/dashboard" replace />} />
+
+                    {/* Dashboard - accessible to qa_engineer and above */}
+                    <Route path="/dashboard" element={
+                      <RequireRole allowedRoles={['qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
+                        <DashboardPage />
+                      </RequireRole>
+                    } />
+
+                    {/* Generate Test Cases - accessible to qa_engineer and above */}
+                    <Route path="/generate-testcases" element={
+                      <RequireRole allowedRoles={['qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
+                        <GenerateTestCasesPage />
+                      </RequireRole>
+                    } />
+
+                    {/* View User Stories - accessible to qa_engineer and above */}
+                    <Route path="/user-stories" element={
+                      <RequireRole allowedRoles={['qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
+                        <UserStoriesPage />
+                      </RequireRole>
+                    } />
+
+                    {/* Requests Management - accessible to all authenticated users */}
+                    <Route path="/requests" element={<RequestsManagementPage />} />
+
+                    {/* API Test Page - for development (admin only) */}
+                    <Route path="/api-test" element={
+                      <RequireRole allowedRoles={['tenant_admin', 'super_admin']}>
+                        <ApiTestPage />
+                      </RequireRole>
+                    } />
+
+                    {/* Unauthorized access page */}
+                    <Route
+                      path="/unauthorized"
+                      element={
+                        <div className="unauthorized-page">
+                          <div>
+                            <h2>Unauthorized</h2>
+                            <p>You don't have permission to access this page.</p>
+                          </div>
+                        </div>
+                      }
+                    />
+
+                    {/* 404 fallback */}
+                    <Route
+                      path="*"
+                      element={
+                        <div className="page-content">
+                          <h1>Page Not Found</h1>
+                          <p>The page you're looking for doesn't exist.</p>
+                        </div>
+                      }
+                    />
                   </Routes>
                 </AppLayout>
               </RequireAuth>

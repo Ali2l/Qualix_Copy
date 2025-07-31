@@ -18,8 +18,8 @@ const ApiTestPage: React.FC = () => {
     setLoading(true);
     try {
       const response = await projectsService.getProjects();
-      setProjects(response.data.projects);
-      message.success(`Loaded ${response.data.projects.length} projects`);
+      setProjects(response.data);
+      message.success(`Loaded ${response.data.length} projects`);
     } catch (error: any) {
       message.error(`Failed to load projects: ${error.message}`);
       console.error('Projects error:', error);

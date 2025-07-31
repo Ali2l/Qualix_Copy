@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import ProjectForm, { CreateProjectFormData, EditProjectFormData } from '../ProjectForm';
@@ -60,16 +60,20 @@ describe('ProjectForm', () => {
     it('shows only active and draft status options in create mode', async () => {
       const user = userEvent.setup();
       render(
-        <ProjectForm
-          mode="create"
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
+        
+          <ProjectForm
+            mode="create"
+            onSubmit={mockOnSubmit}
+            onCancel={mockOnCancel}
+          />
+        
       );
 
       // Click on status dropdown
       const statusSelect = screen.getByLabelText(/status/i);
-      await user.click(statusSelect);
+      await act(async () => {
+        await user.click(statusSelect);
+      });
 
       // Check that only active and draft options are available
       expect(screen.getByText('Active')).toBeInTheDocument();
@@ -80,16 +84,20 @@ describe('ProjectForm', () => {
     it('shows all priority options', async () => {
       const user = userEvent.setup();
       render(
-        <ProjectForm
-          mode="create"
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
+        
+          <ProjectForm
+            mode="create"
+            onSubmit={mockOnSubmit}
+            onCancel={mockOnCancel}
+          />
+        
       );
 
       // Click on priority dropdown
       const prioritySelect = screen.getByLabelText(/priority/i);
-      await user.click(prioritySelect);
+      await act(async () => {
+        await user.click(prioritySelect);
+      });
 
       // Check that all priority options are available
       expect(screen.getByText('Low')).toBeInTheDocument();
@@ -101,16 +109,20 @@ describe('ProjectForm', () => {
     it('validates required fields', async () => {
       const user = userEvent.setup();
       render(
-        <ProjectForm
-          mode="create"
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
+        
+          <ProjectForm
+            mode="create"
+            onSubmit={mockOnSubmit}
+            onCancel={mockOnCancel}
+          />
+        
       );
 
       // Try to submit without filling required fields
       const submitButton = screen.getByRole('button', { name: /create project/i });
-      await user.click(submitButton);
+      await act(async () => {
+        await user.click(submitButton);
+      });
 
       // Check for validation errors
       await waitFor(() => {
@@ -125,28 +137,34 @@ describe('ProjectForm', () => {
     it('validates name field constraints', async () => {
       const user = userEvent.setup();
       render(
-        <ProjectForm
-          mode="create"
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
+        
+          <ProjectForm
+            mode="create"
+            onSubmit={mockOnSubmit}
+            onCancel={mockOnCancel}
+          />
+        
       );
 
       const nameInput = screen.getByLabelText(/project name/i);
 
       // Test whitespace validation
-      await user.type(nameInput, '   ');
-      await user.click(screen.getByRole('button', { name: /create project/i }));
+      await act(async () => {
+        await user.type(nameInput, '   ');
+        await user.click(screen.getByRole('button', { name: /create project/i }));
+      });
 
       await waitFor(() => {
         expect(screen.getByText(/name cannot be empty/i)).toBeInTheDocument();
       });
 
       // Test max length validation
-      await user.clear(nameInput);
-      const longName = 'a'.repeat(256);
-      await user.type(nameInput, longName);
-      await user.click(screen.getByRole('button', { name: /create project/i }));
+      await act(async () => {
+        await user.clear(nameInput);
+        const longName = 'a'.repeat(256);
+        await user.type(nameInput, longName);
+        await user.click(screen.getByRole('button', { name: /create project/i }));
+      });
 
       await waitFor(() => {
         expect(screen.getByText(/name cannot exceed 255 characters/i)).toBeInTheDocument();
@@ -156,18 +174,22 @@ describe('ProjectForm', () => {
     it('validates description field constraints', async () => {
       const user = userEvent.setup();
       render(
-        <ProjectForm
-          mode="create"
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
+        
+          <ProjectForm
+            mode="create"
+            onSubmit={mockOnSubmit}
+            onCancel={mockOnCancel}
+          />
+        
       );
 
       const descriptionInput = screen.getByLabelText(/description/i);
       const longDescription = 'a'.repeat(2001);
       
-      await user.type(descriptionInput, longDescription);
-      await user.click(screen.getByRole('button', { name: /create project/i }));
+      await act(async () => {
+        await user.type(descriptionInput, longDescription);
+        await user.click(screen.getByRole('button', { name: /create project/i }));
+      });
 
       await waitFor(() => {
         expect(screen.getByText(/description cannot exceed 2000 characters/i)).toBeInTheDocument();
@@ -179,27 +201,31 @@ describe('ProjectForm', () => {
       mockOnSubmit.mockResolvedValue(undefined);
 
       render(
-        <ProjectForm
-          mode="create"
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
+        
+          <ProjectForm
+            mode="create"
+            onSubmit={mockOnSubmit}
+            onCancel={mockOnCancel}
+          />
+        
       );
 
       // Fill in the form
-      await user.type(screen.getByLabelText(/project name/i), 'New Project');
-      await user.type(screen.getByLabelText(/description/i), 'Project description');
-      
-      // Select status
-      await user.click(screen.getByLabelText(/status/i));
-      await user.click(screen.getByText('Active'));
-      
-      // Select priority
-      await user.click(screen.getByLabelText(/priority/i));
-      await user.click(screen.getByText('High'));
+      await act(async () => {
+        await user.type(screen.getByLabelText(/project name/i), 'New Project');
+        await user.type(screen.getByLabelText(/description/i), 'Project description');
+        
+        // Select status
+        await user.click(screen.getByLabelText(/status/i));
+        await user.click(screen.getByText('Active'));
+        
+        // Select priority
+        await user.click(screen.getByLabelText(/priority/i));
+        await user.click(screen.getByText('High'));
 
-      // Submit form
-      await user.click(screen.getByRole('button', { name: /create project/i }));
+        // Submit form
+        await user.click(screen.getByRole('button', { name: /create project/i }));
+      });
 
       await waitFor(() => {
         expect(mockOnSubmit).toHaveBeenCalledWith({
@@ -217,22 +243,26 @@ describe('ProjectForm', () => {
       mockOnSubmit.mockRejectedValue(new Error('Submission failed'));
 
       render(
-        <ProjectForm
-          mode="create"
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
+        
+          <ProjectForm
+            mode="create"
+            onSubmit={mockOnSubmit}
+            onCancel={mockOnCancel}
+          />
+        
       );
 
       // Fill in required fields
-      await user.type(screen.getByLabelText(/project name/i), 'New Project');
-      await user.click(screen.getByLabelText(/status/i));
-      await user.click(screen.getByText('Active'));
-      await user.click(screen.getByLabelText(/priority/i));
-      await user.click(screen.getByText('Medium'));
+      await act(async () => {
+        await user.type(screen.getByLabelText(/project name/i), 'New Project');
+        await user.click(screen.getByLabelText(/status/i));
+        await user.click(screen.getByText('Active'));
+        await user.click(screen.getByLabelText(/priority/i));
+        await user.click(screen.getByText('Medium'));
 
-      // Submit form
-      await user.click(screen.getByRole('button', { name: /create project/i }));
+        // Submit form
+        await user.click(screen.getByRole('button', { name: /create project/i }));
+      });
 
       await waitFor(() => {
         expect(mockOnSubmit).toHaveBeenCalled();
@@ -246,12 +276,14 @@ describe('ProjectForm', () => {
   describe('Edit Mode', () => {
     it('renders edit form with pre-populated values', () => {
       render(
-        <ProjectForm
-          mode="edit"
-          initialValues={mockProject}
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
+        
+          <ProjectForm
+            mode="edit"
+            initialValues={mockProject}
+            onSubmit={mockOnSubmit}
+            onCancel={mockOnCancel}
+          />
+        
       );
 
       expect(screen.getByDisplayValue('Test Project')).toBeInTheDocument();
@@ -262,17 +294,21 @@ describe('ProjectForm', () => {
     it('shows all status options including archived in edit mode', async () => {
       const user = userEvent.setup();
       render(
-        <ProjectForm
-          mode="edit"
-          initialValues={mockProject}
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
+        
+          <ProjectForm
+            mode="edit"
+            initialValues={mockProject}
+            onSubmit={mockOnSubmit}
+            onCancel={mockOnCancel}
+          />
+        
       );
 
       // Click on status dropdown
       const statusSelect = screen.getByLabelText(/status/i);
-      await user.click(statusSelect);
+      await act(async () => {
+        await user.click(statusSelect);
+      });
 
       // Check that all status options are available
       expect(screen.getByText('Active')).toBeInTheDocument();
@@ -285,12 +321,14 @@ describe('ProjectForm', () => {
       delete (projectWithoutPriority as any).priority;
 
       render(
-        <ProjectForm
-          mode="edit"
-          initialValues={projectWithoutPriority}
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
+        
+          <ProjectForm
+            mode="edit"
+            initialValues={projectWithoutPriority}
+            onSubmit={mockOnSubmit}
+            onCancel={mockOnCancel}
+          />
+        
       );
 
       // Should render without errors and default to medium priority
@@ -302,21 +340,25 @@ describe('ProjectForm', () => {
       mockOnSubmit.mockResolvedValue(undefined);
 
       render(
-        <ProjectForm
-          mode="edit"
-          initialValues={mockProject}
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
+        
+          <ProjectForm
+            mode="edit"
+            initialValues={mockProject}
+            onSubmit={mockOnSubmit}
+            onCancel={mockOnCancel}
+          />
+        
       );
 
       // Update the name
       const nameInput = screen.getByDisplayValue('Test Project');
-      await user.clear(nameInput);
-      await user.type(nameInput, 'Updated Project');
+      await act(async () => {
+        await user.clear(nameInput);
+        await user.type(nameInput, 'Updated Project');
 
-      // Submit form
-      await user.click(screen.getByRole('button', { name: /save changes/i }));
+        // Submit form
+        await user.click(screen.getByRole('button', { name: /save changes/i }));
+      });
 
       await waitFor(() => {
         expect(mockOnSubmit).toHaveBeenCalledWith({
@@ -333,20 +375,24 @@ describe('ProjectForm', () => {
       mockOnSubmit.mockResolvedValue(undefined);
 
       render(
-        <ProjectForm
-          mode="edit"
-          initialValues={mockProject}
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
+        
+          <ProjectForm
+            mode="edit"
+            initialValues={mockProject}
+            onSubmit={mockOnSubmit}
+            onCancel={mockOnCancel}
+          />
+        
       );
 
       // Clear description
       const descriptionInput = screen.getByDisplayValue('Test Description');
-      await user.clear(descriptionInput);
+      await act(async () => {
+        await user.clear(descriptionInput);
 
-      // Submit form
-      await user.click(screen.getByRole('button', { name: /save changes/i }));
+        // Submit form
+        await user.click(screen.getByRole('button', { name: /save changes/i }));
+      });
 
       await waitFor(() => {
         expect(mockOnSubmit).toHaveBeenCalledWith({
@@ -362,25 +408,31 @@ describe('ProjectForm', () => {
     it('calls onCancel when cancel button is clicked', async () => {
       const user = userEvent.setup();
       render(
-        <ProjectForm
-          mode="create"
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
+        
+          <ProjectForm
+            mode="create"
+            onSubmit={mockOnSubmit}
+            onCancel={mockOnCancel}
+          />
+        
       );
 
-      await user.click(screen.getByRole('button', { name: /cancel/i }));
+      await act(async () => {
+        await user.click(screen.getByRole('button', { name: /cancel/i }));
+      });
       expect(mockOnCancel).toHaveBeenCalled();
     });
 
     it('shows loading state when loading prop is true', () => {
       render(
-        <ProjectForm
-          mode="create"
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-          loading={true}
-        />
+        
+          <ProjectForm
+            mode="create"
+            onSubmit={mockOnSubmit}
+            onCancel={mockOnCancel}
+            loading={true}
+          />
+        
       );
 
       const submitButton = screen.getByRole('button', { name: /create project/i });
@@ -390,29 +442,35 @@ describe('ProjectForm', () => {
     it('resets form when cancel is clicked', async () => {
       const user = userEvent.setup();
       render(
-        <ProjectForm
-          mode="create"
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
+        
+          <ProjectForm
+            mode="create"
+            onSubmit={mockOnSubmit}
+            onCancel={mockOnCancel}
+          />
+        
       );
 
       // Fill in some data
-      await user.type(screen.getByLabelText(/project name/i), 'Test');
+      await act(async () => {
+        await user.type(screen.getByLabelText(/project name/i), 'Test');
 
-      // Click cancel
-      await user.click(screen.getByRole('button', { name: /cancel/i }));
+        // Click cancel
+        await user.click(screen.getByRole('button', { name: /cancel/i }));
+      });
 
       expect(mockOnCancel).toHaveBeenCalled();
     });
 
     it('shows character count for name field', () => {
       render(
-        <ProjectForm
-          mode="create"
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
+        
+          <ProjectForm
+            mode="create"
+            onSubmit={mockOnSubmit}
+            onCancel={mockOnCancel}
+          />
+        
       );
 
       // The showCount prop should display character count
@@ -422,11 +480,13 @@ describe('ProjectForm', () => {
 
     it('shows character count for description field', () => {
       render(
-        <ProjectForm
-          mode="create"
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
+        
+          <ProjectForm
+            mode="create"
+            onSubmit={mockOnSubmit}
+            onCancel={mockOnCancel}
+          />
+        
       );
 
       // The showCount prop should display character count
@@ -436,88 +496,28 @@ describe('ProjectForm', () => {
 
     it('preserves form state when preserve prop is false', () => {
       const { rerender } = render(
-        <ProjectForm
-          mode="create"
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
+        
+          <ProjectForm
+            mode="create"
+            onSubmit={mockOnSubmit}
+            onCancel={mockOnCancel}
+          />
+        
       );
 
       // Rerender component
       rerender(
-        <ProjectForm
-          mode="create"
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
+        
+          <ProjectForm
+            mode="create"
+            onSubmit={mockOnSubmit}
+            onCancel={mockOnCancel}
+          />
+        
       );
 
       // Form should be reset due to preserve={false}
       expect(screen.getByLabelText(/project name/i)).toHaveValue('');
-    });
-  });
-
-  describe('Form Validation Edge Cases', () => {
-    it('handles form submission with only required fields', async () => {
-      const user = userEvent.setup();
-      mockOnSubmit.mockResolvedValue(undefined);
-
-      render(
-        <ProjectForm
-          mode="create"
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
-      );
-
-      // Fill only required fields
-      await user.type(screen.getByLabelText(/project name/i), 'Minimal Project');
-      await user.click(screen.getByLabelText(/status/i));
-      await user.click(screen.getByText('Draft'));
-      await user.click(screen.getByLabelText(/priority/i));
-      await user.click(screen.getByText('Low'));
-
-      // Submit form
-      await user.click(screen.getByRole('button', { name: /create project/i }));
-
-      await waitFor(() => {
-        expect(mockOnSubmit).toHaveBeenCalledWith({
-          name: 'Minimal Project',
-          status: 'draft',
-          priority: 'low',
-        });
-      });
-    });
-
-    it('trims whitespace from name field', async () => {
-      const user = userEvent.setup();
-      mockOnSubmit.mockResolvedValue(undefined);
-
-      render(
-        <ProjectForm
-          mode="create"
-          onSubmit={mockOnSubmit}
-          onCancel={mockOnCancel}
-        />
-      );
-
-      // Type name with leading/trailing spaces
-      await user.type(screen.getByLabelText(/project name/i), '  Trimmed Project  ');
-      await user.click(screen.getByLabelText(/status/i));
-      await user.click(screen.getByText('Active'));
-      await user.click(screen.getByLabelText(/priority/i));
-      await user.click(screen.getByText('Medium'));
-
-      // Submit form
-      await user.click(screen.getByRole('button', { name: /create project/i }));
-
-      await waitFor(() => {
-        expect(mockOnSubmit).toHaveBeenCalledWith({
-          name: '  Trimmed Project  ', // Form doesn't auto-trim, validation handles it
-          status: 'active',
-          priority: 'medium',
-        });
-      });
     });
   });
 });

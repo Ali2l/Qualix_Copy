@@ -1,0 +1,142 @@
+"""Dashboard API routes."""
+
+from typing import Optional
+from fastapi import APIRouter, Depends, Request
+from ..services.dashboard_service import DashboardService
+from ..middleware.auth_middleware import get_current_user
+from ..middleware.authorization import RoleHierarchy
+
+router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
+
+
+@router.get("/stats")
+async def get_dashboard_stats(
+    request: Request,
+    project_id: Optional[str] = None,
+    release_id: Optional[str] = None
+):
+    """Get dashboard statistics."""
+    user = get_current_user(request)
+    service = DashboardService()
+    
+    return await service.get_dashboard_stats(
+        tenant_id=user["tenant_id"],
+        project_id=project_id,
+        release_id=release_id
+    )
+
+
+@router.get("/metrics")
+async def get_dashboard_metrics(
+    request: Request,
+    project_id: Optional[str] = None,
+    release: Optional[str] = None
+):
+    """Get comprehensive dashboard metrics with filtering."""
+    user = get_current_user(request)
+    service = DashboardService()
+    
+    # Get all metrics in one call for better performance
+    stats = await service.get_dashboard_stats(
+        tenant_id=user["tenant_id"],
+        project_id=project_id,
+        release_id=release
+    )
+    
+    test_case_status = await service.get_test_case_status_data(
+        tenant_id=user["tenant_id"],
+        project_id=project_id,
+        release_id=release
+    )
+    
+    approval_data = await service.get_approval_data(
+        tenant_id=user["tenant_id"],
+        project_id=project_id,
+        release_id=release
+    )
+    
+    time_series = await service.get_time_series_data(
+        tenant_id=user["tenant_id"],
+        days=14,
+        project_id=project_id,
+        release_id=release
+    )
+    
+    return {
+        "stats": stats,
+        "charts": {
+            "testCaseStatus": test_case_status,
+            "approvalRate": approval_data,
+            "timeSeries": time_series
+        }
+    }
+
+
+@router.get("/charts/test-case-status")
+async def get_test_case_status_data(
+    request: Request,
+    project_id: Optional[str] = None,
+    release_id: Optional[str] = None
+):
+    """Get test case status data for bar chart."""
+    user = get_current_user(request)
+    service = DashboardService()
+    
+    return await service.get_test_case_status_data(
+        tenant_id=user["tenant_id"],
+        project_id=project_id,
+        release_id=release_id
+    )
+
+
+@router.get("/charts/approval-rate")
+async def get_approval_data(
+    request: Request,
+    project_id: Optional[str] = None,
+    release_id: Optional[str] = None
+):
+    """Get approval rate data for pie chart."""
+    user = get_current_user(request)
+    service = DashboardService()
+    
+    return await service.get_approval_data(
+        tenant_id=user["tenant_id"],
+        project_id=project_id,
+        release_id=release_id
+    )
+
+
+@router.get("/charts/time-series")
+async def get_time_series_data(
+    request: Request,
+    days: int = 14,
+    project_id: Optional[str] = None,
+    release_id: Optional[str] = None
+):
+    """Get time series data for line chart."""
+    user = get_current_user(request)
+    service = DashboardService()
+    
+    return await service.get_time_series_data(
+        tenant_id=user["tenant_id"],
+        days=days,
+        project_id=project_id,
+        release_id=release_id
+    )
+
+
+@router.get("/releases")
+async def get_available_releases(
+    request: Request,
+    project_id: Optional[str] = None
+):
+    """Get available releases for filtering."""
+    user = get_current_user(request)
+    service = DashboardService()
+    
+    releases = await service.get_available_releases(
+        tenant_id=user["tenant_id"],
+        project_id=project_id
+    )
+    
+    return {"releases": releases}

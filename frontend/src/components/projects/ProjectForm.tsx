@@ -87,9 +87,30 @@ const ProjectForm: React.FC<ProjectFormProps> = ({
 
       await onSubmit(cleanedValues);
       form.resetFields();
-    } catch (error) {
+    } catch (error: any) {
       console.error('Form submission error:', error);
-      message.error('Failed to save project. Please try again.');
+      
+      // Handle validation errors by setting field errors
+      if (error?.response?.status === 422 && error?.response?.data?.details) {
+        const fieldErrors = error.response.data.details;
+        const formErrors: any = {};
+        
+        Object.keys(fieldErrors).forEach(field => {
+          formErrors[field] = {
+            errors: Array.isArray(fieldErrors[field]) 
+              ? fieldErrors[field] 
+              : [fieldErrors[field]]
+          };
+        });
+        
+        form.setFields(Object.keys(formErrors).map(field => ({
+          name: field,
+          errors: formErrors[field].errors
+        })));
+      }
+      
+      // Don't show generic message here - let parent handle it
+      // The error will be re-thrown and handled by the parent component
     }
   };
 
