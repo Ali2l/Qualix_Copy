@@ -24,11 +24,15 @@ import {
   DeleteOutlined,
   ExclamationCircleOutlined,
   FileTextOutlined,
-  CheckSquareOutlined
+  CheckSquareOutlined,
+  InfoCircleOutlined
 } from '@ant-design/icons';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { userStoriesService } from '../../services/userStories';
 import { projectsService } from '../../services/projects';
+import { testCasesService } from '../../services/testcases';
+import { useRoleAccess } from '../../hooks/useRoleAccess';
 
 const { Option } = Select;
 const { Paragraph, Text } = Typography;
@@ -122,7 +126,9 @@ const deleteUserStory = async (storyId: string): Promise<void> => {
 };
 
 const UserStoriesPage: React.FC = () => {
+  const navigate = useNavigate();
   const { currentUser } = useAuth();
+  const { canDeleteResources, canApproveTestCases } = useRoleAccess();
   const [loading, setLoading] = useState(false);
   const [userStories, setUserStories] = useState<UserStory[]>([]);
   const [regeneratingStories, setRegeneratingStories] = useState<Set<string>>(new Set());
@@ -135,6 +141,13 @@ const UserStoriesPage: React.FC = () => {
   const [searchText, setSearchText] = useState<string>('');
   const [selectedSprint, setSelectedSprint] = useState<string>('');
   const [selectedRelease, setSelectedRelease] = useState<string>('');
+
+  // Modal states
+  const [detailsModalVisible, setDetailsModalVisible] = useState(false);
+  const [testCasesModalVisible, setTestCasesModalVisible] = useState(false);
+  const [selectedStory, setSelectedStory] = useState<UserStory | null>(null);
+  const [storyTestCases, setStoryTestCases] = useState<any[]>([]);
+  const [loadingTestCases, setLoadingTestCases] = useState(false);
 
   // Mock data for sprints and releases
   const mockSprints = [
@@ -174,15 +187,13 @@ const UserStoriesPage: React.FC = () => {
     handleSearch();
   }, []);
 
-  // Permission checks
+  // Permission checks using role access hook
   const canRegenerate = () => {
-    const role = currentUser?.role;
-    return ['project_manager', 'tenant_admin', 'super_admin'].includes(role || '');
+    return canApproveTestCases(); // project_manager and above can regenerate
   };
 
   const canDelete = () => {
-    const role = currentUser?.role;
-    return ['tenant_admin', 'super_admin'].includes(role || '');
+    return canDeleteResources(); // tenant_admin and super_admin can delete
   };
 
   // Handle search
@@ -265,9 +276,43 @@ const UserStoriesPage: React.FC = () => {
     });
   };
 
+  // Handle show story details
+  const handleShowStoryDetails = (story: UserStory) => {
+    setSelectedStory(story);
+    setDetailsModalVisible(true);
+  };
+
   // Handle view test cases
-  const handleViewTestCases = (storyId: string) => {
-    message.info(`Viewing test cases for ${storyId} (feature coming soon)`);
+  const handleViewTestCases = async (story: UserStory) => {
+    setSelectedStory(story);
+    setLoadingTestCases(true);
+    setTestCasesModalVisible(true);
+    
+    try {
+      const response = await testCasesService.getTestCasesByUserStory(story.id);
+      setStoryTestCases(response.data.testCases);
+    } catch (error) {
+      console.error('Error loading test cases:', error);
+      message.error('Failed to load test cases');
+      setStoryTestCases([]);
+    } finally {
+      setLoadingTestCases(false);
+    }
+  };
+
+  // Handle navigate to test cases page
+  const handleNavigateToTestCases = (storyId: string) => {
+    navigate(`/generated-testcases?story_id=${storyId}`);
+  };
+
+  // Handle project change
+  const handleProjectChange = (projectId: string) => {
+    setSelectedProject(projectId);
+    // Clear dependent filters when project changes
+    setSelectedSprint('');
+    setSelectedRelease('');
+    setSearchText('');
+    setUserStories([]);
   };
 
   // Clear filters
@@ -315,7 +360,7 @@ const UserStoriesPage: React.FC = () => {
               <Select
                 placeholder="Select project"
                 value={selectedProject}
-                onChange={setSelectedProject}
+                onChange={handleProjectChange}
                 style={{ width: '100%' }}
                 allowClear
                 loading={loadingProjects}
@@ -338,6 +383,7 @@ const UserStoriesPage: React.FC = () => {
                 onChange={(e) => setSearchText(e.target.value)}
                 prefix={<SearchOutlined />}
                 allowClear
+                disabled={!selectedProject}
               />
             </Space>
           </Col>
@@ -351,6 +397,7 @@ const UserStoriesPage: React.FC = () => {
                 onChange={setSelectedSprint}
                 style={{ width: '100%' }}
                 allowClear
+                disabled={!selectedProject}
               >
                 {mockSprints.map(sprint => (
                   <Option key={sprint.value} value={sprint.value}>
@@ -370,6 +417,7 @@ const UserStoriesPage: React.FC = () => {
                 onChange={setSelectedRelease}
                 style={{ width: '100%' }}
                 allowClear
+                disabled={!selectedProject}
               >
                 {mockReleases.map(release => (
                   <Option key={release.value} value={release.value}>
@@ -387,6 +435,7 @@ const UserStoriesPage: React.FC = () => {
                 icon={<SearchOutlined />}
                 onClick={handleSearch}
                 loading={loading}
+                disabled={!selectedProject}
               >
                 Search
               </Button>
@@ -412,7 +461,15 @@ const UserStoriesPage: React.FC = () => {
                   title={
                     <Space>
                       <Badge count={story.id} style={{ backgroundColor: '#1890ff' }} />
-                      <Text strong style={{ fontSize: '14px' }}>
+                      <Text 
+                        strong 
+                        style={{ 
+                          fontSize: '14px',
+                          cursor: 'pointer',
+                          color: '#1890ff'
+                        }}
+                        onClick={() => handleShowStoryDetails(story)}
+                      >
                         {story.summary}
                       </Text>
                     </Space>
@@ -429,11 +486,20 @@ const UserStoriesPage: React.FC = () => {
                   }
                   actions={[
                     <Button
+                      key="details"
+                      type="link"
+                      size="small"
+                      icon={<InfoCircleOutlined />}
+                      onClick={() => handleShowStoryDetails(story)}
+                    >
+                      Details
+                    </Button>,
+                    <Button
                       key="view"
                       type="link"
                       size="small"
                       icon={<EyeOutlined />}
-                      onClick={() => handleViewTestCases(story.id)}
+                      onClick={() => handleViewTestCases(story)}
                     >
                       View Test Cases
                     </Button>,
@@ -547,6 +613,179 @@ const UserStoriesPage: React.FC = () => {
           </Text>
         </Card>
       )}
+
+      {/* User Story Details Modal */}
+      <Modal
+        title={
+          <Space>
+            <Badge 
+              count={selectedStory?.id} 
+              style={{ backgroundColor: '#1890ff' }}
+            />
+            <span>User Story Details</span>
+          </Space>
+        }
+        open={detailsModalVisible}
+        onCancel={() => setDetailsModalVisible(false)}
+        width={800}
+        footer={[
+          <Button key="cancel" onClick={() => setDetailsModalVisible(false)}>
+            Close
+          </Button>,
+          <Button
+            key="view-testcases"
+            type="primary"
+            icon={<EyeOutlined />}
+            onClick={() => {
+              if (selectedStory) {
+                setDetailsModalVisible(false);
+                handleNavigateToTestCases(selectedStory.id);
+              }
+            }}
+          >
+            View Test Cases
+          </Button>
+        ]}
+      >
+        {selectedStory && (
+          <Space direction="vertical" size="large" style={{ width: '100%' }}>
+            {/* Story Header */}
+            <div>
+              <Space>
+                <Tag color={getStatusColor(selectedStory.status)}>
+                  {selectedStory.status.toUpperCase()}
+                </Tag>
+                <Tag color={getPriorityColor(selectedStory.priority)}>
+                  {selectedStory.priority.toUpperCase()}
+                </Tag>
+              </Space>
+              <Typography.Title level={4} style={{ marginTop: 8, marginBottom: 0 }}>
+                {selectedStory.summary}
+              </Typography.Title>
+            </div>
+
+            {/* Story Metadata */}
+            <Row gutter={[16, 8]}>
+              <Col span={12}>
+                <Text strong>Project:</Text> <Text>{selectedStory.projectName}</Text>
+              </Col>
+              <Col span={12}>
+                <Text strong>Sprint:</Text> <Text>{selectedStory.sprint}</Text>
+              </Col>
+              <Col span={12}>
+                <Text strong>Release:</Text> <Text>{selectedStory.release}</Text>
+              </Col>
+              <Col span={12}>
+                <Text strong>Test Cases:</Text> <Text>{selectedStory.testCasesCount}</Text>
+              </Col>
+              <Col span={12}>
+                <Text strong>Priority:</Text> <Text>{selectedStory.priority}</Text>
+              </Col>
+              <Col span={12}>
+                <Text strong>Status:</Text> <Text>{selectedStory.status}</Text>
+              </Col>
+              <Col span={24}>
+                <Text strong>Created:</Text> <Text>{new Date(selectedStory.createdAt).toLocaleDateString()}</Text>
+              </Col>
+            </Row>
+
+            <Divider />
+
+            {/* Story Description */}
+            <div>
+              <Typography.Title level={5}>Description</Typography.Title>
+              <Typography.Paragraph>{selectedStory.description}</Typography.Paragraph>
+            </div>
+
+            {/* Acceptance Criteria */}
+            <div>
+              <Typography.Title level={5}>Acceptance Criteria</Typography.Title>
+              <ul style={{ paddingLeft: 20 }}>
+                {selectedStory.acceptanceCriteria.map((criteria, index) => (
+                  <li key={index} style={{ marginBottom: 8 }}>
+                    <Text>{criteria}</Text>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </Space>
+        )}
+      </Modal>
+
+      {/* Test Cases Modal */}
+      <Modal
+        title={
+          <Space>
+            <CheckSquareOutlined />
+            <span>Test Cases for {selectedStory?.id}</span>
+          </Space>
+        }
+        open={testCasesModalVisible}
+        onCancel={() => setTestCasesModalVisible(false)}
+        width={1000}
+        footer={[
+          <Button key="cancel" onClick={() => setTestCasesModalVisible(false)}>
+            Close
+          </Button>,
+          <Button
+            key="view-full"
+            type="primary"
+            onClick={() => {
+              if (selectedStory) {
+                setTestCasesModalVisible(false);
+                handleNavigateToTestCases(selectedStory.id);
+              }
+            }}
+          >
+            View Full Page
+          </Button>
+        ]}
+      >
+        <Spin spinning={loadingTestCases}>
+          {storyTestCases.length > 0 ? (
+            <div style={{ maxHeight: '500px', overflowY: 'auto' }}>
+              <Row gutter={[16, 16]}>
+                {storyTestCases.map((testCase, index) => (
+                  <Col xs={24} key={testCase.id || index}>
+                    <Card size="small">
+                      <Space direction="vertical" size="small" style={{ width: '100%' }}>
+                        <div>
+                          <Text strong>{testCase.title}</Text>
+                          <div style={{ float: 'right' }}>
+                            <Tag color={testCase.status === 'approved' ? 'green' : 
+                                      testCase.status === 'rejected' ? 'red' : 'orange'}>
+                              {testCase.status || 'Not Validated'}
+                            </Tag>
+                          </div>
+                        </div>
+                        <Text type="secondary" style={{ fontSize: '12px' }}>
+                          {testCase.description}
+                        </Text>
+                        <div>
+                          <Text strong style={{ fontSize: '12px' }}>Steps:</Text>
+                          <ol style={{ fontSize: '12px', marginTop: 4, paddingLeft: 16 }}>
+                            {(testCase.steps || []).slice(0, 3).map((step: string, stepIndex: number) => (
+                              <li key={stepIndex}>{step}</li>
+                            ))}
+                            {(testCase.steps || []).length > 3 && (
+                              <li>... and {(testCase.steps || []).length - 3} more steps</li>
+                            )}
+                          </ol>
+                        </div>
+                      </Space>
+                    </Card>
+                  </Col>
+                ))}
+              </Row>
+            </div>
+          ) : !loadingTestCases ? (
+            <Empty
+              description="No test cases found for this user story"
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+            />
+          ) : null}
+        </Spin>
+      </Modal>
     </PageContainer>
   );
 };

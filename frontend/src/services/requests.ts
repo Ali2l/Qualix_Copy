@@ -1,4 +1,5 @@
 import { fetchRequests, Request as FirestoreRequest } from './firestoreService';
+import { apiClient } from './api';
 
 // Request interfaces
 export interface Request {
@@ -39,26 +40,19 @@ export const requestsService = {
   // List requests with filters
   async getRequests(filters: RequestFilters = {}): Promise<RequestsResponse> {
     try {
-      const requests = await fetchRequests();
-      
-      // Apply client-side filtering
-      let filteredRequests = requests;
-      
+      const params = new URLSearchParams();
       if (filters.status && filters.status !== 'all') {
-        filteredRequests = filteredRequests.filter(r => r.status === filters.status);
+        params.append('status', filters.status);
       }
-      
-      // Apply pagination
-      const limit = filters.limit || 50;
-      const offset = filters.offset || 0;
-      const paginatedRequests = filteredRequests.slice(offset, offset + limit);
-      
-      return {
-        data: paginatedRequests,
-        total: filteredRequests.length,
-        limit,
-        offset
-      };
+      if (filters.limit) {
+        params.append('limit', filters.limit.toString());
+      }
+      if (filters.offset) {
+        params.append('offset', filters.offset.toString());
+      }
+
+      const response = await apiClient.get<RequestsResponse>(`/api/v1/requests?${params.toString()}`);
+      return response.data;
     } catch (error) {
       console.error('Error fetching requests:', error);
       return {
@@ -73,14 +67,8 @@ export const requestsService = {
   // Get request counts by status
   async getRequestCounts(): Promise<RequestCounts> {
     try {
-      const requests = await fetchRequests();
-      
-      return {
-        all: requests.length,
-        pending: requests.filter(r => r.status === 'pending').length,
-        approved: requests.filter(r => r.status === 'approved').length,
-        rejected: requests.filter(r => r.status === 'rejected').length
-      };
+      const response = await apiClient.get<RequestCounts>('/api/v1/requests/counts');
+      return response.data;
     } catch (error) {
       console.error('Error fetching request counts:', error);
       return {
@@ -94,22 +82,12 @@ export const requestsService = {
 
   // Update request status (approve/reject)
   async updateRequestStatus(requestId: string, newStatus: 'approved' | 'rejected'): Promise<Request> {
-    // Mock implementation - would update Firestore document
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    console.log(`Updating request ${requestId} status to ${newStatus}`);
-    
-    // Return mock updated request
-    return {
-      id: requestId,
-      name: 'Mock User',
-      email: 'mock@example.com',
-      requested_role: 'qa_engineer',
-      reason: 'Mock reason',
-      status: newStatus,
-      tenant_id: 'tenant-001',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-      updated_by: 'current-user'
-    };
+    try {
+      const response = await apiClient.patch(`/api/v1/requests/${requestId}?status=${newStatus}`);
+      return (response.data as any).data;
+    } catch (error) {
+      console.error('Error updating request status:', error);
+      throw error;
+    }
   }
 };

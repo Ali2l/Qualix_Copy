@@ -129,3 +129,47 @@ class UserStoryService:
             project_id=project_id,
             limit=1000  # Get all stories for the project
         )
+    
+    async def delete_user_story(self, story_id: str, tenant_id: str) -> bool:
+        """
+        Delete a user story and its associated test cases.
+        
+        Args:
+            story_id: ID of the user story to delete
+            tenant_id: Tenant ID for security validation
+            
+        Returns:
+            True if deletion was successful, False if story not found
+        """
+        try:
+            # First, verify the story exists and belongs to the tenant
+            story = await self.get_user_story(story_id, tenant_id)
+            if not story:
+                return False
+            
+            # Delete associated test cases first
+            testcases_query = (self.db.collection("generated_testcases")
+                             .where("user_story_id", "==", story_id)
+                             .where("tenant_id", "==", tenant_id))
+            
+            testcases_docs = list(testcases_query.stream())
+            
+            # Use batch to delete test cases
+            batch = self.db.batch()
+            for doc in testcases_docs:
+                batch.delete(doc.reference)
+            
+            # Delete the user story
+            story_ref = self.db.collection(self.collection_name).document(story_id)
+            batch.delete(story_ref)
+            
+            # Commit the batch
+            batch.commit()
+            
+            return True
+            
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to delete user story: {str(e)}"
+            )

@@ -80,3 +80,38 @@ async def get_stories_by_project(
         "total": len(stories),
         "project_id": project_id
     }
+
+
+@router.delete("/{story_id}")
+async def delete_user_story(
+    story_id: str,
+    request: Request
+):
+    """Delete a user story and its associated test cases."""
+    user = get_current_user(request)
+    
+    # Check if user has permission to delete
+    role_hierarchy = RoleHierarchy()
+    if not role_hierarchy.can_delete_user_story(user.get("role")):
+        from fastapi import HTTPException, status
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient permissions to delete user story"
+        )
+    
+    service = UserStoryService()
+    
+    # Delete the user story (this should also delete associated test cases)
+    success = await service.delete_user_story(story_id, user["tenant_id"])
+    
+    if not success:
+        from fastapi import HTTPException, status
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User story not found"
+        )
+    
+    return {
+        "message": f"User story {story_id} deleted successfully",
+        "deleted_id": story_id
+    }

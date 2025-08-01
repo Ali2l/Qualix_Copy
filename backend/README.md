@@ -161,17 +161,30 @@ python -m pytest -x
 
 #### Database Operations
 ```bash
-# Run database seeding
-python scripts/seed_firestore.py
+# Run comprehensive realistic data seeding
+python scripts/seed_firestore_data.py
 
-# Quick development seeding
+# Run simple development seeding
+python scripts/seed_firestore_simple.py
+
+# Quick development seeding (legacy)
 python scripts/quick_seed.py
+
+# Set Firebase user claims
+python scripts/set_user_claims.py set user@example.com super_admin tenant-001
+python scripts/set_user_claims.py get user@example.com
+python scripts/set_user_claims.py list
+
+# Use shell script for seeding
+bash scripts/run_seed.sh
 
 # Check setup status
 python scripts/setup_summary.py
 
-# Custom seeding with specific data
-python -c "from scripts.seed_firestore import seed_all; seed_all()"
+# Development helper utilities
+python scripts/dev_helper.py setup
+python scripts/dev_helper.py seed
+python scripts/dev_helper.py test
 ```
 
 ### Project Structure
@@ -184,41 +197,83 @@ backend/
 │   ├── routes/            # API route modules
 │   │   ├── __init__.py
 │   │   ├── projects.py    # Project management endpoints
+│   │   ├── projects_simple.py # Simplified project endpoints
 │   │   ├── user_stories.py # User story CRUD operations
+│   │   ├── user_stories_api.py # Enhanced user story API
 │   │   ├── test_cases.py  # Test case management
 │   │   ├── ai.py          # AI test generation endpoints
-│   │   └── admin.py       # Admin and seeding endpoints
+│   │   ├── admin.py       # Admin and seeding endpoints
+│   │   ├── auth_api.py    # Authentication and user claims management
+│   │   ├── users_api.py   # User profile management
+│   │   ├── requests_api.py # Access request management
+│   │   ├── dashboard.py   # Analytics and dashboard endpoints
+│   │   ├── simple_api.py  # Simple data access endpoints
+│   │   ├── test_api.py    # Development testing endpoints
+│   │   └── mock_api.py    # Mock endpoints for development
 │   ├── models/            # Pydantic data models
 │   │   ├── __init__.py
 │   │   ├── common.py      # Base models and shared types
 │   │   ├── project.py     # Project-related schemas
 │   │   ├── user_story.py  # User story schemas
-│   │   └── test_case.py   # Test case schemas
+│   │   ├── test_case.py   # Test case schemas
+│   │   └── errors.py      # Error response models
 │   ├── services/          # Business logic layer
 │   │   ├── __init__.py
 │   │   ├── auth_service.py # Authentication and authorization
+│   │   ├── user_service.py # User profile management
+│   │   ├── request_service.py # Access request handling
+│   │   ├── dashboard_service.py # Analytics and metrics
 │   │   ├── ai_service.py  # AI integration logic
 │   │   ├── project_service.py # Project business logic
+│   │   ├── user_story_service.py # User story operations
+│   │   ├── test_case_service.py # Test case operations
+│   │   ├── simple_data_service.py # Simple data access
 │   │   ├── validation_service.py # Data validation
 │   │   └── seed_service.py # Database seeding functionality
-│   └── middleware/        # Request/response middleware
+│   ├── middleware/        # Request/response middleware
+│   │   ├── __init__.py
+│   │   ├── auth_middleware.py # JWT token validation
+│   │   ├── authorization.py # Role-based access control
+│   │   ├── tenant_middleware.py # Multi-tenant isolation
+│   │   └── examples.py    # Middleware usage examples
+│   └── utils/             # Utility functions
 │       ├── __init__.py
-│       ├── auth_middleware.py # JWT token validation
-│       └── tenant_middleware.py # Multi-tenant isolation
+│       └── logging.py     # Logging configuration
 ├── scripts/               # Utility scripts
 │   ├── __init__.py
-│   ├── seed_firestore.py  # Comprehensive database seeding
+│   ├── seed_firestore_data.py # Comprehensive realistic data seeding
+│   ├── seed_firestore_simple.py # Simple development seeding
+│   ├── set_user_claims.py # Firebase user claims management
 │   ├── quick_seed.py      # Quick development seeding
+│   ├── dev_helper.py      # Development helper utilities
 │   ├── setup_summary.py   # Setup verification
+│   ├── run_seed.sh        # Shell script for seeding
 │   └── README.md          # Scripts documentation
-├── tests/                 # Test files (create as needed)
+├── tests/                 # Test files
 │   ├── __init__.py
-│   ├── test_auth.py
-│   ├── test_projects.py
-│   └── conftest.py        # Pytest configuration
+│   ├── conftest.py        # Pytest configuration
+│   ├── fixtures.py        # Test fixtures
+│   ├── test_helpers.py    # Test helper functions
+│   ├── test_auth.py       # Authentication tests
+│   ├── test_authorization.py # Authorization tests
+│   ├── test_authorization_integration.py # Integration tests
+│   ├── test_projects.py   # Project tests
+│   ├── test_project_routes.py # Project route tests
+│   ├── test_project_routes_simple.py # Simple project route tests
+│   ├── test_project_service.py # Project service tests
+│   ├── test_database.py   # Database tests
+│   ├── test_error_models.py # Error model tests
+│   ├── test_logging.py    # Logging tests
+│   └── test_validation.py # Validation tests
 ├── .env.example           # Environment variables template
 ├── .env                   # Environment variables (git-ignored)
+├── .flake8                # Flake8 configuration
+├── .gitkeep               # Git keep file
+├── pyproject.toml         # Python project configuration
+├── pytest.ini            # Pytest configuration
 ├── requirements.txt       # Python dependencies
+├── requirements-dev.txt   # Development dependencies
+├── run_tests.py           # Comprehensive test runner
 └── README.md             # This file
 ```
 

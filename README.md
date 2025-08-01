@@ -11,6 +11,9 @@ Qualix is a modern QA platform that helps teams generate, manage, and approve te
 - **AI-Powered Test Generation**: Generate comprehensive test cases from user stories using local LLM integration
 - **Multi-Tenant Architecture**: Secure tenant isolation with role-based access control
 - **Project Management**: Organize work with projects, user stories, and test cases
+- **User Management & Approval**: Complete user registration, approval, and role assignment workflow
+- **Request Management**: Handle access requests and user approvals with admin oversight
+- **Analytics Dashboard**: Comprehensive metrics and reporting with filtering capabilities
 - **Approval Workflows**: Review and approve AI-generated test cases before execution
 - **Modern Tech Stack**: FastAPI backend with React TypeScript frontend
 
@@ -262,9 +265,23 @@ npm run serve
 
 #### Running Tests
 ```bash
-# Backend tests
+# Backend tests using the test runner
 cd backend
 source venv/bin/activate
+
+# Use the comprehensive test runner
+python run_tests.py all                    # Run all tests
+python run_tests.py unit                   # Run unit tests only
+python run_tests.py integration            # Run integration tests only
+python run_tests.py coverage               # Generate coverage report
+python run_tests.py emulator               # Run emulator-dependent tests
+python run_tests.py performance            # Run performance tests
+python run_tests.py specific --test-path tests/test_auth.py
+python run_tests.py filter --filter "test_login"
+python run_tests.py failed                 # Re-run failed tests
+python run_tests.py list                   # List all available tests
+
+# Traditional pytest commands
 python -m pytest                    # Run all tests
 python -m pytest -v                 # Verbose output
 python -m pytest tests/test_auth.py # Run specific test file
@@ -306,11 +323,13 @@ npm run lint:fix                    # Fix auto-fixable lint issues
 #### Database Management
 
 **Firestore Collections Structure:**
-- `tenants/{tenantId}` - Tenant configuration and settings
-- `users/{userId}` - User profiles and role assignments
+- `users/{userId}` - User profiles with approval status and role assignments
 - `projects/{projectId}` - Project information and metadata
-- `user-stories/{storyId}` - User story details and acceptance criteria
-- `test-cases/{testCaseId}` - Generated and manual test cases
+- `user_stories/{storyId}` - User story details and acceptance criteria
+- `generated_testcases/{testCaseId}` - AI-generated and manual test cases
+- `requests/{requestId}` - Access requests for role assignments
+- `sprint_mappings/{sprintId}` - Sprint planning and mapping data
+- `releases/{releaseId}` - Release version information
 
 **Database Seeding:**
 ```bash
@@ -318,11 +337,16 @@ npm run lint:fix                    # Fix auto-fixable lint issues
 cd backend
 source venv/bin/activate
 
-# Run comprehensive seeding script
-python scripts/seed_firestore.py
+# Run comprehensive seeding script with realistic data
+python scripts/seed_firestore_data.py
 
-# Run quick seeding for development
-python scripts/quick_seed.py
+# Run simple seeding for quick setup
+python scripts/seed_firestore_simple.py
+
+# Set user claims for Firebase authentication
+python scripts/set_user_claims.py set user@example.com super_admin tenant-001
+python scripts/set_user_claims.py get user@example.com
+python scripts/set_user_claims.py list
 
 # Check setup status
 python scripts/setup_summary.py
@@ -446,29 +470,73 @@ npm run analyze  # If bundle analyzer is configured
 
 ### API Endpoints
 
-#### Authentication
-- `POST /auth/login` - User authentication
-- `POST /auth/logout` - User logout
-- `GET /auth/me` - Current user profile
+#### Authentication & User Management
+- `POST /api/v1/auth/set-role` - Set Firebase custom claims for users (super admin only)
+- `GET /api/v1/auth/verify-claims/{uid}` - Verify user's Firebase custom claims
+- `POST /api/v1/users/profile` - Create user profile in Firestore
+- `GET /api/v1/users/profile/{uid}` - Get user profile by UID
+- `PUT /api/v1/users/{uid}/status` - Update user status (approve/reject)
+- `POST /api/v1/users/{uid}/approve` - Approve user and set Firebase claims
+- `GET /api/v1/users/pending` - List pending users (super admin only)
+- `GET /api/v1/users/` - List all users (super admin only)
+- `DELETE /api/v1/users/{uid}` - Delete user profile
+
+#### Request Management
+- `GET /api/v1/requests` - List access requests with filtering
+- `GET /api/v1/requests/counts` - Get request counts by status
+- `PUT /api/v1/requests/{id}/status` - Update request status (approve/reject)
+- `PATCH /api/v1/requests/{id}` - Update request status via PATCH
+
+#### Dashboard & Analytics
+- `GET /api/v1/dashboard/stats` - Get dashboard statistics
+- `GET /api/v1/dashboard/metrics` - Get comprehensive dashboard metrics with filtering
 
 #### Projects
-- `GET /projects` - List user's projects
-- `POST /projects` - Create new project
-- `GET /projects/{id}` - Get project details
-- `PUT /projects/{id}` - Update project
-- `DELETE /projects/{id}` - Delete project
+- `GET /api/v1/projects` - List user's projects
+- `POST /api/v1/projects` - Create new project
+- `GET /api/v1/projects/{id}` - Get project details
+- `PUT /api/v1/projects/{id}` - Update project
+- `DELETE /api/v1/projects/{id}` - Delete project
+- `GET /api/v1/projects-simple` - Simplified project listing
 
 #### User Stories
-- `GET /projects/{id}/user-stories` - List project user stories
-- `POST /projects/{id}/user-stories` - Create user story
-- `PUT /user-stories/{id}` - Update user story
-- `DELETE /user-stories/{id}` - Delete user story
+- `GET /api/v1/user-stories` - List user stories with filtering
+- `GET /api/v1/user-stories/{id}` - Get specific user story
+- `GET /api/v1/user-stories/project/{project_id}` - Get stories by project
+- `DELETE /api/v1/user-stories/{id}` - Delete user story and associated test cases
 
 #### Test Cases
-- `GET /user-stories/{id}/test-cases` - List story test cases
-- `POST /generate-testcases` - Generate test cases with AI
-- `PUT /test-cases/{id}` - Update test case
-- `DELETE /test-cases/{id}` - Delete test case
+- `GET /api/v1/test-cases` - List test cases with filtering
+- `GET /api/v1/test-cases/{id}` - Get specific test case
+- `POST /api/v1/test-cases` - Create test case
+- `PUT /api/v1/test-cases/{id}` - Update test case
+- `PUT /api/v1/test-cases/{id}/status` - Update test case status
+- `DELETE /api/v1/test-cases/{id}` - Delete test case
+- `POST /api/v1/ai/generate-testcases` - Generate test cases with AI
+
+#### Development & Testing
+- `GET /api/v1/test/ping` - Simple health check endpoint
+- `GET /api/v1/test/firebase-test` - Test Firebase connection
+- `GET /api/v1/mock/*` - Mock API endpoints for development
+
+## 📚 Documentation
+
+### Core Documentation
+- **[API Documentation](API_DOCUMENTATION.md)** - Complete API reference with examples
+- **[User Management Guide](USER_MANAGEMENT.md)** - User registration, approval, and role management
+- **[Roles & Permissions](roles_and_permissions.md)** - Detailed RBAC matrix and permissions
+- **[Tech Stack Overview](tech_stack_readme.md)** - Technology choices and architecture
+- **[System Status](SYSTEM_STATUS.md)** - Current implementation status and setup guide
+
+### Setup & Configuration
+- **[Firebase Setup](FIREBASE_SETUP.md)** - Firebase project configuration
+- **[Backend README](backend/README.md)** - Backend-specific setup and development
+- **[Integration Test Results](INTEGRATION_TEST_RESULTS.md)** - Test results and coverage
+
+### Development Resources
+- **Scripts Documentation**: See `backend/scripts/README.md` for utility scripts
+- **Component Documentation**: Individual README files in component directories
+- **Test Documentation**: See `backend/tests/` for testing guidelines
 
 ## Contributing
 
@@ -476,9 +544,17 @@ npm run analyze  # If bundle analyzer is configured
 2. Create a feature branch: `git checkout -b feature/your-feature-name`
 3. Make your changes following the coding standards
 4. Add tests for new functionality
-5. Commit your changes: `git commit -m 'Add some feature'`
-6. Push to the branch: `git push origin feature/your-feature-name`
-7. Submit a pull request
+5. Update documentation as needed
+6. Commit your changes: `git commit -m 'Add some feature'`
+7. Push to the branch: `git push origin feature/your-feature-name`
+8. Submit a pull request
+
+### Development Guidelines
+- Follow the established project structure and naming conventions
+- Maintain role-based access control for all new features
+- Add comprehensive tests for new functionality
+- Update API documentation for new endpoints
+- Ensure proper error handling and validation
 
 ## License
 
@@ -486,4 +562,8 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 
 ## Support
 
-For questions and support, please open an issue in the GitHub repository.
+For questions and support:
+- Check the documentation files listed above
+- Review the API documentation for endpoint details
+- Open an issue in the GitHub repository
+- Consult the system status guide for troubleshooting

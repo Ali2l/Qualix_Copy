@@ -16,7 +16,8 @@ import {
   Alert,
   Badge,
   Divider,
-  Empty
+  Empty,
+  Modal
 } from 'antd';
 import { 
   SearchOutlined, 
@@ -25,10 +26,13 @@ import {
   FileTextOutlined,
   RocketOutlined,
   ReloadOutlined,
-  BulbOutlined
+  BulbOutlined,
+  EyeOutlined
 } from '@ant-design/icons';
+import { useNavigate } from 'react-router-dom';
 import { userStoriesService } from '../../services/userStories';
 import { projectsService } from '../../services/projects';
+import { useRoleAccess } from '../../hooks/useRoleAccess';
 
 const { Text, Paragraph } = Typography;
 const { Option } = Select;
@@ -105,6 +109,8 @@ const generateTestCases = async (storyId: string): Promise<void> => {
 };
 
 const GenerateTestCasesPage: React.FC = () => {
+  const navigate = useNavigate();
+  const { canGenerateTestCases, role } = useRoleAccess();
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [generatingStories, setGeneratingStories] = useState<Set<string>>(new Set());
@@ -113,6 +119,11 @@ const GenerateTestCasesPage: React.FC = () => {
   const [selectedProject, setSelectedProject] = useState<string>('');
   const [projects, setProjects] = useState<Project[]>([]);
   const [loadingProjects, setLoadingProjects] = useState(true);
+  
+  // Modal state
+  const [modalVisible, setModalVisible] = useState(false);
+  const [selectedStory, setSelectedStory] = useState<UserStory | null>(null);
+  const [generatingFromModal, setGeneratingFromModal] = useState(false);
 
   // Mock data for sprints and releases (would come from API in real app)
   const mockSprints = [
@@ -187,6 +198,8 @@ const GenerateTestCasesPage: React.FC = () => {
     setGeneratingStories(prev => new Set(prev).add(storyId));
     try {
       await generateTestCases(storyId);
+      // Navigate to generated test cases page
+      navigate(`/generated-testcases?story_id=${storyId}`);
     } catch (error) {
       message.error(`Failed to generate test cases for ${storyId}`);
     } finally {
@@ -195,6 +208,29 @@ const GenerateTestCasesPage: React.FC = () => {
         newSet.delete(storyId);
         return newSet;
       });
+    }
+  };
+
+  // Show user story details modal
+  const handleShowStoryDetails = (story: UserStory) => {
+    setSelectedStory(story);
+    setModalVisible(true);
+  };
+
+  // Generate test cases from modal
+  const handleGenerateFromModal = async () => {
+    if (!selectedStory) return;
+    
+    setGeneratingFromModal(true);
+    try {
+      await generateTestCases(selectedStory.id);
+      setModalVisible(false);
+      // Navigate to generated test cases page
+      navigate(`/generated-testcases?story_id=${selectedStory.id}`);
+    } catch (error) {
+      message.error(`Failed to generate test cases for ${selectedStory.id}`);
+    } finally {
+      setGeneratingFromModal(false);
     }
   };
 
@@ -209,6 +245,9 @@ const GenerateTestCasesPage: React.FC = () => {
     try {
       await Promise.all(userStories.map(story => generateTestCases(story.id)));
       message.success(`Generated test cases for all ${userStories.length} stories`);
+      // Navigate to generated test cases page with all story IDs
+      const storyIds = userStories.map(s => s.id).join(',');
+      navigate(`/generated-testcases?story_ids=${storyIds}`);
     } catch (error) {
       message.error('Failed to generate test cases for some stories');
     } finally {
@@ -245,6 +284,20 @@ const GenerateTestCasesPage: React.FC = () => {
     };
     return colorMap[priority as keyof typeof colorMap] || 'default';
   };
+
+  // Show access denied if user doesn't have permission
+  if (!canGenerateTestCases()) {
+    return (
+      <PageContainer title="Access Denied">
+        <Alert
+          message="Access Denied"
+          description={`Your current role (${role}) doesn't have permission to generate test cases. You need QA Engineer role or higher.`}
+          type="error"
+          showIcon
+        />
+      </PageContainer>
+    );
+  }
 
   return (
     <PageContainer
@@ -426,7 +479,13 @@ const GenerateTestCasesPage: React.FC = () => {
                           count={story.id} 
                           style={{ backgroundColor: '#1890ff' }}
                         />
-                        <Text strong>{story.summary}</Text>
+                        <Text 
+                          strong 
+                          style={{ cursor: 'pointer', color: '#1890ff' }}
+                          onClick={() => handleShowStoryDetails(story)}
+                        >
+                          {story.summary}
+                        </Text>
                       </Space>
                     }
                     extra={
@@ -442,6 +501,14 @@ const GenerateTestCasesPage: React.FC = () => {
                       </Space>
                     }
                     actions={[
+                      <Button
+                        key="view"
+                        size="small"
+                        icon={<EyeOutlined />}
+                        onClick={() => handleShowStoryDetails(story)}
+                      >
+                        View Details
+                      </Button>,
                       <Button
                         key="generate"
                         type="primary"
@@ -548,6 +615,93 @@ const GenerateTestCasesPage: React.FC = () => {
           </Col>
         </Row>
       </Card>
+
+      {/* User Story Details Modal */}
+      <Modal
+        title={
+          <Space>
+            <Badge 
+              count={selectedStory?.id} 
+              style={{ backgroundColor: '#1890ff' }}
+            />
+            <span>User Story Details</span>
+          </Space>
+        }
+        open={modalVisible}
+        onCancel={() => setModalVisible(false)}
+        width={800}
+        footer={[
+          <Button key="cancel" onClick={() => setModalVisible(false)}>
+            Cancel
+          </Button>,
+          <Button
+            key="generate"
+            type="primary"
+            icon={<ExperimentOutlined />}
+            loading={generatingFromModal}
+            onClick={handleGenerateFromModal}
+          >
+            Generate Test Cases
+          </Button>
+        ]}
+      >
+        {selectedStory && (
+          <Space direction="vertical" size="large" style={{ width: '100%' }}>
+            {/* Story Header */}
+            <div>
+              <Space>
+                <Badge 
+                  count={selectedStory.status.toUpperCase()} 
+                  color={getStatusColor(selectedStory.status)}
+                />
+                <Badge 
+                  count={selectedStory.priority.toUpperCase()} 
+                  color={getPriorityColor(selectedStory.priority)}
+                />
+              </Space>
+              <Typography.Title level={4} style={{ marginTop: 8, marginBottom: 0 }}>
+                {selectedStory.summary}
+              </Typography.Title>
+            </div>
+
+            {/* Story Metadata */}
+            <Row gutter={[16, 8]}>
+              <Col span={12}>
+                <Text strong>Sprint:</Text> <Text>{selectedStory.sprint}</Text>
+              </Col>
+              <Col span={12}>
+                <Text strong>Release:</Text> <Text>{selectedStory.release}</Text>
+              </Col>
+              <Col span={12}>
+                <Text strong>Priority:</Text> <Text>{selectedStory.priority}</Text>
+              </Col>
+              <Col span={12}>
+                <Text strong>Status:</Text> <Text>{selectedStory.status}</Text>
+              </Col>
+            </Row>
+
+            <Divider />
+
+            {/* Story Description */}
+            <div>
+              <Typography.Title level={5}>Description</Typography.Title>
+              <Paragraph>{selectedStory.description}</Paragraph>
+            </div>
+
+            {/* Acceptance Criteria */}
+            <div>
+              <Typography.Title level={5}>Acceptance Criteria</Typography.Title>
+              <ul style={{ paddingLeft: 20 }}>
+                {selectedStory.acceptanceCriteria.map((criteria, index) => (
+                  <li key={index} style={{ marginBottom: 8 }}>
+                    <Text>{criteria}</Text>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </Space>
+        )}
+      </Modal>
     </PageContainer>
   );
 };

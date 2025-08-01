@@ -90,48 +90,48 @@ class TestCasesService {
     if (params?.type) queryParams.append('type', params.type);
     if (params?.search) queryParams.append('search', params.search);
     
-    const url = `${this.basePath}${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
+    const url = `/api/v1/test-cases${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
     return apiClient.get<TestCasesListResponse>(url);
   }
 
   // Get test case by ID
   async getTestCase(testCaseId: string): Promise<ApiResponse<TestCase>> {
-    return apiClient.get<TestCase>(`${this.basePath}/${testCaseId}`);
+    return apiClient.get<TestCase>(`/api/v1/test-cases/${testCaseId}`);
   }
 
   // Create new test case
   async createTestCase(testCaseData: CreateTestCaseRequest): Promise<ApiResponse<TestCase>> {
-    return apiClient.post<TestCase>(this.basePath, testCaseData);
+    return apiClient.post<TestCase>('/api/v1/test-cases', testCaseData);
   }
 
   // Update existing test case
   async updateTestCase(testCaseId: string, testCaseData: UpdateTestCaseRequest): Promise<ApiResponse<TestCase>> {
-    return apiClient.put<TestCase>(`${this.basePath}/${testCaseId}`, testCaseData);
+    return apiClient.put<TestCase>(`/api/v1/test-cases/${testCaseId}`, testCaseData);
   }
 
   // Delete test case
   async deleteTestCase(testCaseId: string): Promise<ApiResponse<void>> {
-    return apiClient.delete<void>(`${this.basePath}/${testCaseId}`);
+    return apiClient.delete<void>(`/api/v1/test-cases/${testCaseId}`);
   }
 
   // Archive test case (soft delete)
   async archiveTestCase(testCaseId: string): Promise<ApiResponse<TestCase>> {
-    return apiClient.patch<TestCase>(`${this.basePath}/${testCaseId}`, { status: 'archived' });
+    return apiClient.patch<TestCase>(`/api/v1/test-cases/${testCaseId}`, { status: 'archived' });
   }
 
   // Submit test case for review
   async submitForReview(testCaseId: string): Promise<ApiResponse<TestCase>> {
-    return apiClient.patch<TestCase>(`${this.basePath}/${testCaseId}`, { status: 'pending_review' });
+    return apiClient.patch<TestCase>(`/api/v1/test-cases/${testCaseId}`, { status: 'pending_review' });
   }
 
   // Review test case (approve/reject)
   async reviewTestCase(testCaseId: string, reviewData: ReviewTestCaseRequest): Promise<ApiResponse<TestCase>> {
-    return apiClient.patch<TestCase>(`${this.basePath}/${testCaseId}/review`, reviewData);
+    return apiClient.patch<TestCase>(`/api/v1/test-cases/${testCaseId}/review`, reviewData);
   }
 
   // Generate test cases using AI
   async generateTestCases(generateData: GenerateTestCasesRequest): Promise<ApiResponse<TestCase[]>> {
-    return apiClient.post<TestCase[]>('/ai/generate-testcases', generateData);
+    return apiClient.post<TestCase[]>('/api/v1/ai/generate-testcases', generateData);
   }
 
   // Get test cases by user story ID
@@ -170,7 +170,7 @@ class TestCasesService {
     testCaseId: string, 
     status: 'draft' | 'pending_review' | 'approved' | 'rejected' | 'archived'
   ): Promise<ApiResponse<TestCase>> {
-    return apiClient.patch<TestCase>(`${this.basePath}/${testCaseId}`, { status });
+    return apiClient.patch<TestCase>(`/api/v1/test-cases/${testCaseId}`, { status });
   }
 
   // Update test case priority
@@ -178,19 +178,19 @@ class TestCasesService {
     testCaseId: string, 
     priority: 'low' | 'medium' | 'high' | 'critical'
   ): Promise<ApiResponse<TestCase>> {
-    return apiClient.patch<TestCase>(`${this.basePath}/${testCaseId}`, { priority });
+    return apiClient.patch<TestCase>(`/api/v1/test-cases/${testCaseId}`, { priority });
   }
 
   // Bulk operations
   async bulkUpdateTestCases(testCaseIds: string[], updates: UpdateTestCaseRequest): Promise<ApiResponse<TestCase[]>> {
-    return apiClient.patch<TestCase[]>(`${this.basePath}/bulk`, {
+    return apiClient.patch<TestCase[]>('/api/v1/test-cases/bulk', {
       testCaseIds,
       updates
     });
   }
 
   async bulkDeleteTestCases(testCaseIds: string[]): Promise<ApiResponse<void>> {
-    return apiClient.delete<void>(`${this.basePath}/bulk`, {
+    return apiClient.delete<void>('/api/v1/test-cases/bulk', {
       data: { testCaseIds }
     });
   }

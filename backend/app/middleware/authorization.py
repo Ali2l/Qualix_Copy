@@ -52,6 +52,12 @@ class RoleHierarchy:
     def is_valid_role(cls, role: str) -> bool:
         """Check if role is valid."""
         return role in cls.ROLES
+    
+    @classmethod
+    def can_delete_user_story(cls, user_role: str) -> bool:
+        """Check if user can delete user stories."""
+        # Only tenant_admin and super_admin can delete user stories
+        return user_role in ["tenant_admin", "super_admin"]
 
 
 class ProjectPermissions:

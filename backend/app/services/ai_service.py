@@ -27,7 +27,7 @@ class AIService:
     def __init__(self):
         """Initialize the AI service."""
         self.model_config = {
-            "provider": "local",  # Can be "local", "remote", or "mock"
+            "provider": "mock",  # Can be "local", "remote", or "mock"
             "model_name": "default",
             "max_tokens": 2000,
             "temperature": 0.7
@@ -114,44 +114,97 @@ Format the response as structured data that can be parsed.
         Returns:
             List of mock generated test cases
         """
-        return [
-            GeneratedTestCase(
-                title=f"Test {request.user_story_title} - Happy Path",
-                description=f"Verify that {request.user_story_title.lower()} works correctly under normal conditions",
-                steps=[
-                    "Navigate to the feature",
-                    "Enter valid input data",
-                    "Submit the form",
-                    "Verify success message"
+        import random
+        
+        # Extract key words from title and description for more realistic test cases
+        title_words = request.user_story_title.lower().split()
+        desc_words = request.user_story_description.lower().split()
+        
+        # Common test case patterns
+        test_patterns = [
+            {
+                "suffix": "Happy Path",
+                "description": f"Verify that the {request.user_story_title.lower()} functionality works correctly under normal conditions",
+                "steps": [
+                    "Navigate to the relevant page/section",
+                    "Enter valid input data as specified",
+                    "Execute the main action",
+                    "Verify successful completion",
+                    "Check that all expected elements are displayed"
                 ],
-                expected_result="Feature works as expected with valid input",
-                priority="high"
-            ),
-            GeneratedTestCase(
-                title=f"Test {request.user_story_title} - Edge Case",
-                description=f"Verify that {request.user_story_title.lower()} handles edge cases properly",
-                steps=[
-                    "Navigate to the feature",
-                    "Enter edge case data",
-                    "Submit the form",
-                    "Verify appropriate handling"
+                "expected_result": "The feature works as expected with valid input and displays appropriate success feedback",
+                "priority": "high"
+            },
+            {
+                "suffix": "Input Validation",
+                "description": f"Verify that the {request.user_story_title.lower()} properly validates user input",
+                "steps": [
+                    "Navigate to the input form/interface",
+                    "Enter invalid or malformed data",
+                    "Attempt to submit/proceed",
+                    "Verify validation messages appear",
+                    "Confirm no action is taken with invalid data"
                 ],
-                expected_result="Edge cases are handled gracefully",
-                priority="medium"
-            ),
-            GeneratedTestCase(
-                title=f"Test {request.user_story_title} - Error Handling",
-                description=f"Verify that {request.user_story_title.lower()} shows proper error messages",
-                steps=[
+                "expected_result": "System displays clear validation errors and prevents invalid operations",
+                "priority": "high"
+            },
+            {
+                "suffix": "Edge Cases",
+                "description": f"Verify that the {request.user_story_title.lower()} handles boundary conditions properly",
+                "steps": [
                     "Navigate to the feature",
-                    "Enter invalid input data",
-                    "Submit the form",
-                    "Verify error message"
+                    "Test with minimum/maximum allowed values",
+                    "Test with empty or null inputs",
+                    "Test with special characters",
+                    "Verify system behavior at boundaries"
                 ],
-                expected_result="Clear error message is displayed for invalid input",
-                priority="medium"
-            )
+                "expected_result": "Edge cases are handled gracefully without system errors",
+                "priority": "medium"
+            },
+            {
+                "suffix": "Error Handling",
+                "description": f"Verify that the {request.user_story_title.lower()} provides appropriate error messages",
+                "steps": [
+                    "Navigate to the feature",
+                    "Trigger error conditions (network issues, server errors, etc.)",
+                    "Observe system response",
+                    "Verify error messages are user-friendly",
+                    "Confirm system remains stable"
+                ],
+                "expected_result": "Clear, actionable error messages are displayed and system remains stable",
+                "priority": "medium"
+            },
+            {
+                "suffix": "User Experience",
+                "description": f"Verify that the {request.user_story_title.lower()} provides good user experience",
+                "steps": [
+                    "Navigate through the complete user flow",
+                    "Check loading states and feedback",
+                    "Verify responsive design on different screen sizes",
+                    "Test keyboard navigation and accessibility",
+                    "Confirm intuitive user interface"
+                ],
+                "expected_result": "Feature provides smooth, accessible, and intuitive user experience",
+                "priority": "medium"
+            }
         ]
+        
+        # Generate 3-5 test cases randomly
+        num_cases = random.randint(3, 5)
+        selected_patterns = random.sample(test_patterns, min(num_cases, len(test_patterns)))
+        
+        generated_cases = []
+        for pattern in selected_patterns:
+            test_case = GeneratedTestCase(
+                title=f"{request.user_story_title} - {pattern['suffix']}",
+                description=pattern["description"],
+                steps=pattern["steps"],
+                expected_result=pattern["expected_result"],
+                priority=pattern["priority"]
+            )
+            generated_cases.append(test_case)
+        
+        return generated_cases
     
     async def _generate_local_test_cases(self, prompt: str) -> List[GeneratedTestCase]:
         """

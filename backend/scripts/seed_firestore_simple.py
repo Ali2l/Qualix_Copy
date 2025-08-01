@@ -309,6 +309,67 @@ def main():
     
     print()
     print("📊 Data generation summary:")
+    # Generate Users (5 users with different statuses)
+    print("👥 Generating users...")
+    users = []
+    
+    dummy_users_data = [
+        {
+            "uid": "user-001-approved-admin",
+            "email": "admin@qualix.com",
+            "displayName": "Admin User",
+            "role": "super_admin",
+            "status": "approved",
+            "createdAt": random_date_between(30, 29),
+            "approvedAt": random_date_between(29, 28),
+            "approvedBy": "system@qualix.com"
+        },
+        {
+            "uid": "user-002-approved-pm",
+            "email": "pm@qualix.com",
+            "displayName": "Project Manager",
+            "role": "project_manager",
+            "status": "approved",
+            "createdAt": random_date_between(25, 24),
+            "approvedAt": random_date_between(24, 23),
+            "approvedBy": "admin@qualix.com"
+        },
+        {
+            "uid": "user-003-rejected",
+            "email": "rejected@example.com",
+            "displayName": "Rejected User",
+            "role": "pending",
+            "status": "rejected",
+            "createdAt": random_date_between(20, 19),
+            "approvedAt": None,
+            "approvedBy": "admin@qualix.com",
+            "rejectionReason": "Invalid company email domain"
+        },
+        {
+            "uid": "user-004-pending-qa",
+            "email": "qa.engineer@qualix.com",
+            "displayName": "QA Engineer",
+            "role": "pending",
+            "status": "pending",
+            "createdAt": random_date_between(5, 4),
+            "approvedAt": None,
+            "approvedBy": None
+        },
+        {
+            "uid": "user-005-pending-viewer",
+            "email": "viewer@qualix.com",
+            "displayName": "Viewer User",
+            "role": "pending",
+            "status": "pending",
+            "createdAt": random_date_between(2, 1),
+            "approvedAt": None,
+            "approvedBy": None
+        }
+    ]
+    
+    for user_data in dummy_users_data:
+        users.append(user_data)
+
     print(f"   • {len(projects)} projects")
     print(f"   • {len(user_stories)} user stories")
     print(f"   • {len(test_cases)} test cases")
@@ -322,7 +383,14 @@ def main():
     seed_collection_batch(db, "projects", projects)
     seed_collection_batch(db, "user_stories", user_stories)
     seed_collection_batch(db, "generated_testcases", test_cases)
-    seed_collection_batch(db, "users", users)
+    
+    # Seed users with uid as document ID
+    print("📝 Seeding users collection...")
+    users_ref = db.collection("users")
+    for user in users:
+        doc_ref = users_ref.document(user["uid"])  # Use uid as document ID
+        doc_ref.set(user)
+    
     seed_collection_batch(db, "requests", requests)
     seed_collection_batch(db, "sprint_mappings", sprint_mappings)
     seed_collection_batch(db, "releases", releases)

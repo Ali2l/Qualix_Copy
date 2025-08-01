@@ -6,8 +6,12 @@ uvicorn[standard]==0.24.0
 pydantic==2.5.0
 pydantic-settings==2.1.0
 
-# Firebase integration
+# Firebase integration (for authentication only)
 firebase-admin==6.4.0
+
+# MongoDB integration
+pymongo==4.6.0
+motor==3.3.2
 
 # HTTP client for external API calls
 httpx==0.25.2
@@ -24,8 +28,8 @@ python-dotenv==1.0.0
 # Date/time utilities
 python-dateutil==2.8.2
 
-# Async support
-asyncio==3.4.3
+# Async support (built-in with Python 3.7+)
+# asyncio==3.4.3  # Removed - causes compatibility issues with Python 3.9+
 
 # Development dependencies
 pytest==7.4.3

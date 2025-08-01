@@ -33,6 +33,8 @@ Frontend project lives under `/frontend`
 | python-dotenv     | Load `.env` secrets and configs                 |
 | httpx             | Async HTTP client for backend API calls        |
 | pytest            | Unit and async test coverage                    |
+| python-jose       | JWT token handling and validation              |
+| asyncio           | Async programming support                       |
 
 Backend project lives under `/backend`
 
@@ -53,10 +55,12 @@ Backend project lives under `/backend`
 
 | Feature                 | Explanation                                  |
 |-------------------------|----------------------------------------------|
-| Firestore NoSQL         | Used to store tenants, projects, stories, tests |
-| Document Structure      | `tenants/{id}`, `projects/{id}`, etc         |
+| Firestore NoSQL         | Used to store users, projects, stories, tests, requests |
+| Document Structure      | `users/{id}`, `projects/{id}`, `user_stories/{id}`, `generated_testcases/{id}`, `requests/{id}` |
 | Client SDKs             | Firebase Admin SDK (Python) + Web SDK (React) |
 | Secure Access           | All queries filtered by `tenant_id` and role |
+| Multi-tenant Isolation  | Strict tenant separation with role-based access |
+| User Management         | Complete user lifecycle from registration to approval |
 
 ---
 

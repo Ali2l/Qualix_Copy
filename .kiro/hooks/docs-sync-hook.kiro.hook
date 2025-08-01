@@ -1,0 +1,27 @@
+{
+  "enabled": true,
+  "name": "Documentation Sync",
+  "description": "Monitors all source files in the repository (Python backend, TypeScript frontend, and configuration files) and triggers documentation updates when changes are detected",
+  "version": "1",
+  "when": {
+    "type": "userTriggered",
+    "patterns": [
+      "backend/app/**/*.py",
+      "frontend/src/**/*.ts",
+      "frontend/src/**/*.tsx",
+      "*.py",
+      "*.ts",
+      "*.tsx",
+      "*.json",
+      "*.md",
+      "*.toml",
+      "*.txt",
+      "firestore.rules",
+      "firebase.json"
+    ]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "Source code has been modified in this full-stack project. Please review the changes and update the documentation accordingly. Focus on:\n\n1. Update the main README.md if core functionality, setup instructions, or architecture has changed\n2. If there's a /docs folder, update relevant documentation there\n3. Update any component-specific README files if UI components were modified\n4. Ensure API documentation reflects any backend route or model changes\n5. Update configuration documentation if setup files were modified\n\nThe project uses:\n- Backend: FastAPI with Python, Firebase Firestore\n- Frontend: React with TypeScript, Ant Design Pro\n- Multi-tenant architecture with role-based access control\n- AI-powered test case generation\n\nPlease analyze the changed files and update documentation to keep it current and accurate."
+  }
+}

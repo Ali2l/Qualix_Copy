@@ -14,6 +14,7 @@ import logging
 from .routes import register_routes
 from .middleware.auth_middleware import AuthMiddleware
 from .middleware.tenant_middleware import TenantMiddleware
+from .database.mongodb import mongodb
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -34,6 +35,19 @@ def create_app() -> FastAPI:
         docs_url="/docs",
         redoc_url="/redoc"
     )
+    
+    # Add startup and shutdown events for MongoDB
+    @app.on_event("startup")
+    async def startup_event():
+        """Initialize MongoDB connection on startup."""
+        await mongodb.connect()
+        logger.info("🚀 Application startup complete")
+    
+    @app.on_event("shutdown")
+    async def shutdown_event():
+        """Close MongoDB connection on shutdown."""
+        await mongodb.disconnect()
+        logger.info("🛑 Application shutdown complete")
     
     # Configure CORS for frontend integration
     app.add_middleware(

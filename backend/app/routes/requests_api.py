@@ -69,3 +69,33 @@ async def update_request_status(
         )
     
     return updated_request
+
+
+@router.patch("/{request_id}")
+async def patch_request_status(
+    request_id: str,
+    request: Request,
+    status: str = Query(..., regex="^(approved|rejected)$")
+):
+    """PATCH endpoint to update request status (approve/reject)."""
+    user = get_current_user(request)
+    service = RequestService()
+    
+    updated_request = await service.update_request_status(
+        request_id=request_id,
+        new_status=status,
+        tenant_id=user["tenant_id"],
+        user_id=user["uid"]
+    )
+    
+    if not updated_request:
+        from fastapi import HTTPException, status
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Request not found"
+        )
+    
+    return {
+        "data": updated_request,
+        "message": f"Request {status} successfully"
+    }

@@ -1,56 +1,72 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
-import { Result, Button } from 'antd';
+import { Navigate, useLocation } from 'react-router-dom';
+import { Result, Button, Spin } from 'antd';
 import { useAuth, UserRole } from '../../contexts/AuthContext';
 
 interface RequireRoleProps {
   children: React.ReactNode;
-  requiredRole?: UserRole;
   allowedRoles?: UserRole[];
+  minimumRole?: UserRole;
   fallbackPath?: string;
   showUnauthorized?: boolean;
 }
 
 const RequireRole: React.FC<RequireRoleProps> = ({
   children,
-  requiredRole,
   allowedRoles = [],
-  fallbackPath = '/projects',
+  minimumRole,
+  fallbackPath = '/dashboard',
   showUnauthorized = true
 }) => {
-  const { currentUser, loading } = useAuth();
+  const { currentUser, loading, canAccess, hasMinimumRole } = useAuth();
+  const location = useLocation();
 
   // Show loading state while authentication is being determined
   if (loading) {
-    return <div>Loading...</div>;
+    return (
+      <div style={{ 
+        display: 'flex', 
+        justifyContent: 'center', 
+        alignItems: 'center', 
+        minHeight: '100vh' 
+      }}>
+        <Spin size="large" />
+      </div>
+    );
   }
 
   // Redirect to login if not authenticated
   if (!currentUser) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  // Check if user has the required role
-  const hasRequiredRole = requiredRole ? currentUser.role === requiredRole : true;
-  
-  // Check if user has any of the allowed roles
-  const hasAllowedRole = allowedRoles.length > 0 
-    ? allowedRoles.includes(currentUser.role as UserRole)
-    : true;
+  // Check permissions
+  let hasPermission = false;
+
+  if (minimumRole) {
+    hasPermission = hasMinimumRole(minimumRole);
+  } else if (allowedRoles.length > 0) {
+    hasPermission = canAccess(allowedRoles);
+  } else {
+    hasPermission = true; // No restrictions
+  }
 
   // If user doesn't have required permissions
-  if (!hasRequiredRole || !hasAllowedRole) {
+  if (!hasPermission) {
     if (showUnauthorized) {
       return (
         <Result
           status="403"
-          title="403"
-          subTitle="Sorry, you are not authorized to access this page."
-          extra={
-            <Button type="primary" onClick={() => window.history.back()}>
+          title="403 - Access Denied"
+          subTitle={`Sorry, you need ${minimumRole ? `${minimumRole} role or higher` : `one of these roles: ${allowedRoles.join(', ')}`} to access this page.`}
+          extra={[
+            <Button key="back" onClick={() => window.history.back()}>
               Go Back
+            </Button>,
+            <Button key="dashboard" type="primary" onClick={() => window.location.href = '/dashboard'}>
+              Go to Dashboard
             </Button>
-          }
+          ]}
         />
       );
     } else {

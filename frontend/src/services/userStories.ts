@@ -1,4 +1,5 @@
 import { fetchUserStories, UserStory as FirestoreUserStory } from './firestoreService';
+import { apiClient } from './api';
 
 // User Story interfaces
 export interface UserStory {
@@ -106,18 +107,31 @@ export const userStoriesService = {
     return this.getUserStories({ project_id: projectId });
   },
 
-  // Mock function for regenerating test cases (to be implemented)
+  // Regenerate test cases using AI
   async regenerateTestCases(storyId: string): Promise<void> {
-    // This would call the AI service to regenerate test cases
-    // For now, we'll simulate the API call
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    console.log(`Regenerating test cases for story ${storyId}`);
+    try {
+      const response = await apiClient.post('/api/v1/ai/generate-testcases', {
+        user_story_id: storyId,
+        count: 5,
+        type: 'manual',
+        priority: 'medium'
+      });
+      
+      console.log(`Generated ${(response.data as any).generated_count} test cases for story ${storyId}`);
+    } catch (error) {
+      console.error('Error regenerating test cases:', error);
+      throw error;
+    }
   },
 
-  // Mock function for deleting user story (to be implemented)
+  // Delete user story
   async deleteUserStory(storyId: string): Promise<void> {
-    // This would call the delete API
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    console.log(`Deleting user story ${storyId}`);
+    try {
+      await apiClient.delete(`/api/v1/user-stories/${storyId}`);
+      console.log(`User story ${storyId} deleted successfully`);
+    } catch (error) {
+      console.error('Error deleting user story:', error);
+      throw error;
+    }
   }
 };

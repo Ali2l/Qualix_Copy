@@ -2,7 +2,7 @@
 
 from typing import Optional, List
 from fastapi import APIRouter, Depends, Request, Query
-from ..services.project_service import ProjectService
+from ..services.mongodb_data_service import MongoDBDataService
 from ..middleware.auth_middleware import get_current_user
 
 router = APIRouter(prefix="/api/v1/projects-simple", tags=["projects-simple"])
@@ -18,18 +18,15 @@ async def list_projects(
 ):
     """List projects with filtering and pagination."""
     user = get_current_user(request)
-    service = ProjectService()
+    service = MongoDBDataService()
     
-    projects = await service.list_projects(
+    projects = await service.get_projects(
         tenant_id=user["tenant_id"],
-        limit=limit,
-        offset=offset,
-        status_filter=status,
-        search_query=search
+        limit=limit
     )
     
     return {
-        "data": [p.dict() for p in projects],
+        "data": projects,
         "total": len(projects),
         "limit": limit,
         "offset": offset
@@ -43,9 +40,11 @@ async def get_project(
 ):
     """Get a specific project by ID."""
     user = get_current_user(request)
-    service = ProjectService()
+    service = MongoDBDataService()
     
-    project = await service.get_project(project_id, user["tenant_id"])
+    # Get all projects and find the specific one
+    projects = await service.get_projects(tenant_id=user["tenant_id"])
+    project = next((p for p in projects if p["id"] == project_id), None)
     
     if not project:
         from fastapi import HTTPException, status
@@ -54,4 +53,4 @@ async def get_project(
             detail="Project not found"
         )
     
-    return project.dict()
+    return project

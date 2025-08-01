@@ -2,7 +2,7 @@
 
 from typing import Optional
 from fastapi import APIRouter, Depends, Request
-from ..services.dashboard_service import DashboardService
+from ..services.mongodb_dashboard_service import MongoDBDashboardService
 from ..middleware.auth_middleware import get_current_user
 from ..middleware.authorization import RoleHierarchy
 
@@ -17,7 +17,7 @@ async def get_dashboard_stats(
 ):
     """Get dashboard statistics."""
     user = get_current_user(request)
-    service = DashboardService()
+    service = MongoDBDashboardService()
     
     return await service.get_dashboard_stats(
         tenant_id=user["tenant_id"],
@@ -34,7 +34,7 @@ async def get_dashboard_metrics(
 ):
     """Get comprehensive dashboard metrics with filtering."""
     user = get_current_user(request)
-    service = DashboardService()
+    service = MongoDBDashboardService()
     
     # Get all metrics in one call for better performance
     stats = await service.get_dashboard_stats(
@@ -80,7 +80,7 @@ async def get_test_case_status_data(
 ):
     """Get test case status data for bar chart."""
     user = get_current_user(request)
-    service = DashboardService()
+    service = MongoDBDashboardService()
     
     return await service.get_test_case_status_data(
         tenant_id=user["tenant_id"],
@@ -97,7 +97,7 @@ async def get_approval_data(
 ):
     """Get approval rate data for pie chart."""
     user = get_current_user(request)
-    service = DashboardService()
+    service = MongoDBDashboardService()
     
     return await service.get_approval_data(
         tenant_id=user["tenant_id"],
@@ -115,7 +115,7 @@ async def get_time_series_data(
 ):
     """Get time series data for line chart."""
     user = get_current_user(request)
-    service = DashboardService()
+    service = MongoDBDashboardService()
     
     return await service.get_time_series_data(
         tenant_id=user["tenant_id"],
@@ -132,7 +132,7 @@ async def get_available_releases(
 ):
     """Get available releases for filtering."""
     user = get_current_user(request)
-    service = DashboardService()
+    service = MongoDBDashboardService()
     
     releases = await service.get_available_releases(
         tenant_id=user["tenant_id"],
