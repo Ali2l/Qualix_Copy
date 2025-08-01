@@ -3,7 +3,7 @@
 from typing import List, Dict, Any, Optional
 from fastapi import HTTPException, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from ..database.mongodb import get_database
+from ..database.mongodb import mongodb
 import logging
 
 logger = logging.getLogger(__name__)
@@ -13,18 +13,16 @@ class MongoDBDataService:
     
     def __init__(self):
         """Initialize the service."""
-        self._db: Optional[AsyncIOMotorDatabase] = None
+        pass
     
-    async def _get_db(self) -> AsyncIOMotorDatabase:
+    def _get_db(self) -> AsyncIOMotorDatabase:
         """Get database instance."""
-        if self._db is None:
-            self._db = await get_database()
-        return self._db
+        return mongodb.get_database()
     
     async def get_projects(self, tenant_id: str, limit: int = 50) -> List[Dict[str, Any]]:
         """Get projects for a tenant."""
         try:
-            db = await self._get_db()
+            db = self._get_db()
             
             # Build query filter
             query_filter = {"tenant_id": tenant_id}
@@ -49,17 +47,54 @@ class MongoDBDataService:
     async def get_user_stories(
         self, 
         tenant_id: str, 
-        project_id: Optional[str] = None, 
+        project_id: Optional[str] = None,
+        status: Optional[str] = None,
+        sprint: Optional[str] = None,
+        release: Optional[str] = None,
+        search: Optional[str] = None,
         limit: int = 50
     ) -> List[Dict[str, Any]]:
-        """Get user stories for a tenant."""
+        """Get user stories for a tenant with optional filters."""
         try:
-            db = await self._get_db()
+            db = self._get_db()
             
             # Build query filter
             query_filter = {"tenant_id": tenant_id}
+            
+            # Add filters if provided
             if project_id:
                 query_filter["project_id"] = project_id
+                
+            if status:
+                query_filter["status"] = status
+                
+            if sprint:
+                query_filter["sprint"] = sprint
+                
+            if release:
+                query_filter["release"] = release
+                
+            # Add search filter if provided
+            if search:
+                # Use $or to search across multiple fields and formats
+                query_filter["$or"] = [
+                    # Exact match on ID field
+                    {"id": search},
+                    # Exact match on MongoDB _id field (if it's a string)
+                    {"_id": search},
+                    # Match on title field (contains the search term)
+                    {"title": {"$regex": search, "$options": "i"}},
+                    # Match in description (contains the search term)
+                    {"description": {"$regex": search, "$options": "i"}}
+                ]
+                
+                # Log the search criteria
+                logger.info(f"Searching for user story with search term: {search}")
+                logger.info(f"Using query filter with $or conditions: {query_filter['$or']}")
+
+            
+            # Log the query filter for debugging
+            logger.info(f"User stories query filter: {query_filter}")
             
             # Execute query with limit
             cursor = db.user_stories.find(query_filter).limit(limit).sort("created_at", -1)
@@ -81,7 +116,7 @@ class MongoDBDataService:
     async def get_requests(self, tenant_id: str, limit: int = 50) -> List[Dict[str, Any]]:
         """Get requests for a tenant."""
         try:
-            db = await self._get_db()
+            db = self._get_db()
             
             # Build query filter
             query_filter = {"tenant_id": tenant_id}
@@ -106,7 +141,7 @@ class MongoDBDataService:
     async def get_dashboard_stats(self, tenant_id: str) -> Dict[str, Any]:
         """Get dashboard statistics."""
         try:
-            db = await self._get_db()
+            db = self._get_db()
             
             # Build query filter
             query_filter = {"tenant_id": tenant_id}

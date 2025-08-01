@@ -34,12 +34,13 @@ class ApiClient {
     // Request interceptor to add auth token
     this.client.interceptors.request.use(
       async (config) => {
-        // Skip authentication for development
+        // Add mock auth token for development
         if (process.env.NODE_ENV === 'development') {
-          console.log('Development mode: skipping authentication');
+          // Use a mock JWT token for development
+          config.headers.Authorization = 'Bearer mock-dev-token';
           return config;
         }
-        
+
         try {
           const user = auth.currentUser;
           if (user) {
@@ -78,42 +79,48 @@ class ApiClient {
           console.error('Unauthorized access - redirecting to login');
           // You can dispatch a logout action here or redirect to login
         }
-        
+
         const apiError: ApiError = {
           message: error.response?.data?.message || error.message || 'An error occurred',
           code: error.response?.data?.code || error.code,
           details: error.response?.data?.details,
         };
-        
+
         return Promise.reject(apiError);
       }
     );
   }
 
+  // Helper method to normalize responses
+  private normalizeResponse<T>(response: AxiosResponse): ApiResponse<T> {
+    // Our backend APIs return data directly, so we wrap it in the expected format
+    return { data: response.data, status: 'success' };
+  }
+
   // Generic HTTP methods
   async get<T>(url: string, config?: AxiosRequestConfig): Promise<ApiResponse<T>> {
     const response = await this.client.get(url, config);
-    return response.data;
+    return this.normalizeResponse<T>(response);
   }
 
   async post<T>(url: string, data?: any, config?: AxiosRequestConfig): Promise<ApiResponse<T>> {
     const response = await this.client.post(url, data, config);
-    return response.data;
+    return this.normalizeResponse<T>(response);
   }
 
   async put<T>(url: string, data?: any, config?: AxiosRequestConfig): Promise<ApiResponse<T>> {
     const response = await this.client.put(url, data, config);
-    return response.data;
+    return this.normalizeResponse<T>(response);
   }
 
   async patch<T>(url: string, data?: any, config?: AxiosRequestConfig): Promise<ApiResponse<T>> {
     const response = await this.client.patch(url, data, config);
-    return response.data;
+    return this.normalizeResponse<T>(response);
   }
 
   async delete<T>(url: string, config?: AxiosRequestConfig): Promise<ApiResponse<T>> {
     const response = await this.client.delete(url, config);
-    return response.data;
+    return this.normalizeResponse<T>(response);
   }
 }
 

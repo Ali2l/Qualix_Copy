@@ -21,7 +21,7 @@ async def list_projects(
     service = MongoDBDataService()
     
     projects = await service.get_projects(
-        tenant_id=user["tenant_id"],
+        tenant_id=user.get("tenant_id", "default_tenant"),
         limit=limit
     )
     
@@ -43,7 +43,7 @@ async def get_project(
     service = MongoDBDataService()
     
     # Get all projects and find the specific one
-    projects = await service.get_projects(tenant_id=user["tenant_id"])
+    projects = await service.get_projects(tenant_id=user.get("tenant_id", "default_tenant"))
     project = next((p for p in projects if p["id"] == project_id), None)
     
     if not project:

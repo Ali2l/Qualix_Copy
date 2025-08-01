@@ -1,14 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { PageContainer } from '@ant-design/pro-components';
-import { 
-  Card, 
-  Button, 
-  Space, 
-  Tag, 
-  Input, 
-  Select, 
-  Row, 
-  Col, 
+import {
+  Card,
+  Button,
+  Space,
+  Tag,
+  Input,
+  Select,
+  Row,
+  Col,
   Typography,
   Spin,
   message,
@@ -17,10 +17,10 @@ import {
   Divider,
   Empty
 } from 'antd';
-import { 
-  EyeOutlined, 
-  SearchOutlined, 
-  ReloadOutlined, 
+import {
+  EyeOutlined,
+  SearchOutlined,
+  ReloadOutlined,
   DeleteOutlined,
   ExclamationCircleOutlined,
   FileTextOutlined,
@@ -76,21 +76,21 @@ const fetchUserStories = async (filters: SearchFilters): Promise<UserStory[]> =>
       release: filters.release,
       limit: 100
     });
-    
+
     // Transform API response to match component interface
-    return response.data.map(story => ({
+    return (response.data || []).map((story: any) => ({
       id: story.id,
       summary: story.title,
       description: story.description,
-      status: story.status === 'done' ? 'completed' : 
-              story.status === 'in_progress' ? 'active' : 
-              story.status === 'todo' ? 'draft' : 'active',
+      status: story.status === 'done' ? 'completed' :
+        story.status === 'in_progress' ? 'active' :
+          story.status === 'todo' ? 'draft' : 'active',
       priority: story.priority,
       sprint: story.sprint,
       release: story.release,
       projectId: story.project_id,
       projectName: 'Loading...', // Will be populated by project lookup
-      testCasesCount: Math.floor(Math.random() * 20) + 5, // Mock for now
+      testCasesCount: 0, // Will be populated by test cases lookup
       createdAt: story.created_at,
       acceptanceCriteria: [
         'Acceptance criteria will be loaded from database',
@@ -135,7 +135,7 @@ const UserStoriesPage: React.FC = () => {
   const [deletingStories, setDeletingStories] = useState<Set<string>>(new Set());
   const [projects, setProjects] = useState<Project[]>([]);
   const [loadingProjects, setLoadingProjects] = useState(true);
-  
+
   // Filter states
   const [selectedProject, setSelectedProject] = useState<string>('');
   const [searchText, setSearchText] = useState<string>('');
@@ -149,20 +149,28 @@ const UserStoriesPage: React.FC = () => {
   const [storyTestCases, setStoryTestCases] = useState<any[]>([]);
   const [loadingTestCases, setLoadingTestCases] = useState(false);
 
-  // Mock data for sprints and releases
-  const mockSprints = [
-    { value: 'Sprint 1', label: 'Sprint 1 - Authentication' },
-    { value: 'Sprint 2', label: 'Sprint 2 - User Management' },
-    { value: 'Sprint 3', label: 'Sprint 3 - Payment Gateway' },
-    { value: 'Sprint 4', label: 'Sprint 4 - Reporting' }
-  ];
+  // Get unique sprints and releases from user stories data
+  const availableSprints = useMemo(() => {
+    const sprints = new Set<string>();
+    userStories.forEach(story => {
+      if (story.sprint) sprints.add(story.sprint);
+    });
+    return Array.from(sprints).map(sprint => ({
+      value: sprint,
+      label: sprint
+    }));
+  }, [userStories]);
 
-  const mockReleases = [
-    { value: 'v1.0', label: 'Version 1.0 - MVP' },
-    { value: 'v1.1', label: 'Version 1.1 - Bug Fixes' },
-    { value: 'v2.0', label: 'Version 2.0 - Major Update' },
-    { value: 'v2.1', label: 'Version 2.1 - Performance' }
-  ];
+  const availableReleases = useMemo(() => {
+    const releases = new Set<string>();
+    userStories.forEach(story => {
+      if (story.release) releases.add(story.release);
+    });
+    return Array.from(releases).map(release => ({
+      value: release,
+      label: release
+    }));
+  }, [userStories]);
 
   // Load projects on component mount
   useEffect(() => {
@@ -170,7 +178,7 @@ const UserStoriesPage: React.FC = () => {
       try {
         setLoadingProjects(true);
         const response = await projectsService.getProjects({ limit: 100 });
-        setProjects(response.data);
+        setProjects(response.data || []);
       } catch (error) {
         console.error('Error loading projects:', error);
         message.error('Failed to load projects');
@@ -178,7 +186,7 @@ const UserStoriesPage: React.FC = () => {
         setLoadingProjects(false);
       }
     };
-    
+
     loadProjects();
   }, []);
 
@@ -206,10 +214,10 @@ const UserStoriesPage: React.FC = () => {
         sprint: selectedSprint || undefined,
         release: selectedRelease || undefined
       };
-      
+
       const stories = await fetchUserStories(filters);
       setUserStories(stories);
-      
+
       if (stories.length === 0) {
         message.info('No user stories found matching your criteria');
       }
@@ -227,8 +235,8 @@ const UserStoriesPage: React.FC = () => {
     try {
       await regenerateTestCases(storyId);
       // Update test cases count in the story
-      setUserStories(prev => prev.map(story => 
-        story.id === storyId 
+      setUserStories(prev => prev.map(story =>
+        story.id === storyId
           ? { ...story, testCasesCount: story.testCasesCount + Math.floor(Math.random() * 5) + 1 }
           : story
       ));
@@ -287,10 +295,12 @@ const UserStoriesPage: React.FC = () => {
     setSelectedStory(story);
     setLoadingTestCases(true);
     setTestCasesModalVisible(true);
-    
+
     try {
       const response = await testCasesService.getTestCasesByUserStory(story.id);
-      setStoryTestCases(response.data.testCases);
+      // Handle both possible response structures
+      const testCases = response.data.testCases || response.data || [];
+      setStoryTestCases(testCases);
     } catch (error) {
       console.error('Error loading test cases:', error);
       message.error('Failed to load test cases');
@@ -306,13 +316,36 @@ const UserStoriesPage: React.FC = () => {
   };
 
   // Handle project change
-  const handleProjectChange = (projectId: string) => {
+  const handleProjectChange = async (projectId: string) => {
     setSelectedProject(projectId);
     // Clear dependent filters when project changes
     setSelectedSprint('');
     setSelectedRelease('');
     setSearchText('');
-    setUserStories([]);
+    
+    // Automatically load user stories for the selected project
+    if (projectId) {
+      setLoading(true);
+      try {
+        const filters: SearchFilters = {
+          project: projectId
+        };
+        const stories = await fetchUserStories(filters);
+        setUserStories(stories);
+        
+        if (stories.length === 0) {
+          message.info('No user stories found for this project');
+        }
+      } catch (error) {
+        message.error('Failed to load user stories for this project');
+        console.error('Error fetching stories:', error);
+      } finally {
+        setLoading(false);
+      }
+    } else {
+      // If no project selected, clear user stories
+      setUserStories([]);
+    }
   };
 
   // Clear filters
@@ -399,7 +432,7 @@ const UserStoriesPage: React.FC = () => {
                 allowClear
                 disabled={!selectedProject}
               >
-                {mockSprints.map(sprint => (
+                {availableSprints.map(sprint => (
                   <Option key={sprint.value} value={sprint.value}>
                     {sprint.label}
                   </Option>
@@ -419,7 +452,7 @@ const UserStoriesPage: React.FC = () => {
                 allowClear
                 disabled={!selectedProject}
               >
-                {mockReleases.map(release => (
+                {availableReleases.map(release => (
                   <Option key={release.value} value={release.value}>
                     {release.label}
                   </Option>
@@ -430,8 +463,8 @@ const UserStoriesPage: React.FC = () => {
 
           <Col xs={24} style={{ marginTop: 16 }}>
             <Space>
-              <Button 
-                type="primary" 
+              <Button
+                type="primary"
                 icon={<SearchOutlined />}
                 onClick={handleSearch}
                 loading={loading}
@@ -439,7 +472,7 @@ const UserStoriesPage: React.FC = () => {
               >
                 Search
               </Button>
-              <Button 
+              <Button
                 icon={<ReloadOutlined />}
                 onClick={handleClearFilters}
               >
@@ -461,9 +494,9 @@ const UserStoriesPage: React.FC = () => {
                   title={
                     <Space>
                       <Badge count={story.id} style={{ backgroundColor: '#1890ff' }} />
-                      <Text 
-                        strong 
-                        style={{ 
+                      <Text
+                        strong
+                        style={{
                           fontSize: '14px',
                           cursor: 'pointer',
                           color: '#1890ff'
@@ -491,6 +524,7 @@ const UserStoriesPage: React.FC = () => {
                       size="small"
                       icon={<InfoCircleOutlined />}
                       onClick={() => handleShowStoryDetails(story)}
+                      style={{ padding: '4px 8px' }}
                     >
                       Details
                     </Button>,
@@ -500,6 +534,7 @@ const UserStoriesPage: React.FC = () => {
                       size="small"
                       icon={<EyeOutlined />}
                       onClick={() => handleViewTestCases(story)}
+                      style={{ padding: '4px 8px' }}
                     >
                       View Test Cases
                     </Button>,
@@ -511,6 +546,7 @@ const UserStoriesPage: React.FC = () => {
                         icon={<ReloadOutlined />}
                         loading={regeneratingStories.has(story.id)}
                         onClick={() => handleRegenerate(story.id)}
+                        style={{ padding: '4px 8px' }}
                       >
                         Regenerate
                       </Button>
@@ -524,23 +560,24 @@ const UserStoriesPage: React.FC = () => {
                         icon={<DeleteOutlined />}
                         loading={deletingStories.has(story.id)}
                         onClick={() => handleDelete(story)}
+                        style={{ padding: '4px 8px' }}
                       >
                         Delete
                       </Button>
                     ] : [])
-                  ]}
+                  ].slice(0, 4)} // Limit to 4 actions to prevent overflow
                   style={{ height: '100%' }}
                 >
                   <Space direction="vertical" size="small" style={{ width: '100%' }}>
                     {/* Sprint & Release Badges */}
                     <div>
-                      <Badge 
-                        count={story.sprint} 
+                      <Badge
+                        count={story.sprint}
                         style={{ backgroundColor: '#52c41a', fontSize: '10px' }}
                       />
                       <Divider type="vertical" />
-                      <Badge 
-                        count={story.release} 
+                      <Badge
+                        count={story.release}
                         style={{ backgroundColor: '#722ed1', fontSize: '10px' }}
                       />
                     </div>
@@ -554,9 +591,9 @@ const UserStoriesPage: React.FC = () => {
 
                     {/* Description */}
                     <div style={{ height: '80px', overflow: 'auto' }}>
-                      <Paragraph 
-                        style={{ 
-                          fontSize: '12px', 
+                      <Paragraph
+                        style={{
+                          fontSize: '12px',
                           margin: 0,
                           lineHeight: '1.4'
                         }}
@@ -618,8 +655,8 @@ const UserStoriesPage: React.FC = () => {
       <Modal
         title={
           <Space>
-            <Badge 
-              count={selectedStory?.id} 
+            <Badge
+              count={selectedStory?.id}
               style={{ backgroundColor: '#1890ff' }}
             />
             <span>User Story Details</span>
@@ -752,8 +789,8 @@ const UserStoriesPage: React.FC = () => {
                         <div>
                           <Text strong>{testCase.title}</Text>
                           <div style={{ float: 'right' }}>
-                            <Tag color={testCase.status === 'approved' ? 'green' : 
-                                      testCase.status === 'rejected' ? 'red' : 'orange'}>
+                            <Tag color={testCase.status === 'approved' ? 'green' :
+                              testCase.status === 'rejected' ? 'red' : 'orange'}>
                               {testCase.status || 'Not Validated'}
                             </Tag>
                           </div>

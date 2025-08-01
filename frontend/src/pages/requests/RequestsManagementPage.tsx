@@ -36,29 +36,32 @@ const RequestsManagementPage: React.FC = () => {
         requestsService.getRequestCounts()
       ]);
 
-      // Transform requests to match component interface
-      const transformedRequests = requestsData.data.map(req => ({
+      // Transform requests to match component interface - handle empty data
+      const requestsArray = (requestsData?.data as any)?.data || [];
+      const transformedRequests = requestsArray.map((req: any) => ({
         id: req.id,
         type: 'access_request',
-        title: `${req.requested_role} access request`,
-        description: req.reason,
-        status: req.status,
+        title: `${req.requested_role || 'Unknown'} access request`,
+        description: req.reason || 'No reason provided',
+        status: req.status || 'pending',
         priority: 'medium',
-        requestedBy: req.email,
-        requestedByName: req.name,
-        requestedRole: req.requested_role,
-        reason: req.reason,
-        createdAt: req.created_at,
+        requestedBy: req.email || 'Unknown',
+        requestedByName: req.name || 'Unknown',
+        requestedRole: req.requested_role || 'Unknown',
+        reason: req.reason || 'No reason provided',
+        createdAt: req.created_at || new Date().toISOString(),
         updatedAt: req.updated_at,
         updatedBy: req.updated_by,
         project: 'System Access'
       }));
 
       setRequests(transformedRequests);
-      setCounts(countsData);
+      setCounts(countsData || { all: 0, pending: 0, approved: 0, rejected: 0 });
     } catch (error) {
       console.error('Error loading requests:', error);
       message.error('Failed to load requests');
+      setRequests([]);
+      setCounts({ all: 0, pending: 0, approved: 0, rejected: 0 });
     } finally {
       setLoading(false);
     }
@@ -69,10 +72,11 @@ const RequestsManagementPage: React.FC = () => {
     try {
       setLoadingUsers(true);
       const response = await usersService.getPendingUsers();
-      setPendingUsers(response.data);
+      setPendingUsers(response?.data || []);
     } catch (error) {
       console.error('Error loading pending users:', error);
       message.error('Failed to load pending users');
+      setPendingUsers([]);
     } finally {
       setLoadingUsers(false);
     }

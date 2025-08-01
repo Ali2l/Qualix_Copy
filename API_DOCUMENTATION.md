@@ -1,6 +1,15 @@
 # 🚀 Qualix API Documentation
 
-Complete API reference for the Qualix QA platform. All endpoints require authentication via Firebase JWT tokens unless otherwise specified.
+Complete API reference for the Qualix QA platform with MongoDB backend and Firebase authentication. All endpoints require authentication via Firebase JWT tokens unless otherwise specified.
+
+## 🏗️ Architecture Overview
+
+The Qualix platform uses a hybrid architecture:
+- **Authentication**: Firebase Auth with JWT tokens and custom claims
+- **Data Storage**: MongoDB with optimized indexes and tenant isolation
+- **API Layer**: FastAPI with role-based access control
+
+This provides the security and ease of Firebase Auth with the performance and flexibility of MongoDB.
 
 ## 🔐 Authentication
 

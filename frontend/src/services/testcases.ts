@@ -142,7 +142,23 @@ class TestCasesService {
     priority?: string;
     type?: string;
   }): Promise<ApiResponse<TestCasesListResponse>> {
-    return this.getTestCases({ ...params, userStoryId });
+    try {
+      const response = await this.getTestCases({ ...params, userStoryId });
+      return response;
+    } catch (error) {
+      console.error('Error fetching test cases by user story:', error);
+      // Return empty response structure on error
+      return {
+        data: {
+          testCases: [],
+          total: 0,
+          page: 1,
+          limit: 10
+        },
+        status: 'error' as const,
+        message: 'Failed to load test cases'
+      };
+    }
   }
 
   // Get test cases by project ID

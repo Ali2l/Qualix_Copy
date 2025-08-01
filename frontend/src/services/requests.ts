@@ -1,4 +1,3 @@
-import { fetchRequests, Request as FirestoreRequest } from './firestoreService';
 import { apiClient } from './api';
 
 // Request interfaces

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test API Client</title>
+    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+</head>
+<body>
+    <h1>API Client Test</h1>
+    <div id="result"></div>
+    
+    <script>
+        // Mock API client similar to the frontend
+        class TestApiClient {
+            constructor() {
+                this.client = axios.create({
+                    baseURL: 'http://localhost:8000',
+                    timeout: 10000,
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer mock-dev-token'
+                    }
+                });
+            }
+
+            async get(url) {
+                const response = await this.client.get(url);
+                // Handle both wrapped and direct responses
+                if (response.data && typeof response.data === 'object' && 'data' in response.data) {
+                    // Response is wrapped: {data: actualData}
+                    return response.data;
+                } else {
+                    // Response is direct: actualData
+                    return { data: response.data, status: 'success' };
+                }
+            }
+        }
+
+        async function testApiClient() {
+            const resultDiv = document.getElementById('result');
+            const apiClient = new TestApiClient();
+            
+            try {
+                resultDiv.innerHTML += '<p>🔄 Testing API client...</p>';
+                
+                // Test dashboard metrics
+                const metricsResponse = await apiClient.get('/api/v1/dashboard/metrics');
+                resultDiv.innerHTML += `<p>✅ Dashboard metrics: ${JSON.stringify(metricsResponse.data.stats, null, 2)}</p>`;
+                
+                // Test projects
+                const projectsResponse = await apiClient.get('/api/v1/projects-simple/');
+                resultDiv.innerHTML += `<p>✅ Projects count: ${projectsResponse.data.data.length}</p>`;
+                
+                // Test user stories
+                const storiesResponse = await apiClient.get('/api/v1/user-stories/');
+                resultDiv.innerHTML += `<p>✅ User stories count: ${storiesResponse.data.data.length}</p>`;
+                
+                // Test requests
+                const requestsResponse = await apiClient.get('/api/v1/requests');
+                resultDiv.innerHTML += `<p>✅ Requests count: ${requestsResponse.data.data.length}</p>`;
+                
+                resultDiv.innerHTML += '<p>🎉 All API calls successful!</p>';
+                
+            } catch (error) {
+                resultDiv.innerHTML += `<p>❌ Error: ${error.message}</p>`;
+                console.error('API test error:', error);
+            }
+        }
+
+        // Run test when page loads
+        window.onload = testApiClient;
+    </script>
+</body>
+</html>

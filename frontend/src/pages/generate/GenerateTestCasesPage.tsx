@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { PageContainer } from '@ant-design/pro-components';
 import { 
   Card, 
@@ -68,15 +68,26 @@ interface FilterForm {
 // API functions using real services
 const fetchUserStories = async (filters: FilterForm): Promise<UserStory[]> => {
   try {
-    const response = await userStoriesService.getUserStories({
+    // Ensure project_id is always provided
+    if (!filters.project) {
+      throw new Error('Project selection is required');
+    }
+    
+    // Create query parameters with AND logic
+    const queryParams: any = {
       project_id: filters.project,
-      search: filters.userStoryId,
-      status: filters.status,
-      sprint: filters.sprint,
-      release: filters.release,
       limit: filters.maxResults
-    });
-    return response.data.map(story => ({
+    };
+    
+    // Only add filters that have values (AND logic)
+    if (filters.userStoryId) queryParams.search = filters.userStoryId;
+    if (filters.status) queryParams.status = filters.status;
+    if (filters.sprint) queryParams.sprint = filters.sprint;
+    if (filters.release) queryParams.release = filters.release;
+    
+    const response = await userStoriesService.getUserStories(queryParams);
+    
+    return (response.data || []).map((story: any) => ({
       id: story.id,
       summary: story.title,
       description: story.description,
@@ -125,20 +136,28 @@ const GenerateTestCasesPage: React.FC = () => {
   const [selectedStory, setSelectedStory] = useState<UserStory | null>(null);
   const [generatingFromModal, setGeneratingFromModal] = useState(false);
 
-  // Mock data for sprints and releases (would come from API in real app)
-  const mockSprints = [
-    { value: 'Sprint 1', label: 'Sprint 1 - Authentication' },
-    { value: 'Sprint 2', label: 'Sprint 2 - User Management' },
-    { value: 'Sprint 3', label: 'Sprint 3 - Payment Gateway' },
-    { value: 'Sprint 4', label: 'Sprint 4 - Reporting' }
-  ];
+  // Get unique sprints and releases from user stories data
+  const availableSprints = useMemo(() => {
+    const sprints = new Set<string>();
+    userStories.forEach(story => {
+      if (story.sprint) sprints.add(story.sprint);
+    });
+    return Array.from(sprints).map(sprint => ({
+      value: sprint,
+      label: sprint
+    }));
+  }, [userStories]);
 
-  const mockReleases = [
-    { value: 'v1.0', label: 'Version 1.0 - MVP' },
-    { value: 'v1.1', label: 'Version 1.1 - Bug Fixes' },
-    { value: 'v2.0', label: 'Version 2.0 - Major Update' },
-    { value: 'v2.1', label: 'Version 2.1 - Performance' }
-  ];
+  const availableReleases = useMemo(() => {
+    const releases = new Set<string>();
+    userStories.forEach(story => {
+      if (story.release) releases.add(story.release);
+    });
+    return Array.from(releases).map(release => ({
+      value: release,
+      label: release
+    }));
+  }, [userStories]);
 
   // Load projects on component mount
   useEffect(() => {
@@ -146,7 +165,7 @@ const GenerateTestCasesPage: React.FC = () => {
       try {
         setLoadingProjects(true);
         const response = await projectsService.getProjects({ limit: 100 });
-        setProjects(response.data);
+        setProjects(response.data || []);
       } catch (error) {
         console.error('Error loading projects:', error);
         message.error('Failed to load projects');
@@ -159,13 +178,43 @@ const GenerateTestCasesPage: React.FC = () => {
   }, []);
 
   // Handle project change - reset dependent fields
-  const handleProjectChange = (projectId: string) => {
+  const handleProjectChange = async (projectId: string) => {
+    if (!projectId) {
+      setSelectedProject('');
+      setUserStories([]);
+      return;
+    }
+
     setSelectedProject(projectId);
+    
+    // Reset form fields except project and maxResults
     form.setFieldsValue({
+      userStoryId: undefined,
+      status: undefined,
       sprint: undefined,
       release: undefined
     });
-    setUserStories([]); // Clear previous results
+
+    setLoading(true);
+    try {
+      // Fetch user stories for selected project only (no other filters)
+      const stories = await fetchUserStories({ 
+        project: projectId,
+        maxResults: form.getFieldValue('maxResults') || 25 
+      });
+      setUserStories(stories);
+      
+      if (stories.length === 0) {
+        message.info(`No user stories found for the selected project`);
+      } else {
+        message.success(`Found ${stories.length} user stories for the selected project`);
+      }
+    } catch (error) {
+      console.error('Error fetching stories for project:', error);
+      message.error('Failed to fetch user stories for the selected project');
+    } finally {
+      setLoading(false);
+    }
   };
 
   // Fetch user stories
@@ -177,6 +226,15 @@ const GenerateTestCasesPage: React.FC = () => {
 
     setLoading(true);
     try {
+      // Log the applied filters for debugging
+      console.log('Applying filters:', {
+        project: values.project,
+        userStoryId: values.userStoryId || 'not filtered',
+        status: values.status || 'not filtered',
+        sprint: values.sprint || 'not filtered',
+        release: values.release || 'not filtered'
+      });
+      
       const stories = await fetchUserStories(values);
       setUserStories(stories);
       
@@ -310,7 +368,15 @@ const GenerateTestCasesPage: React.FC = () => {
           form={form}
           layout="vertical"
           onFinish={handleFetchStories}
-          initialValues={{ maxResults: 10 }}
+          initialValues={{
+            maxResults: 25,
+          }}
+          onValuesChange={(changedValues) => {
+            // When project changes, reset the form and update selectedProject
+            if (changedValues.project !== undefined) {
+              handleProjectChange(changedValues.project);
+            }
+          }}
         >
           <Row gutter={[16, 16]}>
             <Col xs={24} sm={12} md={8}>
@@ -319,12 +385,12 @@ const GenerateTestCasesPage: React.FC = () => {
                 label="Project"
                 rules={[{ required: true, message: 'Please select a project' }]}
               >
-                <Select
-                  placeholder="Select a project"
-                  onChange={handleProjectChange}
+                <Select 
+                  placeholder="Select project" 
+                  loading={loadingProjects} 
+                  disabled={loadingProjects}
                   showSearch
                   optionFilterProp="children"
-                  loading={loadingProjects}
                 >
                   {projects.map(project => (
                     <Option key={project.id} value={project.id}>
@@ -343,6 +409,7 @@ const GenerateTestCasesPage: React.FC = () => {
                 <Input
                   placeholder="e.g., US-001"
                   prefix={<SearchOutlined />}
+                  disabled={!selectedProject}
                 />
               </Form.Item>
             </Col>
@@ -352,7 +419,11 @@ const GenerateTestCasesPage: React.FC = () => {
                 name="status"
                 label="Status"
               >
-                <Select placeholder="Select status" allowClear>
+                <Select 
+                  placeholder="Select status" 
+                  allowClear 
+                  disabled={!selectedProject}
+                >
                   <Option value="draft">Draft</Option>
                   <Option value="active">Active</Option>
                   <Option value="completed">Completed</Option>
@@ -369,14 +440,9 @@ const GenerateTestCasesPage: React.FC = () => {
                 <Select 
                   placeholder="Select sprint" 
                   allowClear
+                  options={availableSprints}
                   disabled={!selectedProject}
-                >
-                  {mockSprints.map(sprint => (
-                    <Option key={sprint.value} value={sprint.value}>
-                      {sprint.label}
-                    </Option>
-                  ))}
-                </Select>
+                />
               </Form.Item>
             </Col>
 
@@ -388,14 +454,9 @@ const GenerateTestCasesPage: React.FC = () => {
                 <Select 
                   placeholder="Select release" 
                   allowClear
+                  options={availableReleases}
                   disabled={!selectedProject}
-                >
-                  {mockReleases.map(release => (
-                    <Option key={release.value} value={release.value}>
-                      {release.label}
-                    </Option>
-                  ))}
-                </Select>
+                />
               </Form.Item>
             </Col>
 
@@ -416,24 +477,27 @@ const GenerateTestCasesPage: React.FC = () => {
           </Row>
 
           <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-            <Col>
+            <Space>
               <Button 
                 type="primary" 
-                htmlType="submit" 
+                htmlType="submit"
                 icon={<SearchOutlined />}
                 loading={loading}
+                disabled={!selectedProject}
               >
-                Fetch Stories
+                Search
               </Button>
-            </Col>
-            <Col>
               <Button 
-                icon={<ReloadOutlined />}
-                onClick={() => form.resetFields()}
+                htmlType="button"
+                icon={<ClearOutlined />} 
+                onClick={handleClear}
               >
-                Reset Form
+                Clear
               </Button>
-            </Col>
+              <Text type="secondary">
+                {!selectedProject ? 'Please select a project first' : ''}
+              </Text>
+            </Space>
           </Row>
         </Form>
       </Card>

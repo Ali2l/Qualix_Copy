@@ -42,9 +42,10 @@ Qualix is a modern QA platform that helps teams generate, manage, and approve te
 - **Firebase Auth SDK** - Authentication session management
 
 ### Database & Authentication
-- **Firebase Firestore** - NoSQL document database
+- **MongoDB** - NoSQL document database with optimized indexes
 - **Firebase Authentication** - JWT tokens with custom claims
 - **Role-Based Access Control** - Enforced at both frontend and backend
+- **Hybrid Architecture** - Firebase Auth + MongoDB data storage
 
 ## Project Structure
 
@@ -79,7 +80,8 @@ qualix/
 
 - **Python 3.11+** - For backend development
 - **Node.js 18+** - For frontend development
-- **Firebase Project** - For authentication and database
+- **MongoDB** - Local or cloud database instance
+- **Firebase Project** - For authentication only
 - **Git** - Version control
 
 ### Backend Setup
@@ -141,14 +143,21 @@ The backend API will be available at:
 
 The frontend application will be available at http://localhost:3000
 
-### Firebase Configuration
+### Database & Authentication Setup
 
+#### MongoDB Setup
+1. Install MongoDB locally or use MongoDB Atlas cloud service
+2. Start MongoDB service: `brew services start mongodb-community` (macOS)
+3. Verify connection: `mongosh --eval "db.adminCommand('ping')"`
+
+#### Firebase Configuration (Authentication Only)
 1. Create a new Firebase project at https://console.firebase.google.com
 2. Enable Authentication with Email/Password provider
-3. Create a Firestore database in production mode
-4. Generate service account credentials for the backend
-5. Get web app configuration for the frontend
-6. Update environment variables in both backend and frontend
+3. Generate service account credentials for the backend
+4. Get web app configuration for the frontend
+5. Update environment variables in both backend and frontend
+
+**Note**: This project uses a hybrid architecture with Firebase for authentication and MongoDB for data storage.
 
 ## Development Workflow
 
@@ -265,7 +274,7 @@ npm run serve
 
 #### Running Tests
 ```bash
-# Backend tests using the test runner
+# Backend tests using the comprehensive test runner
 cd backend
 source venv/bin/activate
 
@@ -280,6 +289,10 @@ python run_tests.py specific --test-path tests/test_auth.py
 python run_tests.py filter --filter "test_login"
 python run_tests.py failed                 # Re-run failed tests
 python run_tests.py list                   # List all available tests
+
+# MongoDB integration tests
+python verify_mongodb_integration.py       # Verify MongoDB integration
+python test_frontend_user_stories.py       # Test frontend integration
 
 # Traditional pytest commands
 python -m pytest                    # Run all tests
@@ -322,31 +335,34 @@ npm run lint:fix                    # Fix auto-fixable lint issues
 
 #### Database Management
 
-**Firestore Collections Structure:**
-- `users/{userId}` - User profiles with approval status and role assignments
-- `projects/{projectId}` - Project information and metadata
-- `user_stories/{storyId}` - User story details and acceptance criteria
-- `generated_testcases/{testCaseId}` - AI-generated and manual test cases
-- `requests/{requestId}` - Access requests for role assignments
-- `sprint_mappings/{sprintId}` - Sprint planning and mapping data
-- `releases/{releaseId}` - Release version information
+**MongoDB Collections Structure:**
+- `users` - User profiles linked to Firebase Auth UIDs with role assignments
+- `projects` - Project information and metadata with tenant isolation
+- `user_stories` - User story details with project relationships
+- `generated_testcases` - AI-generated and manual test cases with validation status
+- `requests` - Access requests for role assignments and approvals
+- `sprint_mappings` - Sprint planning and mapping data
+- `releases` - Release version information
 
-**Database Seeding:**
+**Database Management:**
 ```bash
 # Navigate to backend directory
 cd backend
 source venv/bin/activate
 
-# Run comprehensive seeding script with realistic data
-python scripts/seed_firestore_data.py
+# Start MongoDB (macOS with Homebrew)
+brew services start mongodb-community
 
-# Run simple seeding for quick setup
-python scripts/seed_firestore_simple.py
+# Clean and regenerate all data with proper relationships
+python clean_and_regenerate_data.py
 
 # Set user claims for Firebase authentication
 python scripts/set_user_claims.py set user@example.com super_admin tenant-001
 python scripts/set_user_claims.py get user@example.com
 python scripts/set_user_claims.py list
+
+# Verify MongoDB integration
+python verify_mongodb_integration.py
 
 # Check setup status
 python scripts/setup_summary.py
@@ -519,6 +535,36 @@ npm run analyze  # If bundle analyzer is configured
 - `GET /api/v1/test/firebase-test` - Test Firebase connection
 - `GET /api/v1/mock/*` - Mock API endpoints for development
 
+## � Micgration Status
+
+### MongoDB Migration Complete ✅
+
+This project has been successfully migrated from Firebase Firestore to MongoDB while maintaining Firebase Authentication. Key improvements:
+
+- **Database Performance**: Optimized MongoDB indexes for faster queries
+- **Data Consistency**: Clean data regeneration with proper relationships
+- **Frontend Integration**: All UI components now display real MongoDB data
+- **API Compatibility**: Maintained existing API contracts during migration
+- **Testing**: Comprehensive test suite for MongoDB integration
+
+### Current Architecture
+```
+Frontend (React + Firebase Auth)
+    ↓
+Backend API (FastAPI)
+    ↓
+┌─────────────────┬─────────────────┐
+│   Firebase Auth │    MongoDB      │
+│   (Users/Tokens)│   (App Data)    │
+└─────────────────┴─────────────────┘
+```
+
+### Migration Documentation
+- **[MongoDB Migration Complete](MONGODB_MIGRATION_COMPLETE.md)** - Complete migration details
+- **[Database Regeneration](DATABASE_REGENERATION_COMPLETE.md)** - Data cleanup and regeneration
+- **[Frontend MongoDB Fixes](FRONTEND_MONGODB_FIXES.md)** - Frontend integration fixes
+- **[Frontend User Stories Fixes](FRONTEND_USER_STORIES_FIXES.md)** - User stories loading fixes
+
 ## 📚 Documentation
 
 ### Core Documentation
@@ -532,6 +578,11 @@ npm run analyze  # If bundle analyzer is configured
 - **[Firebase Setup](FIREBASE_SETUP.md)** - Firebase project configuration
 - **[Backend README](backend/README.md)** - Backend-specific setup and development
 - **[Integration Test Results](INTEGRATION_TEST_RESULTS.md)** - Test results and coverage
+
+### Migration & Updates
+- **[Migration Summary](MIGRATION_SUMMARY.md)** - Complete migration overview and benefits
+- **[Final Solution Summary](FINAL_SOLUTION_SUMMARY.md)** - All issues fixed and resolved
+- **[Data Handling Fixes](DATA_HANDLING_FIXES.md)** - Data consistency improvements
 
 ### Development Resources
 - **Scripts Documentation**: See `backend/scripts/README.md` for utility scripts

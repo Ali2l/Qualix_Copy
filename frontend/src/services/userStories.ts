@@ -1,4 +1,3 @@
-import { fetchUserStories, UserStory as FirestoreUserStory } from './firestoreService';
 import { apiClient } from './api';
 
 // User Story interfaces
@@ -34,54 +33,52 @@ export interface UserStoryFilters {
   offset?: number;
 }
 
-// User Stories service using direct Firestore access
+// User Stories service using MongoDB API
 export const userStoriesService = {
   // List user stories with filters
   async getUserStories(filters: UserStoryFilters = {}): Promise<UserStoriesResponse> {
     try {
-      const userStories = await fetchUserStories(filters.project_id);
+      const params = new URLSearchParams();
       
-      // Apply client-side filtering
-      let filteredStories = userStories;
+      if (filters.project_id) {
+        params.append('project_id', filters.project_id);
+      }
       
       if (filters.status) {
-        filteredStories = filteredStories.filter(s => s.status === filters.status);
+        params.append('status', filters.status);
       }
       
       if (filters.sprint) {
-        filteredStories = filteredStories.filter(s => s.sprint === filters.sprint);
+        params.append('sprint', filters.sprint);
       }
       
       if (filters.release) {
-        filteredStories = filteredStories.filter(s => s.release === filters.release);
+        params.append('release', filters.release);
       }
       
       if (filters.search) {
-        const searchLower = filters.search.toLowerCase();
-        filteredStories = filteredStories.filter(s => 
-          s.title.toLowerCase().includes(searchLower) ||
-          s.description.toLowerCase().includes(searchLower) ||
-          s.id.toLowerCase().includes(searchLower)
-        );
+        params.append('search', filters.search);
       }
       
-      // Apply pagination
-      const limit = filters.limit || 100;
-      const offset = filters.offset || 0;
-      const paginatedStories = filteredStories.slice(offset, offset + limit);
+      if (filters.limit) {
+        params.append('limit', filters.limit.toString());
+      }
       
-      return {
-        data: paginatedStories,
-        total: filteredStories.length,
-        limit,
-        offset
-      };
+      if (filters.offset) {
+        params.append('offset', filters.offset.toString());
+      }
+      
+      // Add trailing slash to avoid 307 redirects
+      const url = `/api/v1/user-stories/${params.toString() ? `?${params.toString()}` : ''}`;
+      const response = await apiClient.get<UserStoriesResponse>(url);
+      
+      return response.data;
     } catch (error) {
       console.error('Error fetching user stories:', error);
       return {
         data: [],
         total: 0,
-        limit: filters.limit || 100,
+        limit: filters.limit || 50,
         offset: filters.offset || 0
       };
     }
@@ -90,12 +87,8 @@ export const userStoriesService = {
   // Get a specific user story
   async getUserStory(storyId: string): Promise<UserStory> {
     try {
-      const userStories = await fetchUserStories();
-      const story = userStories.find(s => s.id === storyId);
-      if (!story) {
-        throw new Error('User story not found');
-      }
-      return story;
+      const response = await apiClient.get<UserStory>(`/api/v1/user-stories/${storyId}`);
+      return response.data;
     } catch (error) {
       console.error('Error fetching user story:', error);
       throw error;
@@ -112,12 +105,15 @@ export const userStoriesService = {
     try {
       const response = await apiClient.post('/api/v1/ai/generate-testcases', {
         user_story_id: storyId,
-        count: 5,
-        type: 'manual',
-        priority: 'medium'
+        project_id: null // Will be determined by the backend
       });
       
-      console.log(`Generated ${(response.data as any).generated_count} test cases for story ${storyId}`);
+      const data = response.data as any;
+      if (data.success) {
+        console.log(`Generated ${data.generated_count} test cases for story ${storyId}`);
+      } else {
+        throw new Error(data.error || 'Failed to generate test cases');
+      }
     } catch (error) {
       console.error('Error regenerating test cases:', error);
       throw error;

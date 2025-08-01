@@ -1,6 +1,6 @@
 # Qualix Backend
 
-FastAPI backend for the Qualix QA platform with Firebase integration and AI-powered test case generation.
+FastAPI backend for the Qualix QA platform with MongoDB data storage, Firebase authentication, and AI-powered test case generation.
 
 ## Quick Start
 
@@ -30,7 +30,8 @@ uvicorn app.main:app --reload --port 8000
 
 - **Python 3.11+** (recommended: 3.11 or 3.12)
 - **pip** (Python package manager)
-- **Firebase Project** with Firestore and Authentication enabled
+- **MongoDB** (local installation or cloud instance)
+- **Firebase Project** with Authentication enabled (data storage via MongoDB)
 - **Service Account Key** for Firebase Admin SDK
 
 ### Python Environment Setup
@@ -74,7 +75,7 @@ nano .env  # or use your preferred editor
 
 **Required Environment Variables:**
 ```bash
-# Firebase Configuration
+# Firebase Authentication Configuration
 FIREBASE_PROJECT_ID=your-project-id
 FIREBASE_PRIVATE_KEY_ID=your-private-key-id
 FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
@@ -82,6 +83,10 @@ FIREBASE_CLIENT_EMAIL=your-service-account@your-project.iam.gserviceaccount.com
 FIREBASE_CLIENT_ID=your-client-id
 FIREBASE_AUTH_URI=https://accounts.google.com/o/oauth2/auth
 FIREBASE_TOKEN_URI=https://oauth2.googleapis.com/token
+
+# MongoDB Database Configuration
+MONGODB_URL=mongodb://localhost:27017
+MONGODB_DATABASE=qualix
 
 # Application Configuration
 DEBUG=true
@@ -161,22 +166,20 @@ python -m pytest -x
 
 #### Database Operations
 ```bash
-# Run comprehensive realistic data seeding
-python scripts/seed_firestore_data.py
+# Start MongoDB service
+brew services start mongodb-community  # macOS
+sudo systemctl start mongod            # Linux
 
-# Run simple development seeding
-python scripts/seed_firestore_simple.py
+# Clean and regenerate all MongoDB data
+python clean_and_regenerate_data.py
 
-# Quick development seeding (legacy)
-python scripts/quick_seed.py
+# Verify MongoDB integration
+python verify_mongodb_integration.py
 
-# Set Firebase user claims
+# Set Firebase user claims (authentication only)
 python scripts/set_user_claims.py set user@example.com super_admin tenant-001
 python scripts/set_user_claims.py get user@example.com
 python scripts/set_user_claims.py list
-
-# Use shell script for seeding
-bash scripts/run_seed.sh
 
 # Check setup status
 python scripts/setup_summary.py
@@ -194,6 +197,9 @@ backend/
 ├── app/                    # Main application package
 │   ├── __init__.py
 │   ├── main.py            # FastAPI application factory
+│   ├── database/          # Database connection and services
+│   │   ├── __init__.py
+│   │   └── mongodb.py     # MongoDB connection and configuration
 │   ├── routes/            # API route modules
 │   │   ├── __init__.py
 │   │   ├── projects.py    # Project management endpoints
@@ -220,16 +226,22 @@ backend/
 │   ├── services/          # Business logic layer
 │   │   ├── __init__.py
 │   │   ├── auth_service.py # Authentication and authorization
-│   │   ├── user_service.py # User profile management
-│   │   ├── request_service.py # Access request handling
-│   │   ├── dashboard_service.py # Analytics and metrics
+│   │   ├── user_service.py # User profile management (Firestore legacy)
+│   │   ├── request_service.py # Access request handling (Firestore legacy)
+│   │   ├── dashboard_service.py # Analytics and metrics (Firestore legacy)
 │   │   ├── ai_service.py  # AI integration logic
-│   │   ├── project_service.py # Project business logic
-│   │   ├── user_story_service.py # User story operations
-│   │   ├── test_case_service.py # Test case operations
-│   │   ├── simple_data_service.py # Simple data access
+│   │   ├── project_service.py # Project business logic (Firestore legacy)
+│   │   ├── user_story_service.py # User story operations (Firestore legacy)
+│   │   ├── test_case_service.py # Test case operations (Firestore legacy)
+│   │   ├── simple_data_service.py # Simple data access (Firestore legacy)
 │   │   ├── validation_service.py # Data validation
-│   │   └── seed_service.py # Database seeding functionality
+│   │   ├── seed_service.py # Database seeding functionality (Firestore legacy)
+│   │   ├── mongodb_data_service.py # MongoDB CRUD operations
+│   │   ├── mongodb_dashboard_service.py # MongoDB analytics and metrics
+│   │   ├── mongodb_user_service.py # MongoDB user management
+│   │   ├── mongodb_request_service.py # MongoDB request handling
+│   │   ├── mongodb_test_case_service.py # MongoDB test case operations
+│   │   └── mongodb_ai_service.py # MongoDB AI integration
 │   ├── middleware/        # Request/response middleware
 │   │   ├── __init__.py
 │   │   ├── auth_middleware.py # JWT token validation
@@ -241,14 +253,17 @@ backend/
 │       └── logging.py     # Logging configuration
 ├── scripts/               # Utility scripts
 │   ├── __init__.py
-│   ├── seed_firestore_data.py # Comprehensive realistic data seeding
-│   ├── seed_firestore_simple.py # Simple development seeding
+│   ├── seed_firestore_data.py # Legacy Firestore seeding (deprecated)
+│   ├── seed_firestore_simple.py # Legacy Firestore seeding (deprecated)
+│   ├── seed_mongodb_sample.py # MongoDB sample data seeding
 │   ├── set_user_claims.py # Firebase user claims management
-│   ├── quick_seed.py      # Quick development seeding
+│   ├── quick_seed.py      # Legacy quick seeding (deprecated)
 │   ├── dev_helper.py      # Development helper utilities
 │   ├── setup_summary.py   # Setup verification
 │   ├── run_seed.sh        # Shell script for seeding
 │   └── README.md          # Scripts documentation
+├── clean_and_regenerate_data.py # MongoDB data regeneration script
+├── verify_mongodb_integration.py # MongoDB integration verification
 ├── tests/                 # Test files
 │   ├── __init__.py
 │   ├── conftest.py        # Pytest configuration
@@ -292,8 +307,10 @@ Once the server is running, you can access:
 - **Uvicorn**: ASGI server for running FastAPI applications
 - **Pydantic**: Data validation using Python type annotations
 
-#### Firebase Integration
-- **firebase-admin**: Firebase Admin SDK for authentication and Firestore
+#### Database & Authentication
+- **motor**: Async MongoDB driver for Python
+- **pymongo**: MongoDB driver for synchronous operations
+- **firebase-admin**: Firebase Admin SDK for authentication
 - **python-jose**: JWT token handling and validation
 
 #### Development Tools

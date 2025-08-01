@@ -83,7 +83,7 @@ def create_app() -> FastAPI:
                     "uid": "test-user-001",
                     "email": "test@example.com",
                     "tenant_id": "tenant-001",
-                    "role": "project_manager"
+                    "role": "super_admin"
                 }
             else:
                 # Step 1: Authentication middleware

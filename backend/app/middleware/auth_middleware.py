@@ -113,7 +113,19 @@ class AuthMiddleware:
         token = authorization.credentials
         
         try:
-            if FIREBASE_INITIALIZED:
+            # Handle mock token for development
+            if DEVELOPMENT_MODE and token == "mock-dev-token":
+                logger.info("Using mock authentication for development")
+                user_context = {
+                    "uid": "dev-user-001",
+                    "email": "dev@example.com",
+                    "email_verified": True,
+                    "tenant_id": "tenant-001",
+                    "role": "project_manager",
+                    "custom_claims": {},
+                    "token": token
+                }
+            elif FIREBASE_INITIALIZED:
                 # Verify the token with Firebase (works with emulator too)
                 decoded_token = auth.verify_id_token(token)
                 

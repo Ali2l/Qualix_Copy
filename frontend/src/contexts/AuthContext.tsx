@@ -7,25 +7,24 @@ import {
   onAuthStateChanged,
   IdTokenResult
 } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
-import { auth, db } from '../firebase';
+import { auth } from '../firebase';
 
 // User roles based on the product requirements
 export type UserRole = 'super_admin' | 'tenant_admin' | 'project_manager' | 'qa_engineer' | 'viewer' | 'pending';
 
-// User profile from Firestore
+// User profile from custom claims (no Firestore dependency)
 export interface UserProfile {
   uid: string;
   email: string;
   displayName: string;
-  role: UserRole | 'pending';
-  status: 'pending' | 'approved' | 'rejected';
+  role: UserRole;
+  status: 'approved';
   createdAt: string;
-  approvedAt: string | null;
-  approvedBy: string | null;
+  approvedAt: string;
+  approvedBy: string;
 }
 
-// Extended user interface with custom claims and profile
+// Extended user interface with custom claims
 export interface AuthUser {
   uid: string;
   email: string | null;
@@ -36,7 +35,7 @@ export interface AuthUser {
   tenantId?: string | null;
   customClaims?: Record<string, any>;
   profile?: UserProfile;
-  status?: 'pending' | 'approved' | 'rejected';
+  status?: 'approved';
   getIdToken: (forceRefresh?: boolean) => Promise<string>;
   getIdTokenResult: (forceRefresh?: boolean) => Promise<IdTokenResult>;
 }
@@ -45,8 +44,8 @@ export interface AuthUser {
 interface AuthContextType {
   currentUser: AuthUser | null;
   user: AuthUser | null; // Alias for currentUser
-  role: UserRole | 'pending' | undefined;
-  status: 'pending' | 'approved' | 'rejected' | undefined;
+  role: UserRole | undefined;
+  status: 'approved' | undefined;
   displayName: string | undefined;
   tenant_id: string | undefined;
   loading: boolean;
@@ -81,35 +80,24 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Login function with approval check
+  // Login function using only Firebase Auth custom claims
   const login = async (email: string, password: string): Promise<void> => {
     try {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
 
-      // Check user profile in Firestore
-      const userDoc = await getDoc(doc(db, 'users', user.uid));
-
-      if (!userDoc.exists()) {
-        // User doesn't have a profile, sign them out
+      // Get custom claims to verify user has proper role
+      const tokenResult = await user.getIdTokenResult();
+      const customClaims = tokenResult.claims;
+      
+      // Check if user has required custom claims
+      if (!customClaims.role || !customClaims.tenant_id) {
         await signOut(auth);
-        throw new Error('User profile not found. Please contact administrator.');
+        throw new Error('User account is not properly configured. Please contact administrator.');
       }
 
-      const userProfile = userDoc.data() as UserProfile;
-
-      // Check if user is approved
-      if (userProfile.status !== 'approved') {
-        await signOut(auth);
-
-        if (userProfile.status === 'pending') {
-          throw new Error('Your account is awaiting approval. Please contact administrator.');
-        } else if (userProfile.status === 'rejected') {
-          throw new Error('Your account has been rejected. Please contact administrator.');
-        }
-      }
-
-      // User is approved, login will proceed through onAuthStateChanged
+      console.log('Login successful with custom claims:', customClaims);
+      // User authentication will proceed through onAuthStateChanged
     } catch (error) {
       console.error('Login error:', error);
       throw error;
@@ -171,40 +159,49 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     return hasAnyRole(allowedRoles);
   };
 
-  // Extract user profile and custom claims
+  // Extract user profile from custom claims only (no Firestore)
   const extractUserProfile = async (user: User): Promise<AuthUser> => {
     try {
       // Get custom claims from token
       const tokenResult: IdTokenResult = await user.getIdTokenResult();
       const customClaims = tokenResult.claims;
 
-      // Get user profile from Firestore
-      const userDoc = await getDoc(doc(db, 'users', user.uid));
-      let userProfile: UserProfile | undefined;
-
-      if (userDoc.exists()) {
-        userProfile = userDoc.data() as UserProfile;
-
-        // Check if user is approved
-        if (userProfile.status !== 'approved') {
-          // Sign out unapproved users
-          await signOut(auth);
-          throw new Error('Your account is awaiting approval.');
-        }
+      // Verify user has required claims
+      if (!customClaims.role || !customClaims.tenant_id) {
+        console.error('User missing required custom claims:', customClaims);
+        throw new Error('User account is not properly configured.');
       }
+
+      // Create user profile from custom claims
+      const userProfile: UserProfile = {
+        uid: user.uid,
+        email: user.email || '',
+        displayName: user.displayName || user.email?.split('@')[0] || 'User',
+        role: customClaims.role as UserRole,
+        status: 'approved',
+        createdAt: new Date().toISOString(),
+        approvedAt: new Date().toISOString(),
+        approvedBy: 'system'
+      };
 
       // Store token in localStorage for API calls
       const token = await user.getIdToken();
       localStorage.setItem('firebase_token', token);
 
+      console.log('User profile extracted from custom claims:', {
+        email: user.email,
+        role: customClaims.role,
+        tenant_id: customClaims.tenant_id
+      });
+
       return {
         uid: user.uid,
         email: user.email,
-        displayName: userProfile?.displayName || user.displayName,
+        displayName: userProfile.displayName,
         photoURL: user.photoURL,
         emailVerified: user.emailVerified,
-        role: (userProfile?.role as UserRole) || (customClaims.role as UserRole),
-        status: userProfile?.status,
+        role: userProfile.role,
+        status: userProfile.status,
         tenantId: customClaims.tenant_id as string,
         customClaims,
         profile: userProfile,
@@ -213,26 +210,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       };
     } catch (error) {
       console.error('Error extracting user profile:', error);
-
-      // If it's an approval error, re-throw it
-      if (error instanceof Error && error.message.includes('approval')) {
-        throw error;
-      }
-
-      return {
-        uid: user.uid,
-        email: user.email,
-        displayName: user.displayName,
-        photoURL: user.photoURL,
-        emailVerified: user.emailVerified,
-        role: undefined,
-        status: undefined,
-        tenantId: undefined,
-        customClaims: {},
-        profile: undefined,
-        getIdToken: user.getIdToken.bind(user),
-        getIdTokenResult: user.getIdTokenResult.bind(user)
-      };
+      throw error;
     }
   };
 
@@ -243,13 +221,18 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         if (user) {
           const authUser = await extractUserProfile(user);
           setCurrentUser(authUser);
+          console.log('User authenticated successfully:', authUser.email, authUser.role);
         } else {
           setCurrentUser(null);
+          console.log('User signed out');
         }
       } catch (error) {
         console.error('Auth state change error:', error);
         setCurrentUser(null);
-        // Don't show error message here as it will be handled by login
+        // Sign out user if there's an error with their profile
+        if (user) {
+          await signOut(auth);
+        }
       }
       setLoading(false);
     });
