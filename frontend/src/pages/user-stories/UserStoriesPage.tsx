@@ -69,8 +69,14 @@ interface SearchFilters {
 // API functions using real services
 const fetchUserStories = async (filters: SearchFilters): Promise<UserStory[]> => {
   try {
+    // Ensure project is defined before making the API call
+    if (!filters.project) {
+      console.warn('Project selection is required to fetch user stories');
+      return [];
+    }
+    
     const response = await userStoriesService.getUserStories({
-      project_id: filters.project,
+      project_id: filters.project, // Now filters.project is guaranteed to be a string
       search: filters.search,
       sprint: filters.sprint,
       release: filters.release,

@@ -24,7 +24,7 @@ export interface UserStoriesResponse {
 }
 
 export interface UserStoryFilters {
-  project_id?: string;
+  project_id: string; // Changed to required
   status?: string;
   sprint?: string;
   release?: string;
@@ -36,13 +36,23 @@ export interface UserStoryFilters {
 // User Stories service using MongoDB API
 export const userStoriesService = {
   // List user stories with filters
-  async getUserStories(filters: UserStoryFilters = {}): Promise<UserStoriesResponse> {
+  async getUserStories(filters: UserStoryFilters): Promise<UserStoriesResponse> {
     try {
+      // Required project_id check
+      if (!filters.project_id) {
+        console.warn('Project ID is required to fetch user stories');
+        return {
+          data: [],
+          total: 0,
+          limit: filters.limit || 50,
+          offset: filters.offset || 0
+        };
+      }
+      
       const params = new URLSearchParams();
       
-      if (filters.project_id) {
-        params.append('project_id', filters.project_id);
-      }
+      // Always add project_id as it's required
+      params.append('project_id', filters.project_id);
       
       if (filters.status) {
         params.append('status', filters.status);
@@ -69,7 +79,7 @@ export const userStoriesService = {
       }
       
       // Add trailing slash to avoid 307 redirects
-      const url = `/api/v1/user-stories/${params.toString() ? `?${params.toString()}` : ''}`;
+      const url = `/api/v1/user-stories/?${params.toString()}`;
       const response = await apiClient.get<UserStoriesResponse>(url);
       
       return response.data;
@@ -97,7 +107,10 @@ export const userStoriesService = {
 
   // Get user stories by project
   async getUserStoriesByProject(projectId: string): Promise<UserStoriesResponse> {
-    return this.getUserStories({ project_id: projectId });
+    return this.getUserStories({ 
+      project_id: projectId,
+      limit: 100 // Default limit
+    });
   },
 
   // Regenerate test cases using AI

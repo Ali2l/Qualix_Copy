@@ -1,59 +1,130 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { PageContainer } from '@ant-design/pro-components';
-import { Card, Button, Table, Space, Tag, Select, Tooltip } from 'antd';
-import { EyeOutlined, CheckOutlined, CloseOutlined, EditOutlined } from '@ant-design/icons';
+import { Card, Button, Table, Space, Tag, Select, Tooltip, Spin, Empty, message } from 'antd';
+import { EyeOutlined, CheckOutlined, CloseOutlined, EditOutlined, SearchOutlined } from '@ant-design/icons';
 import { useAuth } from '../../contexts/AuthContext';
+import { projectsService } from '../../services/projects';
+import { testCasesService } from '../../services/testcases';
 
 const { Option } = Select;
 
-// Mock data for demonstration
-const mockTestCases = [
-  {
-    id: '1',
-    title: 'Valid user registration with strong password',
-    description: 'Test successful user registration with all valid inputs',
-    storyId: '1',
-    storyTitle: 'User Registration',
-    projectName: 'E-commerce Platform',
-    status: 'pending',
-    priority: 'high',
-    steps: ['Navigate to registration page', 'Enter valid email', 'Enter strong password', 'Click register'],
-    expectedResult: 'User account created successfully',
-    createdAt: '2024-01-17',
-    generatedBy: 'AI'
-  },
-  {
-    id: '2',
-    title: 'Registration with invalid email format',
-    description: 'Test error handling for invalid email format',
-    storyId: '1',
-    storyTitle: 'User Registration',
-    projectName: 'E-commerce Platform',
-    status: 'approved',
-    priority: 'medium',
-    steps: ['Navigate to registration page', 'Enter invalid email format', 'Enter password', 'Click register'],
-    expectedResult: 'Error message displayed for invalid email',
-    createdAt: '2024-01-17',
-    generatedBy: 'AI'
-  },
-  {
-    id: '3',
-    title: 'Product search with filters',
-    description: 'Test product search functionality with category filters',
-    storyId: '2',
-    storyTitle: 'Product Search',
-    projectName: 'E-commerce Platform',
-    status: 'rejected',
-    priority: 'low',
-    steps: ['Navigate to search page', 'Enter search term', 'Apply category filter', 'View results'],
-    expectedResult: 'Filtered search results displayed',
-    createdAt: '2024-01-18',
-    generatedBy: 'AI'
-  }
-];
+// TypeScript interfaces
+interface TestCase {
+  id: string;
+  title: string;
+  description: string;
+  storyId: string;
+  storyTitle: string;
+  projectName: string;
+  status: string;
+  priority: string;
+  steps: string[];
+  expectedResult: string;
+  createdAt: string;
+  generatedBy: string;
+}
+
+interface Project {
+  id: string;
+  name: string;
+}
+
+interface TestCasesFilter {
+  project_id: string;
+  status?: string;
+}
 
 const TestCasesListPage: React.FC = () => {
   const { hasAnyRole } = useAuth();
+  
+  // State management
+  const [testCases, setTestCases] = useState<TestCase[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [selectedProject, setSelectedProject] = useState<string>('');
+  const [selectedStatus, setSelectedStatus] = useState<string>('');
+  const [loading, setLoading] = useState(false);
+  const [loadingProjects, setLoadingProjects] = useState(false);
+
+  // Load projects on component mount
+  useEffect(() => {
+    const loadProjects = async () => {
+      setLoadingProjects(true);
+      try {
+        const response = await projectsService.getProjects();
+        setProjects(response.data || []);
+      } catch (error) {
+        console.error('Error loading projects:', error);
+        message.error('Failed to load projects');
+      } finally {
+        setLoadingProjects(false);
+      }
+    };
+    
+    loadProjects();
+  }, []);
+
+  // Handle project selection
+  const handleProjectChange = (value: string) => {
+    setSelectedProject(value);
+    if (value) {
+      fetchTestCases(value, selectedStatus);
+    } else {
+      // Clear test cases if no project selected
+      setTestCases([]);
+    }
+  };
+
+  // Handle status filter
+  const handleStatusChange = (value: string) => {
+    setSelectedStatus(value);
+    if (selectedProject) {
+      fetchTestCases(selectedProject, value);
+    }
+  };
+
+  // Fetch test cases with filters
+  const fetchTestCases = async (projectId: string, status?: string) => {
+    if (!projectId) return;
+    
+    setLoading(true);
+    try {
+      const filters: TestCasesFilter = {
+        project_id: projectId
+      };
+      
+      if (status) {
+        filters.status = status;
+      }
+      
+      const response = await testCasesService.getTestCases(filters);
+      if (response.data && response.data.testCases) {
+        // Map the API response to the component's TestCase interface
+        const mappedTestCases = response.data.testCases.map((tc: any) => ({
+          id: tc.id,
+          title: tc.title,
+          description: tc.description,
+          storyId: tc.story_id || '',
+          storyTitle: tc.story_title || '',
+          projectName: tc.project_name || '',
+          status: tc.status,
+          priority: tc.priority,
+          steps: tc.steps || [],
+          expectedResult: tc.expected_result || '',
+          createdAt: tc.created_at,
+          generatedBy: tc.generated_by || 'AI'
+        }));
+        setTestCases(mappedTestCases);
+      } else {
+        setTestCases([]);
+      }
+    } catch (error) {
+      console.error('Error fetching test cases:', error);
+      message.error('Failed to fetch test cases');
+      setTestCases([]);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleApprove = (testCaseId: string) => {
     console.log('Approve test case:', testCaseId);
@@ -190,6 +261,9 @@ const TestCasesListPage: React.FC = () => {
           placeholder="Filter by status"
           style={{ width: 150, marginRight: 16 }}
           allowClear
+          onChange={handleStatusChange}
+          value={selectedStatus}
+          disabled={!selectedProject}
         >
           <Option value="pending">Pending</Option>
           <Option value="approved">Approved</Option>
@@ -200,26 +274,61 @@ const TestCasesListPage: React.FC = () => {
           key="project-filter"
           placeholder="Filter by project"
           style={{ width: 200 }}
+          loading={loadingProjects}
           allowClear
+          onChange={handleProjectChange}
+          value={selectedProject}
         >
-          <Option value="1">E-commerce Platform</Option>
-          <Option value="2">Mobile App</Option>
-        </Select>
+          {projects.map(project => (
+            <Option key={project.id} value={project.id}>{project.name}</Option>
+          ))}
+        </Select>,
+        <Button
+          key="search-button"
+          type="primary"
+          icon={<SearchOutlined />}
+          onClick={() => selectedProject && fetchTestCases(selectedProject, selectedStatus)}
+          disabled={!selectedProject}
+        >
+          Search
+        </Button>
       ]}
     >
       <Card>
-        <Table
-          columns={columns}
-          dataSource={mockTestCases}
-          rowKey="id"
-          pagination={{
-            pageSize: 10,
-            showSizeChanger: true,
-            showQuickJumper: true,
-            showTotal: (total, range) => 
-              `${range[0]}-${range[1]} of ${total} test cases`
-          }}
-        />
+        <Spin spinning={loading}>
+          {selectedProject && testCases.length > 0 ? (
+            <Table
+              columns={columns}
+              dataSource={testCases}
+              rowKey="id"
+              pagination={{
+                pageSize: 10,
+                showSizeChanger: true,
+                showQuickJumper: true,
+                showTotal: (total: number, range: number[]) => `${range[0]}-${range[1]} of ${total} test cases`,
+              }}
+            />
+          ) : selectedProject ? (
+            <Empty
+              description="No test cases found for the selected project. Try changing your filters or selecting a different project."
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+            />
+          ) : (
+            <Empty
+              description={
+                <div style={{ textAlign: 'center' }}>
+                  <div style={{ fontWeight: 'bold', marginBottom: '8px' }}>
+                    Please select a project first
+                  </div>
+                  <div>
+                    Test cases will be displayed after you select a project
+                  </div>
+                </div>
+              }
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+            />
+          )}
+        </Spin>
       </Card>
     </PageContainer>
   );

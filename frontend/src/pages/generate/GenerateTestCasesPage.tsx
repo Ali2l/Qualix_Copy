@@ -503,7 +503,7 @@ const GenerateTestCasesPage: React.FC = () => {
       </Card>
 
       {/* Results Section */}
-      {userStories.length > 0 && (
+      {selectedProject && userStories.length > 0 && (
         <Card 
           title={
             <Space>
@@ -534,40 +534,44 @@ const GenerateTestCasesPage: React.FC = () => {
           <Spin spinning={loading}>
             <Row gutter={[16, 16]}>
               {userStories.map(story => (
-                <Col xs={24} lg={12} key={story.id}>
+                <Col xs={24} xl={12} key={story.id}>
                   <Card
-                    size="small"
+                    size="default"
+                    style={{ height: '100%' }}
                     title={
-                      <Space>
-                        <Badge 
-                          count={story.id} 
-                          style={{ backgroundColor: '#1890ff' }}
-                        />
-                        <Text 
-                          strong 
-                          style={{ cursor: 'pointer', color: '#1890ff' }}
-                          onClick={() => handleShowStoryDetails(story)}
-                        >
-                          {story.summary}
-                        </Text>
-                      </Space>
-                    }
-                    extra={
-                      <Space>
-                        <Badge 
-                          count={story.status.toUpperCase()} 
-                          color={getStatusColor(story.status)}
-                        />
-                        <Badge 
-                          count={story.priority.toUpperCase()} 
-                          color={getPriorityColor(story.priority)}
-                        />
-                      </Space>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', maxWidth: 'calc(100% - 120px)' }}>
+                          <Badge 
+                            count={story.id} 
+                            style={{ backgroundColor: '#1890ff' }}
+                          />
+                          <Text 
+                            strong 
+                            style={{ cursor: 'pointer', color: '#1890ff', fontSize: '16px', lineHeight: '22px' }}
+                            onClick={() => handleShowStoryDetails(story)}
+                            ellipsis={{ tooltip: story.summary }}
+                          >
+                            {story.summary}
+                          </Text>
+                        </div>
+                        <div>
+                          <Space>
+                            <Badge 
+                              count={story.status.toUpperCase()} 
+                              color={getStatusColor(story.status)}
+                            />
+                            <Badge 
+                              count={story.priority.toUpperCase()} 
+                              color={getPriorityColor(story.priority)}
+                            />
+                          </Space>
+                        </div>
+                      </div>
                     }
                     actions={[
                       <Button
                         key="view"
-                        size="small"
+                        size="middle"
                         icon={<EyeOutlined />}
                         onClick={() => handleShowStoryDetails(story)}
                       >
@@ -576,7 +580,7 @@ const GenerateTestCasesPage: React.FC = () => {
                       <Button
                         key="generate"
                         type="primary"
-                        size="small"
+                        size="middle"
                         icon={<ExperimentOutlined />}
                         loading={generatingStories.has(story.id)}
                         onClick={() => handleGenerateForStory(story.id)}
@@ -585,25 +589,35 @@ const GenerateTestCasesPage: React.FC = () => {
                       </Button>
                     ]}
                   >
-                    <Space direction="vertical" size="small" style={{ width: '100%' }}>
+                    <Space direction="vertical" size="middle" style={{ width: '100%', padding: '8px 0' }}>
                       <div>
-                        <Text type="secondary">Sprint:</Text> <Text>{story.sprint}</Text>
-                        <Divider type="vertical" />
-                        <Text type="secondary">Release:</Text> <Text>{story.release}</Text>
+                        <Space wrap>
+                          <div>
+                            <Text type="secondary">Sprint:</Text> <Text>{story.sprint || 'N/A'}</Text>
+                          </div>
+                          <Divider type="vertical" />
+                          <div>
+                            <Text type="secondary">Release:</Text> <Text>{story.release || 'N/A'}</Text>
+                          </div>
+                        </Space>
                       </div>
                       
-                      <Paragraph ellipsis={{ rows: 2, expandable: true }}>
-                        {story.description}
-                      </Paragraph>
+                      <div>
+                        <Text strong>Description:</Text>
+                        <Paragraph 
+                          ellipsis={{ rows: 3, expandable: true, symbol: 'more' }}
+                          style={{ marginTop: 4, marginBottom: 8 }}
+                        >
+                          {story.description}
+                        </Paragraph>
+                      </div>
                       
                       <div>
                         <Text strong>Acceptance Criteria:</Text>
-                        <ul style={{ marginTop: 8, paddingLeft: 20 }}>
-                          {story.acceptanceCriteria.slice(0, 2).map((criteria, index) => (
+                        <ul style={{ marginTop: 8, paddingLeft: 20, marginBottom: 0 }}>
+                          {story.acceptanceCriteria.slice(0, 2).map((criterion, index) => (
                             <li key={index}>
-                              <Text type="secondary" style={{ fontSize: '12px' }}>
-                                {criteria}
-                              </Text>
+                              <Text style={{ lineHeight: '20px', display: 'block' }}>{criterion}</Text>
                             </li>
                           ))}
                           {story.acceptanceCriteria.length > 2 && (
@@ -625,18 +639,29 @@ const GenerateTestCasesPage: React.FC = () => {
       )}
 
       {/* Empty State */}
-      {!loading && userStories.length === 0 && (
+      {selectedProject && userStories.length === 0 && !loading && (
+        <Card>
+          <Empty 
+            description="No user stories found. Use the filters above to search for stories."
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+          />
+        </Card>
+      )}
+      
+      {!selectedProject && !loading && (
         <Card>
           <Empty
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
             description={
-              <Space direction="vertical">
-                <Text type="secondary">No user stories found</Text>
-                <Text type="secondary" style={{ fontSize: '12px' }}>
-                  Select a project and click "Fetch Stories" to get started
+              <div style={{ textAlign: 'center' }}>
+                <Text strong style={{ fontSize: '16px', marginBottom: '12px', display: 'block' }}>
+                  Please select a project first
                 </Text>
-              </Space>
+                <Text type="secondary">
+                  User stories will appear here after you select a project and search
+                </Text>
+              </div>
             }
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
           />
         </Card>
       )}
