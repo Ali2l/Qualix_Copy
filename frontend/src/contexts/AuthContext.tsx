@@ -18,10 +18,10 @@ export interface UserProfile {
   email: string;
   displayName: string;
   role: UserRole;
-  status: 'approved';
+  status: 'approved' | 'pending' | 'rejected';
   createdAt: string;
-  approvedAt: string;
-  approvedBy: string;
+  approvedAt: string | null;
+  approvedBy: string | null;
 }
 
 // Extended user interface with custom claims
@@ -35,7 +35,7 @@ export interface AuthUser {
   tenantId?: string | null;
   customClaims?: Record<string, any>;
   profile?: UserProfile;
-  status?: 'approved';
+  status?: 'approved' | 'pending' | 'rejected';
   getIdToken: (forceRefresh?: boolean) => Promise<string>;
   getIdTokenResult: (forceRefresh?: boolean) => Promise<IdTokenResult>;
 }
@@ -45,7 +45,7 @@ interface AuthContextType {
   currentUser: AuthUser | null;
   user: AuthUser | null; // Alias for currentUser
   role: UserRole | undefined;
-  status: 'approved' | undefined;
+  status: 'approved' | 'pending' | 'rejected' | undefined;
   displayName: string | undefined;
   tenant_id: string | undefined;
   loading: boolean;
@@ -56,6 +56,7 @@ interface AuthContextType {
   hasAnyRole: (roles: UserRole[]) => boolean;
   hasMinimumRole: (minimumRole: UserRole) => boolean;
   canAccess: (allowedRoles: UserRole[]) => boolean;
+  isApproved: () => boolean;
 }
 
 // Create the authentication context
@@ -86,17 +87,35 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
 
-      // Get custom claims to verify user has proper role
+      // Get custom claims to verify user has proper role and approval status
       const tokenResult = await user.getIdTokenResult();
       const customClaims = tokenResult.claims;
       
-      // Check if user has required custom claims
-      if (!customClaims.role || !customClaims.tenant_id) {
-        await signOut(auth);
-        throw new Error('User account is not properly configured. Please contact administrator.');
+      console.log('User claims after login:', customClaims);
+      
+      // Extract role, approval status, and tenant_id from custom claims
+      const role = customClaims.role as UserRole;
+      const approved = customClaims.approved as boolean;
+      const tenantId = customClaims.tenant_id as string;
+      
+      // If not approved, allow login but will redirect in the UI
+      if (!approved) {
+        console.log('User not approved, will be redirected to /access-pending');
+        // We don't sign out here, instead we'll handle this with a redirect in the UI
       }
-
-      console.log('Login successful with custom claims:', customClaims);
+      
+      // If we get here, the user is authenticated and we have their claims
+      console.log('Login successful with custom claims:', {
+        role,
+        approved,
+        tenantId
+      });
+      
+      // Store the claims in localStorage for easy access
+      localStorage.setItem('user_role', role || 'pending');
+      localStorage.setItem('user_approved', String(approved || false));
+      localStorage.setItem('user_tenant_id', tenantId || '');
+      
       // User authentication will proceed through onAuthStateChanged
     } catch (error) {
       console.error('Login error:', error);
@@ -162,14 +181,30 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // Extract user profile from custom claims only (no Firestore)
   const extractUserProfile = async (user: User): Promise<AuthUser> => {
     try {
-      // Get custom claims from token
-      const tokenResult: IdTokenResult = await user.getIdTokenResult();
+      // Get custom claims from ID token
+      const tokenResult = await user.getIdTokenResult();
       const customClaims = tokenResult.claims;
-
-      // Verify user has required claims
-      if (!customClaims.role || !customClaims.tenant_id) {
-        console.error('User missing required custom claims:', customClaims);
-        throw new Error('User account is not properly configured.');
+      
+      console.log('Raw custom claims:', customClaims);
+      
+      // Extract role, approval status, and tenant_id
+      const role = (customClaims.role as UserRole) || 'pending';
+      const approved = customClaims.approved as boolean || false;
+      const tenantId = customClaims.tenant_id as string || null;
+      
+      // Set status based on approved flag
+      let userStatus: 'approved' | 'pending' | 'rejected' = approved ? 'approved' : 'pending';
+      
+      console.log('User status from claims:', { role, approved, tenantId, userStatus });
+      
+      // Always allow superadmin and tenant_admin roles to login regardless of status
+      // This ensures existing admin accounts continue to work
+      const isAdmin = role === 'super_admin' || role === 'tenant_admin';
+      
+      // For admin users, always treat as approved
+      if (isAdmin) {
+        console.log('Admin user detected - allowing access regardless of approval status');
+        userStatus = 'approved';
       }
 
       // Create user profile from custom claims
@@ -178,10 +213,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         email: user.email || '',
         displayName: user.displayName || user.email?.split('@')[0] || 'User',
         role: customClaims.role as UserRole,
-        status: 'approved',
-        createdAt: new Date().toISOString(),
-        approvedAt: new Date().toISOString(),
-        approvedBy: 'system'
+        status: userStatus || 'approved',
+        createdAt: (customClaims.createdAt as string) || new Date().toISOString(),
+        approvedAt: (customClaims.approvedAt as string) || null,
+        approvedBy: (customClaims.approvedBy as string) || null
       };
 
       // Store token in localStorage for API calls
@@ -191,6 +226,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       console.log('User profile extracted from custom claims:', {
         email: user.email,
         role: customClaims.role,
+        status: userStatus,
         tenant_id: customClaims.tenant_id
       });
 
@@ -240,6 +276,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     return unsubscribe;
   }, []);
 
+  // Check if the current user is approved
+  const isApproved = (): boolean => {
+    return currentUser?.status === 'approved';
+  };
+
   // Context value
   const value: AuthContextType = {
     currentUser,
@@ -255,7 +296,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     hasRole,
     hasAnyRole,
     hasMinimumRole,
-    canAccess
+    canAccess,
+    isApproved
   };
 
   return (

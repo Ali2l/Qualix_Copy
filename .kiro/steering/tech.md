@@ -1,55 +1,75 @@
-# Technology Stack & Build System
+---
+inclusion: always
+---
 
-## Frontend Stack
-- **React 19.1.0** with TypeScript for type-safe development
-- **Ant Design Pro** for UI components and layout framework
-- **React Router DOM** for SPA routing
-- **Axios** for API requests with token interceptor support
-- **Firebase Auth SDK** for authentication session handling
+# Technology Stack & Development Environment
 
-## Backend Stack
-- **FastAPI** as the RESTful API server framework
-- **Python 3.11+** as the backend language
-- **Firebase Admin SDK** for token validation and Firestore client
-- **Pydantic** for schema validation and type enforcement
-- **Uvicorn** as the ASGI server
+## Core Technologies
 
-## Database & Auth
-- **Firebase Firestore** for NoSQL document storage
-- **Firebase Authentication** with JWT tokens and custom claims for RBAC
-- Document structure: `tenants/{id}`, `projects/{id}`, `user-stories/{id}`, `test-cases/{id}`
+### Frontend Stack
+- **React 19.1.0** with TypeScript - All components must use TypeScript
+- **Ant Design Pro** - Use existing components, avoid custom UI implementations
+- **React Router DOM** - Client-side routing with protected routes
+- **Axios** - HTTP client with automatic JWT token injection
+- **Firebase Auth SDK** - Session management and token refresh
 
-## AI Integration
-- **Local LLM integration** via FastAPI `/generate-testcases` endpoint
-- Pluggable architecture supporting local, remote, or mock AI services
-- Structured output using Pydantic schemas
+### Backend Stack
+- **FastAPI** - RESTful API with automatic OpenAPI documentation
+- **Python 3.11+** - Use modern Python features (async/await, type hints)
+- **Firebase Admin SDK** - JWT validation and Firestore operations
+- **Pydantic v2** - Data validation and serialization for all API models
+- **Uvicorn** - ASGI server for development and production
 
-## Common Commands
+### Database Architecture
+- **Firebase Firestore** - NoSQL document database with subcollections
+- **MongoDB** - Alternative database implementation (migration in progress)
+- Document paths: `tenants/{tenant_id}/projects/{project_id}/user-stories/{story_id}`
+- Always include tenant isolation in queries
 
-### Backend Setup
+## Development Environment
+
+### Required Ports
+- Backend API: `http://localhost:8000`
+- Frontend App: `http://localhost:3000`
+- Swagger Docs: `http://localhost:8000/docs`
+
+### Environment Setup Commands
 ```bash
-cd backend
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+# Backend
+cd backend && python3 -m venv venv && source venv/bin/activate && pip install -r requirements.txt
+
+# Frontend  
+cd frontend && npm install
+
+# Start services
+uvicorn app.main:app --reload --port 8000  # Backend
+npm start  # Frontend (from frontend/ directory)
 ```
 
-### Frontend Setup
-```bash
-cd frontend
-npm install
-npm start
-```
+## Code Standards & Patterns
 
-### Development URLs
-- Backend API: http://localhost:8000
-- Swagger Docs: http://localhost:8000/docs
-- Frontend App: http://localhost:3000
+### Python Backend Rules
+- Use `async def` for all route handlers and service methods
+- Import Pydantic models with `from pydantic import BaseModel`
+- Validate all inputs with Pydantic schemas
+- Use dependency injection pattern: `Depends(get_current_user)`
+- Handle exceptions with FastAPI's `HTTPException`
 
-## Code Quality
-- Use **TypeScript** for all frontend code
-- Follow **Pydantic** schemas for all API models
-- Implement proper error handling and validation
-- Use **async/await** patterns in Python
-- Apply role-based access control at both frontend and backend levels
+### TypeScript Frontend Rules
+- Use functional components with hooks (no class components)
+- Import types explicitly: `import type { User } from './types'`
+- Use Ant Design components instead of custom HTML elements
+- Implement error boundaries for all page-level components
+- Use React Query or similar for API state management
+
+### Authentication Implementation
+- JWT tokens stored in localStorage with automatic refresh
+- Custom claims in Firebase tokens for role-based access
+- Middleware validates tokens on every protected endpoint
+- Frontend guards routes based on user roles
+
+### AI Service Integration
+- Use `/generate-testcases` endpoint for LLM integration
+- Structure prompts with Pydantic schemas for consistent output
+- Support multiple AI providers through service abstraction
+- Always validate AI responses before storing in database

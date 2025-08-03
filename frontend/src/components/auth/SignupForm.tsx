@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { Form, Input, Button, Card, Typography, message, Space, Alert } from 'antd';
 import { UserOutlined, MailOutlined, LockOutlined, CheckCircleOutlined } from '@ant-design/icons';
-import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { doc, setDoc } from 'firebase/firestore';
-import { auth, db } from '../../firebase';
+import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
+import { auth } from '../../firebase';
 import { Link } from 'react-router-dom';
+import { userService } from '../../services/userService';
 
 const { Title, Text } = Typography;
 
@@ -34,20 +34,34 @@ const SignupForm: React.FC = () => {
       
       const user = userCredential.user;
       
-      // 2. Create user profile in Firestore
-      const userProfile = {
-        uid: user.uid,
-        email: values.email,
-        displayName: values.displayName,
-        role: 'pending',
-        status: 'pending',
-        createdAt: new Date().toISOString(),
-        approvedAt: null,
-        approvedBy: null
-      };
+      // Update the user's display name in Firebase Auth
+      await updateProfile(user, {
+        displayName: values.displayName
+      });
       
-      // Store profile with uid as document ID
-      await setDoc(doc(db, 'users', user.uid), userProfile);
+      // 2. Create user profile in MongoDB through the API
+      try {
+        console.log('Attempting to create user profile in backend:', {
+          uid: user.uid,
+          email: values.email,
+          displayName: values.displayName
+        });
+        
+        const response = await userService.createUserProfile({
+          uid: user.uid,
+          email: values.email,
+          displayName: values.displayName,
+          role: 'pending', // Explicitly set role
+          status: 'pending' // Explicitly set status
+        });
+        
+        console.log('User profile created successfully:', response);
+      } catch (apiError: any) {
+        console.error('Failed to create user profile in MongoDB:', apiError);
+        // Show error message but continue with the signup process
+        message.warning('Your account was created but there was an issue saving your profile: ' + 
+          (apiError.message || 'Unknown error'));
+      }
       
       // 3. Sign out the user immediately (they can't login until approved)
       await auth.signOut();

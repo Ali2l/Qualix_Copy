@@ -1,78 +1,61 @@
-# Project Structure & Organization
+---
+inclusion: always
+---
 
-## Monorepo Layout
-```
-qualix/
-├── backend/                # FastAPI backend
-│   ├── app/
-│   │   ├── main.py         # Entry point
-│   │   ├── routes/         # API routes (projects, stories, testcases)
-│   │   ├── models/         # Pydantic schemas
-│   │   ├── services/       # Business logic (AI, validation)
-│   │   └── middleware/     # Auth and role checks
-│   └── requirements.txt    # Python dependencies
-│
-├── frontend/               # React + Ant Design Pro frontend
-│   ├── src/
-│   │   ├── pages/          # Views by route and role
-│   │   ├── components/     # Reusable UI elements
-│   │   ├── services/       # API functions using Axios
-│   │   ├── firebase.ts     # Firebase configuration
-│   │   └── App.tsx         # Main routing component
-│   ├── .env.example        # Environment variables template
-│   └── package.json        # Frontend dependencies
-│
-├── .kiro/                  # Kiro configuration
-│   └── steering/           # AI assistant guidance
-└── README.md               # Project documentation
-```
+# Project Structure & Architecture Guidelines
 
-## Backend Organization
+## File Organization Rules
 
-### Routes Structure
-- `/projects` - Project CRUD operations
-- `/user-stories` - User story management
-- `/test-cases` - Test case operations
-- `/generate-testcases` - AI test generation endpoint
+### Backend Structure (`backend/app/`)
+- **Routes**: Place in `routes/` with pattern `{domain}_routes.py` (e.g., `project_routes.py`)
+- **Models**: Place in `models/` with pattern `{domain}.py` (e.g., `project.py`)
+- **Services**: Place in `services/` with pattern `{domain}_service.py` or `mongodb_{domain}_service.py`
+- **Middleware**: Auth and tenant isolation logic in `middleware/`
 
-### Models Convention
-- Use Pydantic models for all request/response schemas
-- Separate models by domain: `ProjectModel`, `UserStoryModel`, `TestCaseModel`
-- Include validation rules and field descriptions
+### Frontend Structure (`frontend/src/`)
+- **Pages**: Organize by feature in `pages/{feature}/` (e.g., `pages/projects/`)
+- **Components**: Reusable UI in `components/{category}/` (e.g., `components/auth/`)
+- **Services**: API clients in `services/` with pattern `{domain}.ts`
 
-### Services Layer
-- Business logic separated from route handlers
-- AI service for test case generation
-- Validation service for data integrity
-- Auth service for role-based access
+## Code Organization Patterns
 
-## Frontend Organization
+### Backend Service Layer
+- Always separate business logic from route handlers
+- Use dependency injection pattern for services
+- Implement tenant isolation in all data services
+- Follow pattern: Route → Service → Database
 
-### Pages Structure
-- Organize by user role and functionality
-- `/projects` - Project dashboard and management
-- `/stories` - User story management within projects
-- `/testcases` - Test case review and approval
-- `/admin` - Super admin and tenant admin features
+### Frontend Component Architecture
+- Use role-based wrapper components (`RequireAuth`, `RequireRole`)
+- Implement error boundaries for all major page components
+- Separate API logic into service files, not components
 
-### Components Convention
-- Reusable components in `/components`
-- Role-based component wrappers: `RequireAuth`, `RequireRole`
-- Ant Design Pro layout components for consistent UI
+## Naming Conventions (Strictly Enforce)
 
-### Services Layer
-- API client functions using Axios
-- Firebase auth service
-- Token management and interceptors
+### Files & Directories
+- **Python files**: `snake_case.py`
+- **TypeScript files**: `PascalCase.tsx` for components, `camelCase.ts` for utilities
+- **Directories**: `kebab-case` for all folders
 
-## Data Flow Patterns
-- Frontend → API calls → Backend routes → Services → Firestore
-- Role-based filtering at both frontend (UI) and backend (data) levels
-- Tenant isolation enforced in all database queries
-- JWT token validation on every backend request
+### Code Identifiers
+- **Python**: `snake_case` for variables, functions, and modules
+- **TypeScript**: `camelCase` for variables/functions, `PascalCase` for components/types
+- **API endpoints**: `/kebab-case` with plural nouns (e.g., `/user-stories`)
 
-## Naming Conventions
-- **Files**: kebab-case for components, snake_case for Python
-- **Variables**: camelCase in TypeScript, snake_case in Python
-- **API endpoints**: RESTful naming with plural nouns
-- **Database collections**: plural nouns matching API endpoints
+## Architecture Enforcement Rules
+
+### Database Access
+- **NEVER** access database directly from routes - always use services
+- **ALWAYS** include tenant filtering in database queries
+- Use MongoDB service pattern: `mongodb_{domain}_service.py`
+
+### Authentication Flow
+- JWT validation required on all protected endpoints
+- Role checks must happen at both frontend (UI) and backend (data) levels
+- Use Firebase custom claims for role information
+
+### API Design Standards
+- RESTful endpoints with consistent HTTP methods
+- Pydantic models for all request/response schemas
+- Structured error responses with proper status codes
+- Include tenant context in all multi-tenant operations

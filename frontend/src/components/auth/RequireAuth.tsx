@@ -6,13 +6,15 @@ import { useAuth } from '../../contexts/AuthContext';
 interface RequireAuthProps {
   children: React.ReactNode;
   redirectTo?: string;
+  requireApproval?: boolean;
 }
 
 const RequireAuth: React.FC<RequireAuthProps> = ({ 
   children, 
-  redirectTo = '/login' 
+  redirectTo = '/login',
+  requireApproval = true
 }) => {
-  const { currentUser, loading } = useAuth();
+  const { currentUser, loading, isApproved } = useAuth();
   const location = useLocation();
 
   // Show loading spinner while authentication is being determined
@@ -38,6 +40,15 @@ const RequireAuth: React.FC<RequireAuthProps> = ({
         replace 
       />
     );
+  }
+  
+  // Redirect to access-pending page if user is not approved and the route requires approval
+  if (requireApproval && !isApproved()) {
+    // Don't redirect if already on the access-pending page to avoid redirect loops
+    if (!location.pathname.includes('/access-pending')) {
+      console.log('User not approved, redirecting to access-pending page');
+      return <Navigate to="/access-pending" replace />;
+    }
   }
 
   return <>{children}</>;

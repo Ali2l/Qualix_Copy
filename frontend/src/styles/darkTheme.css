@@ -1,0 +1,63 @@
+/* Dark theme global styles */
+:root {
+  --bg-color-light: #f0f2f5;
+  --text-color-light: rgba(0, 0, 0, 0.85);
+  --card-bg-light: #ffffff;
+  --border-color-light: #ebedf0;
+  
+  --bg-color-dark: #141414;
+  --text-color-dark: rgba(255, 255, 255, 0.85);
+  --card-bg-dark: #1f1f1f;
+  --border-color-dark: #303030;
+}
+
+/* Light theme default values */
+body {
+  --bg-color: var(--bg-color-light);
+  --text-color: var(--text-color-light);
+  --card-bg: var(--card-bg-light);
+  --border-color: var(--border-color-light);
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  transition: all 0.3s;
+}
+
+/* Dark theme override values */
+body.dark-theme,
+.dark-theme {
+  --bg-color: var(--bg-color-dark);
+  --text-color: var(--text-color-dark);
+  --card-bg: var(--card-bg-dark);
+  --border-color: var(--border-color-dark);
+}
+
+/* Apply dark theme to elements that might not get covered by Ant Design */
+.dark-theme .ant-card:not(.ant-card-bordered) {
+  background-color: var(--card-bg-dark);
+}
+
+.dark-theme .ant-table {
+  background-color: var(--card-bg-dark);
+  color: var(--text-color-dark);
+}
+
+.dark-theme .ant-empty-description {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.dark-theme .ant-modal-content,
+.dark-theme .ant-drawer-content {
+  background-color: var(--card-bg-dark);
+}
+
+/* Adjustments for code displays and editors in dark mode */
+.dark-theme pre, 
+.dark-theme code {
+  background-color: #262626;
+  color: #e6e6e6;
+}
+
+/* Theme switch styling */
+.theme-switch {
+  margin-right: 16px;
+}
