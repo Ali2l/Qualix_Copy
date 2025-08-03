@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Form, Input, Button, Card, Alert, Typography } from 'antd';
-import { UserOutlined, LockOutlined } from '@ant-design/icons';
+import { Form, Input, Button, Card, Alert, Typography, Switch } from 'antd';
+import { UserOutlined, LockOutlined, BulbOutlined } from '@ant-design/icons';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
+import { useTheme } from '../../contexts/ThemeContext';
 
 const { Title } = Typography;
 
@@ -16,6 +17,7 @@ const LoginForm: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const { theme, toggleTheme, isDarkMode } = useTheme();
 
   const onFinish = async (values: LoginFormData) => {
     setLoading(true);
@@ -23,7 +25,7 @@ const LoginForm: React.FC = () => {
 
     try {
       await login(values.email, values.password);
-      navigate('/projects');
+      navigate('/dashboard');
     } catch (err: any) {
       setError(err.message || 'Login failed. Please try again.');
     } finally {
@@ -32,17 +34,28 @@ const LoginForm: React.FC = () => {
   };
 
   return (
-    <div style={{ 
+    <div className={`login-container ${isDarkMode ? 'dark-theme' : ''}`} style={{ 
       display: 'flex', 
       justifyContent: 'center', 
       alignItems: 'center', 
       minHeight: '100vh',
-      background: '#f0f2f5'
+      background: isDarkMode ? 'var(--bg-color-dark)' : '#f0f2f5'
     }}>
-      <Card style={{ width: 400, boxShadow: '0 4px 8px rgba(0,0,0,0.1)' }}>
-        <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <Title level={2}>Qualix</Title>
-          <p style={{ color: '#666' }}>Sign in to your account</p>
+      <Card className="login-card" style={{ width: 400, boxShadow: '0 4px 8px rgba(0,0,0,0.1)' }}>
+        <div style={{ textAlign: 'center', marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <Title level={2}>Qualix</Title>
+            <p style={{ color: isDarkMode ? 'rgba(255, 255, 255, 0.65)' : '#666' }}>Sign in to your account</p>
+          </div>
+          <div>
+            <Switch
+              checkedChildren={<BulbOutlined />}
+              unCheckedChildren={<BulbOutlined />}
+              checked={isDarkMode}
+              onChange={toggleTheme}
+              style={{ marginLeft: 16 }}
+            />
+          </div>
         </div>
 
         {error && (

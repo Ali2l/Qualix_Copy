@@ -10,6 +10,9 @@ export interface UserProfile {
   createdAt: string;
   approvedAt: string | null;
   approvedBy: string | null;
+  requestedRole?: string;
+  rejectedAt?: string | null;
+  rejectedBy?: string | null;
 }
 
 export interface CreateUserRequest {
@@ -78,6 +81,62 @@ export const userService = {
     } catch (error: any) {
       console.error('Error getting pending users:', error);
       // Return empty result on error instead of throwing to prevent UI crashes
+      return { data: [], total: 0, message: 'Error retrieving users' };
+    }
+  },
+  
+  // List all approved users (requires super_admin role)
+  async getApprovedUsers(): Promise<UsersListResponse> {
+    try {
+      console.log('Making API request to get approved users');
+      // Currently, we don't have a dedicated endpoint for approved users
+      // In a production environment, we would need a proper backend endpoint for this
+      // For now, returning an empty response as this method isn't being used directly
+      return { 
+        data: [], 
+        total: 0, 
+        message: 'No approved users found - needs backend endpoint' 
+      };
+    } catch (error: any) {
+      console.error('Error getting approved users:', error);
+      return { data: [], total: 0, message: 'Error retrieving users' };
+    }
+  },
+  
+  // List all rejected users (requires super_admin role)
+  async getRejectedUsers(): Promise<UsersListResponse> {
+    try {
+      console.log('Making API request to get rejected users');
+      // Currently, we don't have a dedicated endpoint for rejected users
+      // In a production environment, we would need a proper backend endpoint for this
+      // For now, returning an empty response as this method isn't being used directly
+      return { 
+        data: [], 
+        total: 0, 
+        message: 'No rejected users found - needs backend endpoint' 
+      };
+    } catch (error: any) {
+      console.error('Error getting rejected users:', error);
+      return { data: [], total: 0, message: 'Error retrieving users' };
+    }
+  },
+  
+  // List all users with access requests (pending, approved, rejected)
+  async getAllAccessRequests(): Promise<UsersListResponse> {
+    try {
+      console.log('Making API request to get all access requests');
+      // Use the new /requests/all endpoint that returns all users with their statuses
+      const response = await apiClient.get<UsersListResponse>('/api/v1/requests/all');
+      console.log('API response for all access requests:', response);
+      
+      if (!response.data || !Array.isArray(response.data.data)) {
+        console.warn('Unexpected API response structure:', response);
+        return { data: [], total: 0, message: 'No users found' };
+      }
+      
+      return response.data;
+    } catch (error: any) {
+      console.error('Error getting all access requests:', error);
       return { data: [], total: 0, message: 'Error retrieving users' };
     }
   },

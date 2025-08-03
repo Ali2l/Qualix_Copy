@@ -136,6 +136,80 @@ async def get_pending_requests(
         )
 
 
+@router.get("/requests/all", status_code=status.HTTP_200_OK)
+async def get_all_access_requests(
+    email: Optional[str] = Query(None, description="Filter by user email"),
+    requested_role: Optional[str] = Query(None, description="Filter by requested role"),
+    status: Optional[str] = Query(None, description="Filter by status (pending, active, rejected)")
+) -> Dict[str, Any]:
+    """
+    Get all access requests (pending, approved, rejected) with optional filtering.
+    
+    Args:
+        email: Optional filter by user email
+        requested_role: Optional filter by requested role
+        status: Optional filter by status
+        
+    Returns:
+        List of all user requests with their details and status
+    """
+    try:
+        # Get MongoDB database instance
+        db: AsyncIOMotorDatabase = mongodb.get_database()
+        
+        # Build query filter for users who have requested access
+        query_filter = {}
+        
+        # Add optional filters if provided
+        if email:
+            query_filter["email"] = email
+            
+        if requested_role:
+            query_filter["requested_role"] = requested_role
+            
+        if status:
+            query_filter["status"] = status
+            
+        # Execute query
+        cursor = db.users.find(query_filter).sort("created_at", -1)
+        access_requests = await cursor.to_list(length=100)  # Limit to 100 results
+        
+        # Format response with all fields needed for the UI
+        result = []
+        for request in access_requests:
+            # Convert MongoDB _id to string if present
+            if "_id" in request:
+                request["_id"] = str(request["_id"])
+                
+            # Include all relevant fields
+            result.append({
+                "uid": request.get("uid"),
+                "name": request.get("name"),
+                "email": request.get("email"),
+                "requested_role": request.get("requested_role"),
+                "role": request.get("role"),
+                "status": request.get("status"),
+                "created_at": request.get("created_at"),
+                "approved_at": request.get("approved_at"),
+                "approved_by": request.get("approved_by"),
+                "rejected_at": request.get("rejected_at"),
+                "rejected_by": request.get("rejected_by")
+            })
+        
+        return {
+            "data": result,
+            "count": len(result),
+            "message": "Access requests retrieved successfully"
+        }
+            
+    except Exception as e:
+        logger.error(f"Failed to get access requests: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to get access requests: {str(e)}"
+        )
+
+
 @router.post("/requests/{uid}/approve", status_code=status.HTTP_200_OK)
 async def approve_access_request(
     uid: str = Path(..., description="Firebase user ID"),

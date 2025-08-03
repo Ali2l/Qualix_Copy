@@ -51,16 +51,18 @@ Backend project lives under `/backend`
 
 ---
 
-## 🗃️ Database Layer (Firebase Firestore)
+## 🗃️ Database Layer (Hybrid: Firestore + MongoDB)
 
-| Feature                 | Explanation                                  |
+| Feature                 | Current State                                |
 |-------------------------|----------------------------------------------|
-| Firestore NoSQL         | Used to store users, projects, stories, tests, requests |
+| **Current Database**    | Firebase Firestore (all services use this) |
+| **Migration Target**    | MongoDB (infrastructure ready, services need migration) |
 | Document Structure      | `users/{id}`, `projects/{id}`, `user_stories/{id}`, `generated_testcases/{id}`, `requests/{id}` |
 | Client SDKs             | Firebase Admin SDK (Python) + Web SDK (React) |
 | Secure Access           | All queries filtered by `tenant_id` and role |
 | Multi-tenant Isolation  | Strict tenant separation with role-based access |
 | User Management         | Complete user lifecycle from registration to approval |
+| **MongoDB Ready**       | Connection, indexes, and database classes implemented |
 
 ---
 

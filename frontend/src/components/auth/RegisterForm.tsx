@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Form, Input, Button, Card, Alert, Typography, Select, Space } from 'antd';
-import { UserOutlined, LockOutlined, MailOutlined, CheckCircleOutlined } from '@ant-design/icons';
+import { Form, Input, Button, Card, Alert, Typography, Select, Space, Switch } from 'antd';
+import { UserOutlined, LockOutlined, MailOutlined, CheckCircleOutlined, BulbOutlined } from '@ant-design/icons';
 import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { auth } from '../../firebase';
 import { Link } from 'react-router-dom';
 import { userService } from '../../services/userService';
+import { useTheme } from '../../contexts/ThemeContext';
 
 const { Title, Text } = Typography;
 const { Option } = Select;
@@ -23,6 +24,7 @@ const RegisterForm: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [signupSuccess, setSignupSuccess] = useState(false);
   const [userEmail, setUserEmail] = useState('');
+  const { theme, toggleTheme, isDarkMode } = useTheme();
 
   const onFinish = async (values: RegisterFormData) => {
     if (values.password !== values.confirmPassword) {
@@ -118,13 +120,12 @@ const RegisterForm: React.FC = () => {
 
   if (signupSuccess) {
     return (
-      <div style={{ 
+      <div className={`login-container ${isDarkMode ? 'dark-theme' : ''}`} style={{ 
         display: 'flex', 
         justifyContent: 'center', 
         alignItems: 'center', 
         minHeight: '100vh',
-        padding: '20px',
-        background: '#f0f2f5'
+        background: isDarkMode ? 'var(--bg-color-dark)' : '#f0f2f5'
       }}>
         <Card style={{ maxWidth: 500, width: '100%' }}>
           <div style={{ textAlign: 'center', marginBottom: 24 }}>
@@ -170,17 +171,28 @@ const RegisterForm: React.FC = () => {
   }
 
   return (
-    <div style={{ 
+    <div className={`login-container ${isDarkMode ? 'dark-theme' : ''}`} style={{ 
       display: 'flex', 
       justifyContent: 'center', 
       alignItems: 'center', 
       minHeight: '100vh',
-      background: '#f0f2f5'
+      background: isDarkMode ? 'var(--bg-color-dark)' : '#f0f2f5'
     }}>
-      <Card style={{ width: 400, boxShadow: '0 4px 8px rgba(0,0,0,0.1)' }}>
-        <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <Title level={2}>Qualix</Title>
-          <p style={{ color: '#666' }}>Create your account</p>
+      <Card className="login-card" style={{ width: 400, boxShadow: '0 4px 8px rgba(0,0,0,0.1)' }}>
+        <div style={{ textAlign: 'center', marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <Title level={2}>Qualix</Title>
+            <p style={{ color: isDarkMode ? 'rgba(255, 255, 255, 0.65)' : '#666' }}>Create your account</p>
+          </div>
+          <div>
+            <Switch
+              checkedChildren={<BulbOutlined />}
+              unCheckedChildren={<BulbOutlined />}
+              checked={isDarkMode}
+              onChange={toggleTheme}
+              style={{ marginLeft: 16 }}
+            />
+          </div>
         </div>
 
         {error && (
@@ -285,7 +297,7 @@ const RegisterForm: React.FC = () => {
           </Form.Item>
 
           <div style={{ textAlign: 'center' }}>
-            <span style={{ color: '#666' }}>Already have an account? </span>
+            <span style={{ color: isDarkMode ? 'rgba(255, 255, 255, 0.65)' : '#666' }}>Already have an account? </span>
             <Link to="/login">Sign in</Link>
           </div>
         </Form>

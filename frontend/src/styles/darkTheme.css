@@ -61,3 +61,44 @@ body.dark-theme,
 .theme-switch {
   margin-right: 16px;
 }
+
+/* User Approval Page dark mode styling */
+.dark-theme .approval-card,
+.dark-theme .stat-card {
+  background-color: var(--card-bg-dark);
+  border-color: var(--border-color-dark);
+}
+
+.dark-theme .ant-tabs-nav .ant-tabs-tab {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.dark-theme .ant-tabs-nav .ant-tabs-tab-active {
+  color: #1890ff;
+}
+
+.dark-theme .ant-statistic-title {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.dark-theme .ant-statistic-content {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* Login Page dark mode styling */
+.dark-theme .login-container {
+  background-color: var(--bg-color-dark);
+}
+
+.dark-theme .login-card {
+  background-color: var(--card-bg-dark);
+  border-color: var(--border-color-dark);
+}
+
+.dark-theme .login-card .ant-typography {
+  color: var(--text-color-dark);
+}
+
+.dark-theme .login-card p {
+  color: rgba(255, 255, 255, 0.65);
+}

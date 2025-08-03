@@ -21,7 +21,6 @@ import { DashboardPage } from './pages/dashboard';
 import { GenerateTestCasesPage } from './pages/generate';
 import GeneratedTestCasesPage from './pages/generate/GeneratedTestCasesPage';
 import { UserStoriesPage } from './pages/user-stories';
-import { RequestsManagementPage } from './pages/requests';
 import { UserApprovalPage } from './pages/admin';
 import ApiTestPage from './pages/test/ApiTestPage';
 import UnauthorizedPage from './pages/error/UnauthorizedPage';
@@ -87,15 +86,8 @@ const getMenuData = (userRole?: string): MenuDataItem[] => {
     });
   }
 
-  // Requests Management - super_admin only
+  // User Approval - super_admin only
   if (userRole === 'super_admin') {
-    menu.push({
-      path: '/requests',
-      name: 'Requests Management',
-      icon: <InboxOutlined />,
-    });
-    
-    // User Approval - super_admin only
     menu.push({
       path: '/user-approval',
       name: 'User Approval',
@@ -256,13 +248,6 @@ const AppWithTheme: React.FC = () => {
                     <Route path="/user-stories" element={
                       <RequireRole minimumRole="qa_engineer">
                         <UserStoriesPage />
-                      </RequireRole>
-                    } />
-
-                    {/* Requests Management - accessible to super_admin only */}
-                    <Route path="/requests" element={
-                      <RequireRole allowedRoles={['super_admin']}>
-                        <RequestsManagementPage />
                       </RequireRole>
                     } />
 

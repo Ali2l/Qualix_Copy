@@ -6,37 +6,41 @@ Qualix implements strict Role-Based Access Control (RBAC) to ensure each user ty
 
 ## 👥 Supported Roles
 
-| Role            | Description                                      | Tenant-Specific |
-|-----------------|--------------------------------------------------|------------------|
-| `super_admin`   | Has platform-wide access to all tenants and users | ❌ (Global role) |
-| `tenant_admin`  | Manages organization-level settings, users, projects | ✅ |
-| `project_manager` | Oversees one or more projects, handles assignments | ✅ |
-| `qa_engineer`   | Writes and validates test cases                  | ✅ |
-| `viewer`        | Read-only access for audit, compliance, or demo  | ✅ |
+| Role            | Description                                      | Tenant-Specific | Hierarchy Level |
+|-----------------|--------------------------------------------------|-----------------|-----------------|
+| `super_admin`   | Has platform-wide access to all tenants and users | ❌ (Global role) | 4 (Highest) |
+| `tenant_admin`  | Manages organization-level settings, users, projects | ✅ | 3 |
+| `project_manager` | Oversees one or more projects, handles assignments | ✅ | 2 |
+| `qa_engineer`   | Writes and validates test cases                  | ✅ | 1 |
+| `viewer`        | Read-only access for audit, compliance, or demo  | ✅ | 0 (Lowest) |
 
 ---
 
 ## 🧾 Permissions Table
 
 | Feature                          | super_admin | tenant_admin | project_manager | qa_engineer | viewer |
-|----------------------------------|-------------|---------------|------------------|--------------|--------|
-| View global tenant list         | ✅          | ❌            | ❌               | ❌           | ❌     |
-| Create/manage tenants           | ✅          | ❌            | ❌               | ❌           | ❌     |
-| Manage user registrations       | ✅          | ❌            | ❌               | ❌           | ❌     |
-| Approve/reject user accounts    | ✅          | ❌            | ❌               | ❌           | ❌     |
-| Set Firebase custom claims      | ✅          | ❌            | ❌               | ❌           | ❌     |
-| View pending users              | ✅          | ❌            | ❌               | ❌           | ❌     |
-| Manage access requests          | ✅          | ❌            | ❌               | ❌           | ❌     |
-| View requests management page   | ✅          | ❌            | ❌               | ❌           | ❌     |
-| Create/manage users             | ✅          | ✅            | ❌               | ❌           | ❌     |
-| View project list (tenant)      | ✅          | ✅            | ✅               | ✅           | ✅     |
-| Create/edit/delete projects     | ✅          | ✅            | ✅               | ❌           | ❌     |
-| Create/edit/delete user stories | ✅          | ✅            | ✅               | ✅           | ❌     |
-| View user stories               | ✅          | ✅            | ✅               | ✅           | ✅     |
-| Generate AI test cases          | ✅          | ✅            | ✅               | ✅           | ❌     |
-| View generated test cases       | ✅          | ✅            | ✅               | ✅           | ✅     |
-| Approve/reject test cases       | ✅          | ✅            | ✅               | ❌           | ❌     |
-| Comment on test cases           | ✅          | ✅            | ✅               | ✅           | ❌     |
+|----------------------------------|-------------|--------------|----------------|------------|--------|
+| Dashboard access                 | ✅          | ✅           | ✅              | ✅         | ✅     |
+| View global tenant list          | ✅          | ❌           | ❌              | ❌         | ❌     |
+| Create/manage tenants            | ✅          | ❌           | ❌              | ❌         | ❌     |
+| Manage user registrations        | ✅          | ❌           | ❌              | ❌         | ❌     |
+| Approve/reject user accounts     | ✅          | ❌           | ❌              | ❌         | ❌     |
+| Set Firebase custom claims       | ✅          | ❌           | ❌              | ❌         | ❌     |
+| View pending users               | ✅          | ❌           | ❌              | ❌         | ❌     |
+| Manage access requests           | ✅          | ❌           | ❌              | ❌         | ❌     |
+| View requests management page    | ✅          | ❌           | ❌              | ❌         | ❌     |
+| User approval page access        | ✅          | ❌           | ❌              | ❌         | ❌     |
+| Create/manage users              | ✅          | ✅           | ❌              | ❌         | ❌     |
+| View project list (tenant)       | ✅          | ✅           | ✅              | ✅         | ✅     |
+| Project selection and viewing    | ✅          | ✅           | ✅              | ✅         | ✅     |
+| Generate test cases              | ✅          | ✅           | ✅              | ✅         | ❌     |
+| View user stories                | ✅          | ✅           | ✅              | ✅         | ✅     |
+| Create/edit/delete user stories  | ✅          | ✅           | ✅              | ✅         | ❌     |
+| API test page access             | ✅          | ✅           | ❌              | ❌         | ❌     |
+| Generate AI test cases           | ✅          | ✅           | ✅              | ✅         | ❌     |
+| Approve/reject test cases        | ✅          | ✅           | ✅              | ❌         | ❌     |
+| View generated test cases       | ✅          | ✅           | ✅              | ✅         | ✅     |
+| Comment on test cases           | ✅          | ✅           | ✅              | ✅         | ❌     |
 | Access analytics dashboard      | ✅          | ✅            | ✅               | ❌           | ❌     |
 | View dashboard metrics          | ✅          | ✅            | ✅               | ❌           | ❌     |
 | Filter dashboard by project     | ✅          | ✅            | ✅               | ❌           | ❌     |
