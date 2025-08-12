@@ -1,13 +1,12 @@
 # Firebase Setup Guide
 
-This guide will help you set up Firebase for the Qualix application.
+This guide will help you set up Firebase as the authentication provider for the Qualix multi-tenant application. In Qualix's hybrid architecture, **Firebase is used exclusively for authentication**, while MongoDB handles all data storage.
 
 ## Firebase Project Configuration
 
 Your Firebase project details:
 - **Project ID**: `qualix-app-54546`
 - **Auth Domain**: `qualix-app-54546.firebaseapp.com`
-- **Storage Bucket**: `qualix-app-54546.firebasestorage.app`
 
 ## Frontend Setup
 
@@ -22,10 +21,12 @@ Your Firebase project details:
    REACT_APP_FIREBASE_API_KEY=AIzaSyAy0KFmHrnCxalyZOrp7TqfG23nsED6-rU
    REACT_APP_FIREBASE_AUTH_DOMAIN=qualix-app-54546.firebaseapp.com
    REACT_APP_FIREBASE_PROJECT_ID=qualix-app-54546
-   REACT_APP_FIREBASE_STORAGE_BUCKET=qualix-app-54546.firebasestorage.app
    REACT_APP_FIREBASE_MESSAGING_SENDER_ID=1073250873270
    REACT_APP_FIREBASE_APP_ID=1:1073250873270:web:a0edd7ce39e67124119b17
    REACT_APP_API_BASE_URL=http://localhost:8000
+   REACT_APP_TENANT_SUBDOMAIN_ENABLED=true
+   REACT_APP_DEFAULT_TENANT=default
+   REACT_APP_CENTRAL_AUTH_DOMAIN=login.qualix.com
    ```
 
 ## Backend Setup
@@ -50,6 +51,9 @@ Your Firebase project details:
    FIREBASE_PROJECT_ID=qualix-app-54546
    GOOGLE_APPLICATION_CREDENTIALS=firebase-service-account.json
    DEVELOPMENT_MODE=false
+   MONGODB_MASTER_URI=mongodb://localhost:27017
+   TENANT_SUBDOMAIN_ENABLED=true
+   CENTRAL_AUTH_DOMAIN=login.qualix.com
    ```
 
 ### Option 2: Development with Emulator
@@ -68,9 +72,8 @@ Your Firebase project details:
    ```bash
    firebase init
    ```
-   - Select: Authentication, Firestore
+   - Select: Authentication only
    - Choose existing project: `qualix-app-54546`
-   - Accept defaults for Firestore rules and indexes
    - Accept defaults for Authentication
 
 4. **Set Environment Variables**:
@@ -84,11 +87,13 @@ Your Firebase project details:
    FIREBASE_PROJECT_ID=qualix-app-54546
    DEVELOPMENT_MODE=true
    FIREBASE_AUTH_EMULATOR_HOST=localhost:9099
+   MONGODB_MASTER_URI=mongodb://localhost:27017
+   TENANT_SUBDOMAIN_ENABLED=true
    ```
 
 6. **Start Firebase Emulators**:
    ```bash
-   firebase emulators:start --only auth,firestore
+   firebase emulators:start --only auth
    ```
 
 ## Firebase Console Setup
@@ -102,86 +107,101 @@ Your Firebase project details:
    - **Email/Password**: Enable
    - **Google**: Enable (optional)
 
-### 2. Set up Firestore Database
+### 2. Configure Custom Claims
 
-1. Go to Firebase Console → Firestore Database
-2. Click "Create database"
-3. Choose "Start in test mode" (we'll add security rules later)
-4. Select a location (choose closest to your users)
+In Qualix's multi-tenant architecture, Firebase custom claims are essential for role-based access control and tenant identification. These custom claims are attached to user tokens and accessed by both frontend and backend services.
 
-### 3. Configure Security Rules
+#### Required Custom Claims
 
-**Firestore Rules** (`firestore.rules`):
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    // Users can only access their own tenant's data
-    match /projects/{projectId} {
-      allow read, write: if request.auth != null 
-        && request.auth.token.tenant_id == resource.data.tenant_id;
-    }
-    
-    match /user-stories/{storyId} {
-      allow read, write: if request.auth != null 
-        && request.auth.token.tenant_id == resource.data.tenant_id;
-    }
-    
-    match /test-cases/{caseId} {
-      allow read, write: if request.auth != null 
-        && request.auth.token.tenant_id == resource.data.tenant_id;
-    }
-    
-    // Super admins can access all data
-    match /{document=**} {
-      allow read, write: if request.auth != null 
-        && request.auth.token.role == 'super_admin';
-    }
-  }
-}
+1. **Role-based access control**:
+   ```json
+   {
+     "role": "project_manager"
+   }
+   ```
+   Valid roles (in ascending order of permissions):
+   - `viewer` - Read-only access
+   - `qa_engineer` - Can create/edit test cases
+   - `project_manager` - Can manage projects and approve test cases
+   - `tenant_admin` - Full admin access to their tenant
+   - `super_admin` - Full system access across all tenants
+
+2. **Tenant identification**:
+   ```json
+   {
+     "tenant_id": "tenant1"
+   }
+   ```
+   - Links users to their specific tenant
+   - Used by middleware for database routing
+   - Controls subdomain access permissions
+
+#### Setting Custom Claims
+
+Custom claims are set through the Backend API or directly via Firebase Admin SDK. Here's an example using the Firebase Admin SDK:
+
+```python
+# Using Firebase Admin SDK to set custom claims
+from firebase_admin import auth
+
+uid = "firebase-user-id"
+auth.set_custom_user_claims(uid, {
+    "role": "project_manager",
+    "tenant_id": "tenant1"
+})
 ```
 
-**Authentication Rules** (set custom claims):
-```javascript
-// This would be set via Firebase Admin SDK or Cloud Functions
-// Example custom claims for a user:
+Through the Qualix API (requires super_admin or tenant_admin role):
+```http
+POST /api/v1/auth/users/{uid}/claims
+Content-Type: application/json
+
 {
   "role": "project_manager",
-  "tenant_id": "tenant-001"
+  "tenant_id": "tenant1"
 }
 ```
 
-## Testing the Setup
+## Testing the Multi-Tenant Authentication Setup
 
-### 1. Test Frontend Connection
+### 1. Configure Local Development for Multi-Tenancy
+
+Update your hosts file (`/etc/hosts`) to support local subdomain testing:
+```
+127.0.0.1  login.qualix.local
+127.0.0.1  tenant1.qualix.local
+127.0.0.1  tenant2.qualix.local
+127.0.0.1  default.qualix.local
+```
+
+### 2. Start Frontend and Backend Services
 
 ```bash
+# Start backend
+cd backend
+python3 -m uvicorn app.main:app --reload --port 8000 --host 0.0.0.0
+
+# Start frontend
 cd frontend
 npm start
 ```
 
-Visit `http://localhost:3000` and check the browser console for Firebase connection messages.
+### 3. Test Multi-Tenant Authentication Flow
 
-### 2. Test Backend Connection
-
-```bash
-cd backend
-python3 -m uvicorn app.main:app --reload --port 8000
-```
-
-Visit `http://localhost:8000/docs` to see the API documentation.
-
-### 3. Test Authentication Flow
-
-1. Create a test user in Firebase Console → Authentication → Users
-2. Set custom claims for the user:
-   ```json
+1. Create test users in Firebase Console → Authentication → Users
+2. Set custom claims for each user through the API:
+   ```http
+   POST /api/v1/auth/users/{uid}/claims
+   Content-Type: application/json
+   
    {
      "role": "project_manager",
-     "tenant_id": "tenant-001"
+     "tenant_id": "tenant1"
    }
    ```
-3. Test login through the frontend application
+3. Access the central login portal: `http://login.qualix.local:3000`
+4. After authentication, you should be redirected to: `http://tenant1.qualix.local:3000`
+5. Test authorization by verifying role-based menu visibility
 
 ## Troubleshooting
 
@@ -190,44 +210,78 @@ Visit `http://localhost:8000/docs` to see the API documentation.
 1. **"Firebase app not initialized"**:
    - Check that environment variables are set correctly
    - Verify service account key path is correct
+   - Confirm Firebase configuration in frontend
 
-2. **"Permission denied" errors**:
-   - Check Firestore security rules
-   - Verify user has correct custom claims
+2. **Custom claims not working**:
+   - Remember that custom claims may take up to an hour to propagate
+   - Force token refresh: `await firebase.auth().currentUser.getIdToken(true)`
+   - Check backend logs for token validation issues
 
-3. **CORS errors**:
-   - Add your domain to Firebase Console → Authentication → Settings → Authorized domains
+3. **Subdomain routing issues**:
+   - Verify hosts file configuration
+   - Check TENANT_SUBDOMAIN_ENABLED is set to true
+   - Ensure tenant_id in claims matches subdomain
 
-4. **Emulator connection issues**:
-   - Make sure emulators are running: `firebase emulators:start`
-   - Check emulator ports in environment variables
+4. **CORS errors**:
+   - Add all tenant subdomains to Firebase Console → Authentication → Settings → Authorized domains
+
+5. **Tenant not found errors**:
+   - Verify tenant exists in master database
+   - Check subdomain matches tenant_id in database
+   - Ensure tenant database exists and is accessible
 
 ### Environment Variables Summary
 
 **Frontend (.env.local)**:
 ```env
+# Firebase Authentication Configuration
 REACT_APP_FIREBASE_API_KEY=AIzaSyAy0KFmHrnCxalyZOrp7TqfG23nsED6-rU
 REACT_APP_FIREBASE_AUTH_DOMAIN=qualix-app-54546.firebaseapp.com
 REACT_APP_FIREBASE_PROJECT_ID=qualix-app-54546
-REACT_APP_FIREBASE_STORAGE_BUCKET=qualix-app-54546.firebasestorage.app
 REACT_APP_FIREBASE_MESSAGING_SENDER_ID=1073250873270
 REACT_APP_FIREBASE_APP_ID=1:1073250873270:web:a0edd7ce39e67124119b17
+
+# API and Multi-Tenant Configuration
+REACT_APP_API_BASE_URL=http://localhost:8000
+REACT_APP_TENANT_SUBDOMAIN_ENABLED=true
+REACT_APP_DEFAULT_TENANT=default
+REACT_APP_CENTRAL_AUTH_DOMAIN=login.qualix.com
 ```
 
 **Backend (.env)**:
 ```env
+# Firebase Authentication Configuration
 FIREBASE_PROJECT_ID=qualix-app-54546
 GOOGLE_APPLICATION_CREDENTIALS=firebase-service-account.json
 DEVELOPMENT_MODE=false
+
+# MongoDB and Multi-Tenant Configuration
+MONGODB_MASTER_URI=mongodb+srv://username:password@cluster.mongodb.net
+TENANT_SUBDOMAIN_ENABLED=true
+CENTRAL_AUTH_DOMAIN=login.qualix.com
+MONGODB_USERNAME=qualix_admin
+MONGODB_PASSWORD=secure_password
+
+# LLM Service Configuration (Optional)
+LLM_PROVIDER=ollama
+LLM_MODEL=llama2
+LLM_ENDPOINT=http://localhost:11434/api/generate
 ```
 
 ## Next Steps
 
-1. Set up the environment files as described above
-2. Generate and download the service account key
-3. Enable Authentication and Firestore in Firebase Console
-4. Configure security rules
-5. Create test users with appropriate custom claims
-6. Test the complete authentication flow
+1. Set up environment files with Firebase authentication and multi-tenant configuration
+2. Generate and download the Firebase service account key for backend authentication
+3. Enable Authentication in Firebase Console and add all tenant subdomains to Authorized Domains
+4. Create test users and assign appropriate roles and tenant_id via custom claims
+5. Configure MongoDB databases for each tenant
+6. Test the complete multi-tenant authentication flow using subdomains
 
-The application should now be able to connect to your Firebase project and handle authentication and data storage properly.
+The application should now properly use Firebase for authentication while storing all data in MongoDB tenant databases, implementing proper security isolation between tenants.
+
+## Important Notes
+
+- **Firestore Is Not Used**: The Qualix application has migrated all data storage to MongoDB. Firebase is used exclusively for authentication.
+- **Custom Claims Are Critical**: Both `role` and `tenant_id` custom claims are essential for the proper functioning of the multi-tenant system.
+- **Token Refresh**: After changing custom claims, users need to get a new token to access the updated claims.
+- **Database-Per-Tenant**: Each tenant has a separate MongoDB database for complete data isolation.

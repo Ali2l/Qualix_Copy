@@ -1,24 +1,39 @@
 # 🚀 Qualix API Documentation
 
-Complete API reference for the Qualix QA platform with MongoDB backend and Firebase authentication. All endpoints require authentication via Firebase JWT tokens unless otherwise specified.
+Complete API reference for the Qualix QA platform with database-per-tenant MongoDB architecture and Firebase authentication. All endpoints require authentication via Firebase JWT tokens unless otherwise specified.
 
 ## 🏗️ Architecture Overview
 
-The Qualix platform uses a hybrid architecture:
-- **Authentication**: Firebase Auth with JWT tokens and custom claims
-- **Data Storage**: MongoDB with optimized indexes and tenant isolation
-- **API Layer**: FastAPI with role-based access control
+The Qualix platform uses a hybrid multi-tenant architecture:
+- **Authentication**: Firebase Auth with JWT tokens and custom claims for role-based access
+- **Data Storage**: Database-per-tenant MongoDB architecture for strong isolation
+- **API Layer**: FastAPI with tenant middleware and role-based access control
+- **Tenant Identification**: Via subdomain or request headers
+- **Master Database**: Central database for tenant metadata management
 
-This provides the security and ease of Firebase Auth with the performance and flexibility of MongoDB.
+This provides the security of Firebase Auth with the performance and isolation of MongoDB's database-per-tenant model.
 
-## 🔐 Authentication
+## 🔐 Authentication & Tenant Context
 
+### Authentication
 All API requests must include a valid Firebase JWT token in the Authorization header:
 ```
 Authorization: Bearer <firebase-jwt-token>
 ```
 
-The token is validated and user information is extracted for authorization checks.
+The token is validated and user information (including role and tenant_id) is extracted from Firebase custom claims.
+
+### Tenant Context
+The system identifies the tenant context using one of the following methods (in order of precedence):
+
+1. **Subdomain**: `tenant1.qualix.com` → tenant_id = `tenant1`
+2. **X-Tenant-ID Header**: For non-browser clients
+   ```
+   X-Tenant-ID: tenant1
+   ```
+3. **JWT Token Claims**: Falls back to the tenant_id in Firebase custom claims
+
+If no valid tenant context is found, the request will be rejected with a 401 Unauthorized response.
 
 ## 📚 API Endpoints
 
@@ -43,8 +58,9 @@ Content-Type: application/json
   "role": "qa_engineer",
   "custom_claims": {
     "role": "qa_engineer",
-    "tenant_id": "tenant-001"
-  }
+    "tenant_id": "tenant1"
+  },
+  "tenant_db": "qualix_tenant1"
 }
 ```
 
@@ -60,7 +76,14 @@ GET /api/v1/auth/verify-claims/{uid}
   "email": "user@example.com",
   "custom_claims": {
     "role": "qa_engineer",
-    "tenant_id": "tenant-001"
+    "tenant_id": "tenant1"
+  },
+  "tenant_info": {
+    "tenant_id": "tenant1",
+    "tenant_name": "Tenant One",
+    "subdomain": "tenant1",
+    "database": "qualix_tenant1",
+    "status": "active"
   },
   "disabled": false,
   "email_verified": true
@@ -182,7 +205,8 @@ GET /api/v1/requests?status=pending&limit=50&offset=0
       "requested_role": "qa_engineer",
       "reason": "Need access to create test cases",
       "status": "pending",
-      "tenant_id": "tenant-001",
+      "tenant_id": "tenant1",
+      "tenant_name": "Tenant One",
       "created_at": "2024-01-15T10:30:00Z"
     }
   ],
@@ -546,24 +570,27 @@ GET /api/v1/mock/requests
 
 ### Endpoint Permissions
 
-| Endpoint Pattern | Required Role | Notes |
-|------------------|---------------|-------|
-| `/api/v1/auth/*` | super_admin | Firebase claims management |
-| `/api/v1/users/pending` | super_admin | List pending users |
-| `/api/v1/users/*/approve` | super_admin | Approve users |
-| `/api/v1/users/*/status` | super_admin | Update user status |
-| `/api/v1/requests/*` | super_admin | Manage access requests |
-| `/api/v1/dashboard/*` | project_manager+ | Analytics access |
-| `/api/v1/projects` (POST/PUT/DELETE) | project_manager+ | Project management |
-| `/api/v1/user-stories` (POST/PUT/DELETE) | qa_engineer+ | Story management |
-| `/api/v1/test-cases` (POST/PUT) | qa_engineer+ | Test case creation |
-| `/api/v1/test-cases/*/status` | project_manager+ | Test case approval |
-| `/api/v1/ai/generate-testcases` | qa_engineer+ | AI test generation |
+| Endpoint Pattern | Required Role | Tenant Scope | Notes |
+|------------------|---------------|--------------|-------|
+| `/api/v1/auth/*` | super_admin | Any | Firebase claims management |
+| `/api/v1/users/pending` | super_admin, tenant_admin | Tenant-specific | List pending users |
+| `/api/v1/users/*/approve` | super_admin, tenant_admin | Tenant-specific | Approve users |
+| `/api/v1/users/*/status` | super_admin, tenant_admin | Tenant-specific | Update user status |
+| `/api/v1/requests/*` | super_admin, tenant_admin | Tenant-specific | Manage access requests |
+| `/api/v1/dashboard/*` | project_manager+ | Tenant-specific | Analytics access |
+| `/api/v1/projects` (POST/PUT/DELETE) | project_manager+ | Tenant-specific | Project management |
+| `/api/v1/user-stories` (POST/PUT/DELETE) | qa_engineer+ | Tenant-specific | Story management |
+| `/api/v1/test-cases` (POST/PUT) | qa_engineer+ | Tenant-specific | Test case creation |
+| `/api/v1/test-cases/*/status` | project_manager+ | Tenant-specific | Test case approval |
+| `/api/v1/ai/generate-testcases` | qa_engineer+ | Tenant-specific | AI test generation |
+| `/api/v1/tenants/*` | super_admin | Any | Tenant management |
 
 ### Role Hierarchy
 - `viewer` < `qa_engineer` < `project_manager` < `tenant_admin` < `super_admin`
 - Higher roles inherit permissions from lower roles
 - `super_admin` has access to all endpoints across all tenants
+- `tenant_admin` has admin access within their specific tenant only
+- Regular roles (`viewer`, `qa_engineer`, `project_manager`) can only access their assigned tenant
 
 ## 🚨 Error Responses
 
@@ -591,6 +618,21 @@ GET /api/v1/mock/requests
 {
   "detail": "Invalid or expired token",
   "code": "INVALID_TOKEN"
+}
+```
+
+### Tenant Context Errors
+```json
+{
+  "detail": "Invalid tenant context",
+  "code": "INVALID_TENANT"
+}
+```
+
+```json
+{
+  "detail": "User not authorized for this tenant",
+  "code": "TENANT_ACCESS_DENIED"
 }
 ```
 
@@ -624,6 +666,118 @@ GET /api/v1/mock/requests
   - `X-RateLimit-Limit`: Request limit per window
   - `X-RateLimit-Remaining`: Remaining requests in current window
   - `X-RateLimit-Reset`: Time when the rate limit resets
+
+## 🏢 Tenant Management API
+
+The following endpoints are available for tenant management (super_admin only):
+
+### List All Tenants
+```http
+GET /api/v1/tenants
+```
+
+**Response:**
+```json
+{
+  "data": [
+    {
+      "tenant_id": "tenant1",
+      "name": "Tenant One",
+      "subdomain": "tenant1",
+      "status": "active",
+      "database": "qualix_tenant1",
+      "created_at": "2023-11-10T08:00:00Z",
+      "user_count": 15
+    },
+    {
+      "tenant_id": "tenant2",
+      "name": "Tenant Two",
+      "subdomain": "tenant2",
+      "status": "active",
+      "database": "qualix_tenant2",
+      "created_at": "2023-12-05T10:30:00Z",
+      "user_count": 8
+    }
+  ],
+  "total": 2
+}
+```
+
+### Create New Tenant
+```http
+POST /api/v1/tenants
+Content-Type: application/json
+
+{
+  "tenant_id": "tenant3",
+  "name": "Tenant Three",
+  "subdomain": "tenant3",
+  "status": "active"
+}
+```
+
+**Response:**
+```json
+{
+  "tenant_id": "tenant3",
+  "name": "Tenant Three",
+  "subdomain": "tenant3",
+  "status": "active",
+  "database": "qualix_tenant3",
+  "created_at": "2024-01-20T15:45:00Z",
+  "message": "Tenant created successfully"
+}
+```
+
+### Get Tenant Details
+```http
+GET /api/v1/tenants/{tenant_id}
+```
+
+**Response:**
+```json
+{
+  "tenant_id": "tenant1",
+  "name": "Tenant One",
+  "subdomain": "tenant1",
+  "status": "active",
+  "database": "qualix_tenant1",
+  "created_at": "2023-11-10T08:00:00Z",
+  "updated_at": "2024-01-15T09:30:00Z",
+  "user_count": 15,
+  "project_count": 8,
+  "storage_usage": {
+    "total_mb": 256,
+    "documents_mb": 180,
+    "attachments_mb": 76
+  }
+}
+```
+
+### Update Tenant
+```http
+PUT /api/v1/tenants/{tenant_id}
+Content-Type: application/json
+
+{
+  "name": "Tenant One Updated",
+  "status": "active"
+}
+```
+
+### Delete Tenant
+```http
+DELETE /api/v1/tenants/{tenant_id}
+```
+
+**Response:**
+```json
+{
+  "message": "Tenant deletion initiated",
+  "tenant_id": "tenant3",
+  "status": "deletion_pending"
+}
+```
 
 ## 📝 Request/Response Examples
 

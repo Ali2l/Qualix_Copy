@@ -1,6 +1,6 @@
 # Qualix
 
-A multi-tenant QA platform for AI-powered test case generation and management.
+A multi-tenant QA platform for AI-powered test case generation and management with database-per-tenant isolation.
 
 ## Overview
 
@@ -8,14 +8,15 @@ Qualix is a modern QA platform that helps teams generate, manage, and approve te
 
 ### Key Features
 
-- **AI-Powered Test Generation**: Generate comprehensive test cases from user stories using local LLM integration
-- **Multi-Tenant Architecture**: Secure tenant isolation with role-based access control
+- **AI-Powered Test Generation**: Generate comprehensive test cases from user stories using local LLM integration (Ollama)
+- **Multi-Tenant Architecture**: Secure tenant isolation with database-per-tenant model
 - **Project Management**: Organize work with projects, user stories, and test cases
 - **User Management & Approval**: Complete user registration, approval, and role assignment workflow
 - **Request Management**: Handle access requests and user approvals with admin oversight
 - **Analytics Dashboard**: Comprehensive metrics and reporting with filtering capabilities
 - **Approval Workflows**: Review and approve AI-generated test cases before execution
 - **Modern Tech Stack**: FastAPI backend with React TypeScript frontend
+- **Hybrid Authentication**: Central login portal with tenant-specific application access
 
 ### User Roles
 
@@ -30,9 +31,11 @@ Qualix is a modern QA platform that helps teams generate, manage, and approve te
 ### Backend
 - **FastAPI** - Modern Python web framework for APIs
 - **Python 3.11+** - Backend language with async support
-- **Firebase Admin SDK** - Authentication and Firestore database
+- **Firebase Admin SDK** - Authentication and user management
+- **MongoDB** - Database-per-tenant data storage model
 - **Pydantic** - Data validation and schema enforcement
 - **Uvicorn** - ASGI server for production deployment
+- **httpx** - Async HTTP client for LLM service integration
 
 ### Frontend
 - **React 19.1.0** - Modern UI library with TypeScript
@@ -42,10 +45,11 @@ Qualix is a modern QA platform that helps teams generate, manage, and approve te
 - **Firebase Auth SDK** - Authentication session management
 
 ### Database & Authentication
-- **MongoDB** - NoSQL document database with optimized indexes
-- **Firebase Authentication** - JWT tokens with custom claims
+- **MongoDB** - NoSQL document database with database-per-tenant isolation
+- **Firebase Authentication** - JWT tokens with custom claims for role-based access
 - **Role-Based Access Control** - Enforced at both frontend and backend
 - **Hybrid Architecture** - Firebase Auth + MongoDB data storage
+- **Tenant Routing** - Dynamic database connection based on tenant identification
 
 ## Project Structure
 
@@ -157,7 +161,7 @@ The frontend application will be available at http://localhost:3000
 4. Get web app configuration for the frontend
 5. Update environment variables in both backend and frontend
 
-**Note**: This project uses a hybrid architecture with Firebase for authentication and MongoDB for data storage.
+**Note**: This project uses a hybrid architecture with Firebase for authentication and MongoDB for data storage, with each tenant having its own dedicated database for strong isolation.
 
 ## Development Workflow
 
@@ -166,7 +170,7 @@ The frontend application will be available at http://localhost:3000
 - **Backend**: Follow FastAPI best practices with clear separation between routes, models, services, and middleware
 - **Frontend**: Use React functional components with TypeScript, organized by pages and reusable components
 - **API Design**: RESTful endpoints with consistent naming and response formats
-- **Database**: Document-based structure with tenant isolation
+- **Database**: MongoDB with database-per-tenant model for strong isolation
 
 ### Development Environment Setup
 
@@ -335,14 +339,19 @@ npm run lint:fix                    # Fix auto-fixable lint issues
 
 #### Database Management
 
-**MongoDB Collections Structure:**
+**MongoDB Architecture:**
+
+Each tenant has its own dedicated MongoDB database with the following collections:
+
 - `users` - User profiles linked to Firebase Auth UIDs with role assignments
-- `projects` - Project information and metadata with tenant isolation
+- `projects` - Project information and metadata 
 - `user_stories` - User story details with project relationships
 - `generated_testcases` - AI-generated and manual test cases with validation status
 - `requests` - Access requests for role assignments and approvals
 - `sprint_mappings` - Sprint planning and mapping data
 - `releases` - Release version information
+
+A master database stores tenant metadata (name, subdomain, connection details, status).
 
 **Database Management:**
 ```bash

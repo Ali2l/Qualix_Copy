@@ -1,6 +1,6 @@
-# 👥 User Management & Request System
+# 👥 User Management & Role-Based Access Control
 
-Qualix implements a comprehensive user management system with approval workflows, role assignments, and request handling. This document outlines the complete user lifecycle and administrative features.
+Qualix implements a comprehensive user management system with approval workflows, role assignments, and request handling. This document outlines the complete user lifecycle, role-based access control (RBAC), and administrative features.
 
 ## 🔄 User Registration & Approval Flow
 
@@ -32,12 +32,52 @@ Qualix implements a comprehensive user management system with approval workflows
 
 ## 🛡️ Role-Based Access Control
 
-### Available Roles
-- **super_admin**: Platform-wide access, can manage all users and tenants
-- **tenant_admin**: Organization-level management within their tenant
-- **project_manager**: Project oversight and test case approval
-- **qa_engineer**: Test case creation and validation
-- **viewer**: Read-only access for audit and compliance
+### Supported Roles
+
+| Role            | Description                                      | Tenant-Specific | Hierarchy Level |
+|-----------------|--------------------------------------------------|-----------------|------------------|
+| `super_admin`   | Has platform-wide access to all tenants and users | ❌ (Global role) | 4 (Highest) |
+| `tenant_admin`  | Manages organization-level settings, users, projects | ✅ | 3 |
+| `project_manager` | Oversees one or more projects, handles assignments | ✅ | 2 |
+| `qa_engineer`   | Writes and validates test cases                  | ✅ | 1 |
+| `viewer`        | Read-only access for audit, compliance, or demo  | ✅ | 0 (Lowest) |
+
+### Permissions Matrix
+
+| Feature                          | super_admin | tenant_admin | project_manager | qa_engineer | viewer |
+|----------------------------------|-------------|--------------|----------------|------------|--------|
+| Dashboard access                 | ✅          | ✅           | ✅              | ✅         | ✅     |
+| View global tenant list          | ✅          | ❌           | ❌              | ❌         | ❌     |
+| Create/manage tenants            | ✅          | ❌           | ❌              | ❌         | ❌     |
+| Manage user registrations        | ✅          | ❌           | ❌              | ❌         | ❌     |
+| Approve/reject user accounts     | ✅          | ❌           | ❌              | ❌         | ❌     |
+| Set Firebase custom claims       | ✅          | ❌           | ❌              | ❌         | ❌     |
+| View pending users               | ✅          | ❌           | ❌              | ❌         | ❌     |
+| Manage access requests           | ✅          | ❌           | ❌              | ❌         | ❌     |
+| View requests management page    | ✅          | ❌           | ❌              | ❌         | ❌     |
+| User approval page access        | ✅          | ❌           | ❌              | ❌         | ❌     |
+| Create/manage users              | ✅          | ✅           | ❌              | ❌         | ❌     |
+| View project list (tenant)       | ✅          | ✅           | ✅              | ✅         | ✅     |
+| Project selection and viewing    | ✅          | ✅           | ✅              | ✅         | ✅     |
+| Generate test cases              | ✅          | ✅           | ✅              | ✅         | ❌     |
+| View user stories                | ✅          | ✅           | ✅              | ✅         | ✅     |
+| Create/edit/delete user stories  | ✅          | ✅           | ✅              | ✅         | ❌     |
+| API test page access             | ✅          | ✅           | ❌              | ❌         | ❌     |
+| Generate AI test cases           | ✅          | ✅           | ✅              | ✅         | ❌     |
+| Approve/reject test cases        | ✅          | ✅           | ✅              | ❌         | ❌     |
+| View generated test cases       | ✅          | ✅           | ✅              | ✅         | ✅     |
+| Comment on test cases           | ✅          | ✅           | ✅              | ✅         | ❌     |
+| Access analytics dashboard      | ✅          | ✅            | ✅               | ❌           | ❌     |
+| View dashboard metrics          | ✅          | ✅            | ✅               | ❌           | ❌     |
+| Filter dashboard by project     | ✅          | ✅            | ✅               | ❌           | ❌     |
+
+### UI Navigation Behavior
+
+- **super_admin**: Has access to `/admin`, `/requests`, `/dashboard`, global user management, and all tenant data.
+- **tenant_admin**: Sees `/projects`, `/users`, `/dashboard`, and all test data within their tenant.
+- **project_manager**: Has access to test case approval workflows, `/dashboard`, and project management.
+- **qa_engineer**: Can add user stories, generate test cases, comment, and view project data.
+- **viewer**: Can only view lists (projects, user stories, test cases), no buttons to generate, approve, or manage will appear.
 
 ### Role Assignment
 - Only super admins can assign roles to users
@@ -148,6 +188,15 @@ REACT_APP_FIREBASE_PROJECT_ID=your-project-id
 - Role-based permissions enforced at API level
 - Firebase custom claims provide secure role validation
 - Audit logging for all administrative actions
+
+### Security Enforcement
+- **Frontend:**
+  - Role-based routing via `<RequireRole roles={['qa_engineer']}>`
+  - Conditional rendering of tabs, buttons, and menus
+
+- **Backend:**
+  - Firebase token decoded on each request
+  - Middleware checks `request.state.user.role` to enforce authorization
 
 ## 🛠️ Development & Testing
 

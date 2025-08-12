@@ -1,112 +1,105 @@
 # Qualix Development Setup Guide
 
-This guide will help you set up and run the Qualix application locally with the new MongoDB + Firebase Auth architecture.
+This document provides comprehensive instructions for setting up the development environment for the Qualix application. The guide covers prerequisites, installation steps, environment configuration for the multi-tenant architecture, and troubleshooting tips.
 
-## Prerequisites
+## System Requirements
 
-### Required Software
-- **Node.js** (v16 or higher)
-- **Python** (v3.9 or higher)
-- **MongoDB** (v5.0 or higher)
-- **Git**
+- **Operating System**: Windows 10+, macOS 10.15+, or Ubuntu 20.04+
+- **RAM**: 8GB minimum (16GB recommended)
+- **Storage**: 1GB of free space
+- **Internet Connection**: Required for package installation and Firebase/MongoDB access
+- **MongoDB**: Local instance or MongoDB Atlas connection
 
-### Installation Commands
+## Installation Instructions
 
-#### macOS (using Homebrew)
+### 1. Clone the Repository
+
 ```bash
-# Install Node.js
-brew install node
+git clone https://github.com/your-username/qualix.git
+cd qualix
+```
 
-# Install Python
-brew install python@3.9
+### 2. Set Up MongoDB
 
+#### Option A: Local MongoDB Installation
+
+**macOS (using Homebrew):**
+```bash
 # Install MongoDB
 brew tap mongodb/brew
 brew install mongodb-community
 
 # Start MongoDB service
 brew services start mongodb-community
+
+# Verify MongoDB is running
+mongosh --eval "db.adminCommand('ping')"
 ```
 
-#### Ubuntu/Debian
-```bash
-# Install Node.js
-curl -fsSL https://deb.nodesource.com/setup_18.x | sudo -E bash -
-sudo apt-get install -y nodejs
+**Windows:**
+1. Download and install MongoDB Community Server from the [official website](https://www.mongodb.com/try/download/community)
+2. Follow the installation wizard instructions
+3. Verify installation by running `mongosh` in Command Prompt
 
-# Install Python
-sudo apt-get install python3.9 python3.9-venv python3-pip
+**Ubuntu:**
+```bash
+# Import the public key
+wget -qO - https://www.mongodb.org/static/pgp/server-6.0.asc | sudo apt-key add -
+
+# Create list file for MongoDB
+echo "deb [ arch=amd64,arm64 ] https://repo.mongodb.org/apt/ubuntu focal/mongodb-org/6.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-6.0.list
+
+# Update package list
+sudo apt-get update
 
 # Install MongoDB
-wget -qO - https://www.mongodb.org/static/pgp/server-5.0.asc | sudo apt-key add -
-echo "deb [ arch=amd64,arm64 ] https://repo.mongodb.org/apt/ubuntu focal/mongodb-org/5.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-5.0.list
-sudo apt-get update
 sudo apt-get install -y mongodb-org
+
+# Start MongoDB service
 sudo systemctl start mongod
-sudo systemctl enable mongod
+
+# Verify MongoDB is running
+mongosh --eval "db.adminCommand('ping')"
 ```
 
-## Project Setup
+#### Option B: MongoDB Atlas (Cloud)
 
-### 1. Clone and Navigate to Project
-```bash
-git clone <your-repo-url>
-cd Qualix
-```
+1. Create an account on [MongoDB Atlas](https://www.mongodb.com/cloud/atlas)
+2. Set up a new cluster (the free tier is sufficient for development)
+3. Configure network access to allow connections from your IP address
+4. Create a database user with appropriate permissions
+5. Get your connection string (will be used in environment variables)
 
-### 2. Backend Setup (Python + MongoDB)
+### 3. Set Up Python Environment (Backend)
 
-#### Create Python Virtual Environment
+#### Prerequisites
+- **Python 3.11+**: Required for backend development
 ```bash
 cd backend
 python3 -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
 ```
 
-#### Install Python Dependencies
+### 4. Install Backend Dependencies
+
 ```bash
 pip install -r requirements.txt
 ```
 
-#### Verify MongoDB Connection
+### 5. Set Up Frontend Environment
+
+#### Prerequisites
+- **Node.js 16+**: Required for frontend development
 ```bash
-# Test MongoDB is running
-mongosh --eval "db.adminCommand('ping')"
-```
-
-#### Seed Sample Data
-```bash
-# Run the MongoDB seeding script
-python scripts/seed_mongodb_sample.py
-```
-
-Expected output:
-```
-🚀 Starting MongoDB sample data seeding...
-✅ Connected to MongoDB at mongodb://localhost:27017
-🧹 Cleared 0 documents from projects
-🔧 Creating MongoDB indexes...
-   ✅ Indexes created successfully
-🌱 Seeding sample data...
-   ✅ Created 6 projects
-   ✅ Created 47 user stories
-   ✅ Created 267 test cases
-   ✅ Created 3 users
-   ✅ Created 2 requests
-   ✅ Created 19 sprint mappings
-🎉 MongoDB sample data seeding completed successfully!
-```
-
-### 3. Frontend Setup (React + TypeScript)
-
-#### Install Node.js Dependencies
-```bash
-cd ../frontend
+cd frontend
 npm install
 ```
 
-#### Configure Environment Variables
-Create a `.env` file in the `frontend` directory:
+#### 5.3 Get Web App Configuration
+1. In Firebase Console, go to Project Settings > Your Apps
+2. Create a new web app if you don't have one
+3. Register the app with a nickname
+4. Copy the Firebase configuration object (you'll need this for frontend configuration)
 ```bash
 # Firebase Configuration (for authentication)
 REACT_APP_FIREBASE_API_KEY=AIzaSyAy0KFmHrnCxalyZOrp7TqfG23nsED6-rU
@@ -122,178 +115,103 @@ REACT_APP_API_BASE_URL=http://localhost:8000
 
 ## Running the Application
 
-### 1. Start MongoDB (if not already running)
+### 1. Start MongoDB (if using local installation)
+
 ```bash
-# macOS
+# On macOS (using Homebrew)
 brew services start mongodb-community
 
-# Ubuntu/Linux
+# On Ubuntu
 sudo systemctl start mongod
 
-# Windows
-net start MongoDB
+# On Windows
+# MongoDB should be running as a service
 ```
 
-### 2. Start Backend Server
-```bash
-cd backend
-source venv/bin/activate  # Activate virtual environment
-uvicorn app.main:app --reload --port 8000
-```
+### 2. Start the Backend Server
 
-Expected output:
-```
-INFO:     Will watch for changes in these directories: ['/path/to/Qualix/backend']
-INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
-INFO:     Started reloader process [xxxxx] using WatchFiles
-INFO:     Started server process [xxxxx]
-INFO:     Waiting for application startup.
-INFO:app.database.mongodb:✅ Connected to MongoDB at mongodb://localhost:27017
-INFO:app.database.mongodb:✅ MongoDB indexes created successfully
-INFO:app.main:🚀 Application startup complete
-INFO:     Application startup complete.
-```
+1. Navigate to the backend directory:
+   ```bash
+   cd backend
+   ```
 
-### 3. Start Frontend Development Server
-```bash
-# Open a new terminal
-cd frontend
-npm start
-```
+2. Activate the virtual environment:
+   ```bash
+   # On Windows
+   .\venv\Scripts\activate
 
-Expected output:
-```
-Compiled successfully!
+   # On macOS/Linux
+   source venv/bin/activate
+   ```
 
-You can now view qualix-frontend in the browser.
+3. Start the development server:
+   ```bash
+   uvicorn app.main:app --reload --port 8000
+   ```
 
-  Local:            http://localhost:3000
-  On Your Network:  http://192.168.x.x:3000
+4. The backend API will be available at:
+   - API Endpoints: http://localhost:8000
+   - Interactive API Documentation: http://localhost:8000/docs
+   - ReDoc API Documentation: http://localhost:8000/redoc
 
-Note that the development build is not optimized.
-To create a production build, use npm run build.
-```
+### 3. (Optional) Start Ollama for LLM Features
 
-### 4. Access the Application
-Open your browser and navigate to: **http://localhost:3000**
+If you want to use the AI test generation features with a local LLM:
 
-## API Endpoints Available
+1. Install Ollama from [ollama.ai](https://ollama.ai)
+2. Pull the desired model:
+   ```bash
+   ollama pull llama2
+   ```
+3. Start the Ollama service (should run automatically after installation)
 
-### Health Check
-```bash
-curl http://localhost:8000/health
-```
+### 4. Start the Frontend Development Server
 
-### Dashboard Statistics
-```bash
-curl -H "Authorization: Bearer test-token" http://localhost:8000/api/v1/dashboard/stats
-```
+1. Navigate to the frontend directory:
+   ```bash
+   cd frontend
+   ```
 
-### Projects List
-```bash
-curl -H "Authorization: Bearer test-token" http://localhost:8000/api/v1/projects-simple/
-```
+2. Start the development server:
+   ```bash
+   npm start
+   ```
 
-### API Documentation
-Visit: http://localhost:8000/docs
+3. The frontend application will be available at http://localhost:3000
 
-## Architecture Overview
+### 5. Multi-Tenant Development Setup
 
-### Current Setup
-- **Frontend**: React + TypeScript (localhost:3000)
-- **Backend**: FastAPI + Python (localhost:8000)
-- **Database**: MongoDB (localhost:27017)
-- **Authentication**: Firebase Auth (cloud service)
+For local multi-tenant development, you'll need to configure your hosts file to use subdomains:
 
-### Data Flow
-```
-Frontend (React) → Firebase Auth → Backend API → MongoDB
-```
+**Windows**:
+1. Edit `C:\Windows\System32\drivers\etc\hosts` as Administrator
+2. Add the following lines:
+   ```
+   127.0.0.1 login.localhost
+   127.0.0.1 tenant1.localhost
+   127.0.0.1 tenant2.localhost
+   ```
 
-## Troubleshooting
+**macOS/Linux**:
+1. Edit `/etc/hosts` with sudo privileges
+2. Add the following lines:
+   ```
+   127.0.0.1 login.localhost
+   127.0.0.1 tenant1.localhost
+   127.0.0.1 tenant2.localhost
+   ```
 
-### MongoDB Issues
-```bash
-# Check if MongoDB is running
-brew services list | grep mongodb  # macOS
-sudo systemctl status mongod       # Linux
-
-# Connect to MongoDB shell
-mongosh
-
-# Check database contents
-use qualix
-db.projects.find().limit(5)
-```
-
-### Backend Issues
-```bash
-# Check Python virtual environment
-which python  # Should point to venv/bin/python
-
-# Check installed packages
-pip list
-
-# Check MongoDB connection
-python -c "from pymongo import MongoClient; print(MongoClient().admin.command('ping'))"
-```
-
-### Frontend Issues
-```bash
-# Clear npm cache
-npm cache clean --force
-
-# Reinstall dependencies
-rm -rf node_modules package-lock.json
-npm install
-
-# Check environment variables
-cat .env
-```
-
-### Port Conflicts
-```bash
-# Check what's running on port 3000
-lsof -i :3000
-
-# Check what's running on port 8000
-lsof -i :8000
-
-# Kill process on specific port
-kill -9 $(lsof -t -i:3000)
-```
-
-## Development Workflow
-
-### Making Changes
-1. **Backend changes**: Server auto-reloads with `--reload` flag
-2. **Frontend changes**: React dev server auto-reloads
-3. **Database changes**: Use MongoDB shell or scripts
-
-### Adding Sample Data
-```bash
-# Re-run seeding script
-cd backend
-python scripts/seed_mongodb_sample.py
-```
-
-### Viewing Logs
-- **Backend logs**: Visible in terminal running uvicorn
-- **Frontend logs**: Browser developer console
-- **MongoDB logs**: Check MongoDB log files
+This enables the multi-tenant architecture with:
+- `login.localhost:3000` - Shared authentication portal
+- `tenant1.localhost:3000` - Tenant 1 application
+- `tenant2.localhost:3000` - Tenant 2 application
 
 ## Production Considerations
 
 ### Environment Variables
 Create production `.env` files with:
 - Secure MongoDB connection strings
-- Production Firebase configuration
-- Proper CORS settings
-- SSL certificates
-
-### Database Security
-- Enable MongoDB authentication
-- Use connection strings with credentials
+- Production Firebase credentials
 - Set up proper database user roles
 
 ### Deployment
@@ -310,11 +228,35 @@ If you encounter issues:
 4. Check that all environment variables are set correctly
 5. Review the console logs for specific error messages
 
+## Common Issues and Solutions
+
+### Backend Issues
+
+#### MongoDB Connection Errors
+
+**Issue**: `MongoServerSelectionError: connection timeout`
+
+**Solutions**:
+1. Verify that MongoDB is running (`mongosh` should connect successfully)
+2. Check your connection string in the `.env` file
+3. For Atlas users, verify that your IP address is in the allowed list
+4. Check that the MongoDB user has appropriate permissions
+
+#### Firebase Configuration Errors
+
+**Issue**: `FirebaseError: Failed to initialize Firebase Admin SDK`
+
+**Solutions**:
+1. Verify that your Firebase service account key is correct
+2. Check that the `FIREBASE_PROJECT_ID` environment variable matches your Firebase project ID
+3. Ensure the service account has the necessary permissions
+
 ## Quick Start Commands
 
 ```bash
 # Complete setup from scratch
-git clone <repo-url>
+git clone https://github.com/your-username/qualix.git
+cd qualix
 cd Qualix
 
 # Backend setup

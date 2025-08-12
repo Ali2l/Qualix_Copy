@@ -9,9 +9,13 @@ from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from typing import Dict, Any
 import logging
+import datetime
+import httpx
+import asyncio
 
 from ..services.seed_service import SeedService
 from ..middleware.auth_middleware import get_current_user
+from ..database.mongodb import mongodb
 
 logger = logging.getLogger(__name__)
 
@@ -224,3 +228,56 @@ async def seed_single_collection(collection_name: str, request: Request):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to seed collection '{collection_name}': {str(e)}"
         )
+
+
+@router.get("/health", response_model=Dict[str, Any])
+async def health_check():
+    """
+    Check system health status.
+    
+    Returns status of MongoDB, Redis, Ollama, and current server time.
+    No authentication required for this endpoint.
+    
+    Returns:
+        Dictionary with health status of each component
+    """
+    current_time = datetime.datetime.utcnow().isoformat() + "Z"
+    health_status = {
+        "mongo": "down",
+        "redis": "down",
+        "ollama": "down",
+        "time": current_time
+    }
+    
+    # Check MongoDB connection
+    try:
+        # Try to ping MongoDB
+        if mongodb.client:
+            await mongodb.client.admin.command('ping')
+            health_status["mongo"] = "ok"
+        else:
+            # If client doesn't exist yet, try to connect
+            try:
+                await mongodb.connect()
+                health_status["mongo"] = "ok"
+            except Exception:
+                health_status["mongo"] = "down"
+    except Exception:
+        health_status["mongo"] = "down"
+    
+    # Check Redis connection - Not implemented in this version of Qualix
+    # Redis status will remain "down"
+    
+    # Check Ollama connection (assuming it's running on localhost:11434)
+    try:
+        async with httpx.AsyncClient(timeout=2.0) as client:
+            response = await client.get("http://localhost:11434/api/health", timeout=2.0)
+            if response.status_code == 200:
+                health_status["ollama"] = "ok"
+    except Exception:
+        health_status["ollama"] = "down"
+    
+    return JSONResponse(
+        status_code=status.HTTP_200_OK,
+        content=health_status
+    )
