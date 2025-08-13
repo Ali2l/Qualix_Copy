@@ -1,7 +1,6 @@
 """Test MongoDB connection endpoint."""
 
 from fastapi import APIRouter, Request
-from ..db.tenant_router import get_tenant_db_from_request
 
 router = APIRouter(prefix="/api/v1/test", tags=["test"])
 
@@ -9,7 +8,8 @@ router = APIRouter(prefix="/api/v1/test", tags=["test"])
 async def test_mongo_connection(request: Request):
     """Test MongoDB connection and list collections for the tenant DB."""
     try:
-        db = await get_tenant_db_from_request(request)
+        # Use DB handle set by TenantContextMiddleware
+        db = request.state.db
         collections = await db.list_collection_names()
         
         # Get sample counts

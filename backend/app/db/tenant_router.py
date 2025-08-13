@@ -129,6 +129,10 @@ class TenantDBRouter:
         Raises:
             RuntimeError: If tenant information is not available in the request state.
         """
+        # Prefer DB handle already attached by middleware
+        if hasattr(request.state, "db") and request.state.db is not None:
+            return request.state.db
+
         if not hasattr(request.state, "tenant_info"):
             raise RuntimeError("Tenant information not available in request state.")
         

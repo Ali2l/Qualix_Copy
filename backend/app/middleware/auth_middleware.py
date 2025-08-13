@@ -1,7 +1,8 @@
 """
 Authentication middleware for JWT token validation using Firebase Admin SDK.
 """
-from typing import Optional
+from typing import Optional, List, Union
+from functools import wraps
 from fastapi import HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import firebase_admin
@@ -216,7 +217,7 @@ def get_current_user(request: Request) -> dict:
     return request.state.user
 
 
-def require_role(required_role: str):
+def require_role(required_role: Union[str, List[str]]):
     """
     Decorator to require specific role for endpoint access.
     
@@ -227,7 +228,18 @@ def require_role(required_role: str):
         Decorator function
     """
     def decorator(func):
-        async def wrapper(request: Request, *args, **kwargs):
+        @wraps(func)
+        async def wrapper(*args, **kwargs):
+            # Try to extract Request from kwargs or args
+            request: Optional[Request] = kwargs.get("request")
+            if request is None:
+                for a in args:
+                    if isinstance(a, Request):
+                        request = a
+                        break
+            if request is None:
+                raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Request object not found")
+
             user = get_current_user(request)
             user_role = user.get("role", "viewer")
             
@@ -240,16 +252,23 @@ def require_role(required_role: str):
                 "super_admin": 4
             }
             
-            required_level = role_hierarchy.get(required_role, 0)
-            user_level = role_hierarchy.get(user_role, 0)
+            # Support single role or list of roles
+            if isinstance(required_role, list):
+                if user_role not in required_role:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail=f"Insufficient permissions. Required one of roles: {required_role}"
+                    )
+            else:
+                required_level = role_hierarchy.get(required_role, 0)
+                user_level = role_hierarchy.get(user_role, 0)
+                if user_level < required_level:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail=f"Insufficient permissions. Required role: {required_role}"
+                    )
             
-            if user_level < required_level:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Insufficient permissions. Required role: {required_role}"
-                )
-            
-            return await func(request, *args, **kwargs)
+            return await func(*args, **kwargs)
         
         return wrapper
     return decorator

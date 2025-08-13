@@ -4,13 +4,12 @@ from typing import Dict, Any, List, Optional
 from datetime import datetime
 from fastapi import HTTPException, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from ..db.tenant_router import get_tenant_db_from_request
 import logging
 
 logger = logging.getLogger(__name__)
 
 class MongoDBTestCaseService:
-    """Service for test case operations using MongoDB."""
+    """Service for test case operations using MongoDB (DB-per-tenant via request.state.db)."""
     
     def __init__(self):
         """Initialize the test case service."""
@@ -19,7 +18,7 @@ class MongoDBTestCaseService:
     
     async def _get_db_from_request(self, request: Request) -> AsyncIOMotorDatabase:
         """Get tenant database instance from request."""
-        return await get_tenant_db_from_request(request)
+        return request.state.db
     
     async def get_test_cases(
         self,
@@ -33,7 +32,7 @@ class MongoDBTestCaseService:
         Get test cases with optional filtering.
         
         Args:
-            tenant_id: Tenant ID for filtering
+            request: Request object (tenant DB via request.state.db; no tenant_id needed)
             user_story_id: Optional user story ID filter
             project_id: Optional project ID filter
             status: Optional status filter

@@ -4,13 +4,12 @@ from typing import Dict, Any, List, Optional
 from datetime import datetime, timedelta
 from fastapi import HTTPException, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from ..db.tenant_router import get_tenant_db_from_request
 import logging
 
 logger = logging.getLogger(__name__)
 
 class MongoDBDashboardService:
-    """Service for dashboard analytics and metrics using MongoDB."""
+    """Service for dashboard analytics and metrics using MongoDB (DB-per-tenant via request.state.db)."""
     
     def __init__(self):
         """Initialize the dashboard service."""
@@ -18,7 +17,7 @@ class MongoDBDashboardService:
     
     async def _get_db_from_request(self, request: Request) -> AsyncIOMotorDatabase:
         """Get tenant database instance from request."""
-        return await get_tenant_db_from_request(request)
+        return request.state.db
     
     async def get_dashboard_stats(
         self, 
@@ -30,7 +29,7 @@ class MongoDBDashboardService:
         Get dashboard statistics for a tenant with optional project and release filtering.
         
         Args:
-            tenant_id: Tenant ID for filtering
+            request: Request object (tenant DB via request.state.db; no tenant_id needed)
             project_id: Optional project ID filter
             release_id: Optional release ID filter
             

@@ -5,7 +5,6 @@ from datetime import datetime
 from fastapi import HTTPException, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from firebase_admin import auth
-from ..db.tenant_router import get_tenant_db_from_request
 import logging
 
 logger = logging.getLogger(__name__)
@@ -20,7 +19,7 @@ class MongoDBUserService:
     
     async def _get_db_from_request(self, request: Request) -> AsyncIOMotorDatabase:
         """Get tenant database instance from request."""
-        return await get_tenant_db_from_request(request)
+        return request.state.db
     
     async def create_user_profile(
         self,

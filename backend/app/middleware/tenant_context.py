@@ -56,13 +56,18 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
             Response from the next handler
         """
         # Skip tenant context for admin routes
-        if request.url.path.startswith("/admin"):
+        if request.url.path.startswith("/admin") or request.url.path.startswith("/api/v1/admin"):
             # Set master DB in request state for admin routes
             request.state.tenant_info = {
                 "is_admin_route": True,
                 "db_name": "qualix",  # Master database
                 "tenant_id": None,    # No tenant for admin routes
             }
+            # Also attach the master DB handle for admin routes
+            try:
+                request.state.db = tenant_router.get_master_db()
+            except Exception as e:
+                logger.exception(f"Failed to set master DB on request state: {e}")
             
             # Log admin access
             logger.info(f"Admin access: path={request.url.path}")
@@ -128,6 +133,12 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
                 "name": tenant.get("name", ""),
                 "settings": tenant.get("settings", {}),
             }
+            
+            # Attach the tenant DB handle for downstream usage
+            try:
+                request.state.db = tenant_router.get_tenant_db(tenant.get("db_name"))
+            except Exception as e:
+                logger.exception(f"Failed to set tenant DB on request state: {e}")
             
             # Log tenant access
             logger.info(

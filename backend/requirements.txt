@@ -28,6 +28,9 @@ python-dotenv==1.0.0
 # Date/time utilities
 python-dateutil==2.8.2
 
+# Pydantic EmailStr support
+email-validator==2.1.0.post1
+
 # Async support (built-in with Python 3.7+)
 # asyncio==3.4.3  # Removed - causes compatibility issues with Python 3.9+
 

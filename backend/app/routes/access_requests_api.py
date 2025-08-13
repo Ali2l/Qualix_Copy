@@ -7,7 +7,6 @@ from pydantic import BaseModel
 from datetime import datetime
 import logging
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from ..db.tenant_router import get_tenant_db_from_request
 
 router = APIRouter(prefix="/api/v1", tags=["access"])
 
@@ -24,7 +23,6 @@ class AccessRequestModel(BaseModel):
 
 class ApprovalModel(BaseModel):
     role: str
-    tenant_id: str
 
 
 @router.post("/requests/access", status_code=status.HTTP_201_CREATED)
@@ -39,8 +37,8 @@ async def request_access(request: Request, request_data: AccessRequestModel):
         Success message with 201 status code
     """
     try:
-        # Get tenant-specific MongoDB database instance
-        db: AsyncIOMotorDatabase = await get_tenant_db_from_request(request)
+        # Get tenant-specific MongoDB database instance from middleware
+        db: AsyncIOMotorDatabase = request.state.db
         
         # Create user document with required fields
         user_doc = {
@@ -89,8 +87,8 @@ async def get_pending_requests(
         List of pending user requests with their details
     """
     try:
-        # Get tenant-specific MongoDB database instance
-        db: AsyncIOMotorDatabase = await get_tenant_db_from_request(request)
+        # Get tenant-specific MongoDB database instance from middleware
+        db: AsyncIOMotorDatabase = request.state.db
         
         # Build query filter with status="pending"
         query_filter = {"status": "pending"}
@@ -155,8 +153,8 @@ async def get_all_access_requests(
         List of all user requests with their details and status
     """
     try:
-        # Get tenant-specific MongoDB database instance
-        db: AsyncIOMotorDatabase = await get_tenant_db_from_request(request)
+        # Get tenant-specific MongoDB database instance from middleware
+        db: AsyncIOMotorDatabase = request.state.db
         
         # Build query filter for users who have requested access
         query_filter = {}
@@ -222,14 +220,14 @@ async def approve_access_request(
     
     Args:
         uid: Firebase user ID
-        approval_data: Approval data containing role and tenant_id
+        approval_data: Approval data containing role
         
     Returns:
         Success message
     """
     try:
-        # Get tenant-specific MongoDB database instance
-        db: AsyncIOMotorDatabase = await get_tenant_db_from_request(request)
+        # Get tenant-specific MongoDB database instance from middleware
+        db: AsyncIOMotorDatabase = request.state.db
         
         # Find the user document
         user = await db.users.find_one({"uid": uid})
@@ -304,8 +302,8 @@ async def reject_access_request(
         Success message
     """
     try:
-        # Get tenant-specific MongoDB database instance
-        db: AsyncIOMotorDatabase = await get_tenant_db_from_request(request)
+        # Get tenant-specific MongoDB database instance from middleware
+        db: AsyncIOMotorDatabase = request.state.db
         
         # Find the user document
         user = await db.users.find_one({"uid": uid})

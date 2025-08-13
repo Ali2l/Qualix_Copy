@@ -3,7 +3,6 @@
 from typing import Dict, Any, List, Optional
 from fastapi import HTTPException, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from ..db.tenant_router import get_tenant_db_from_request
 from .mongodb_test_case_service import MongoDBTestCaseService
 import logging
 import uuid
@@ -20,7 +19,7 @@ class MongoDBLLMService:
     
     async def _get_db_from_request(self, request: Request) -> AsyncIOMotorDatabase:
         """Get tenant database instance from request."""
-        return await get_tenant_db_from_request(request)
+        return request.state.db
     
     async def generate_test_cases(
         self,
