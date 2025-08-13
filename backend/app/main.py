@@ -13,8 +13,8 @@ from datetime import datetime
 import logging
 from .routes import register_routes
 from .middleware.auth_middleware import AuthMiddleware
-from .middleware.tenant_middleware import TenantMiddleware
-from .database.mongodb import mongodb
+from .middleware.tenant_context import TenantContextMiddleware
+from .db.tenant_router import tenant_router
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -36,20 +36,31 @@ def create_app() -> FastAPI:
         redoc_url="/redoc"
     )
     
-    # Add startup and shutdown events for MongoDB
+    # Add startup and shutdown events for tenant DB router
     @app.on_event("startup")
     async def startup_event():
         """Initialize MongoDB connection on startup."""
-        await mongodb.connect()
+        await tenant_router.connect()
         logger.info("🚀 Application startup complete")
     
     @app.on_event("shutdown")
     async def shutdown_event():
         """Close MongoDB connection on shutdown."""
-        await mongodb.disconnect()
+        await tenant_router.disconnect()
         logger.info("🛑 Application shutdown complete")
     
-    # Configure CORS for frontend integration
+    # Initialize middleware instances
+    auth_middleware = AuthMiddleware()
+    
+    # Add tenant context middleware
+    app.add_middleware(
+        TenantContextMiddleware,
+        base_domains=["qualix.local", "qualix.com"]
+    )
+    
+    # Configure CORS for frontend integration (must wrap responses from inner middleware)
+    # Note: Add CORSMiddleware AFTER TenantContext so it can attach CORS headers
+    # even when TenantContext returns early (e.g., invalid tenant).
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[
@@ -61,10 +72,6 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     
-    # Initialize middleware instances
-    auth_middleware = AuthMiddleware()
-    tenant_middleware = TenantMiddleware()
-    
     # Add custom middleware for authentication and tenant isolation
     @app.middleware("http")
     async def auth_and_tenant_middleware(request: Request, call_next):
@@ -75,6 +82,10 @@ def create_app() -> FastAPI:
         before passing the request to the route handler.
         """
         try:
+            # Allow CORS preflight requests to pass through without auth
+            if request.method == "OPTIONS":
+                return await call_next(request)
+            
             # Skip auth for development testing
             import os
             if os.getenv("SKIP_AUTH", "false").lower() == "true":
@@ -86,11 +97,9 @@ def create_app() -> FastAPI:
                     "role": "super_admin"
                 }
             else:
-                # Step 1: Authentication middleware
+                # Authentication middleware
                 await auth_middleware(request)
-                
-                # Step 2: Tenant middleware (only if user is authenticated)
-                await tenant_middleware(request)
+                # Note: Tenant context is now handled by TenantContextMiddleware
             
             # Process the request
             response = await call_next(request)

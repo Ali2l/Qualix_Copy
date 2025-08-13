@@ -2,9 +2,9 @@
 
 from typing import Dict, Any, List, Optional
 from datetime import datetime
-from fastapi import HTTPException, status
+from fastapi import HTTPException, status, Request
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from ..database.mongodb import get_database
+from ..db.tenant_router import get_tenant_db_from_request
 import logging
 
 logger = logging.getLogger(__name__)
@@ -17,15 +17,13 @@ class MongoDBRequestService:
         self._db: Optional[AsyncIOMotorDatabase] = None
         self.collection_name = "requests"
     
-    async def _get_db(self) -> AsyncIOMotorDatabase:
-        """Get database instance."""
-        if self._db is None:
-            self._db = await get_database()
-        return self._db
+    async def _get_db_from_request(self, request: Request) -> AsyncIOMotorDatabase:
+        """Get tenant database instance from request."""
+        return await get_tenant_db_from_request(request)
     
     async def get_requests(
         self,
-        tenant_id: str,
+        request: Request,
         limit: int = 100,
         status_filter: Optional[str] = None
     ) -> List[Dict[str, Any]]:
@@ -33,7 +31,7 @@ class MongoDBRequestService:
         Get requests for a tenant with optional filtering.
         
         Args:
-            tenant_id: Tenant ID for filtering
+            request: FastAPI request carrying tenant context
             limit: Maximum number of requests to return
             status_filter: Optional status filter
             
@@ -41,10 +39,10 @@ class MongoDBRequestService:
             List of request data
         """
         try:
-            db = await self._get_db()
+            db = await self._get_db_from_request(request)
             
-            # Build query filter
-            query_filter = {"tenant_id": tenant_id}
+            # Build query filter (tenant isolation via per-DB)
+            query_filter = {}
             if status_filter:
                 query_filter["status"] = status_filter
             
@@ -53,8 +51,8 @@ class MongoDBRequestService:
             requests = await cursor.to_list(length=limit)
             
             # Convert MongoDB _id to id for compatibility
-            for request in requests:
-                request["id"] = str(request.pop("_id", ""))
+            for doc in requests:
+                doc["id"] = str(doc.pop("_id", ""))
             
             return requests
             
@@ -65,22 +63,21 @@ class MongoDBRequestService:
                 detail=f"Failed to get requests: {str(e)}"
             )
     
-    async def get_request_counts(self, tenant_id: str) -> Dict[str, int]:
+    async def get_request_counts(self, request: Request) -> Dict[str, int]:
         """
         Get request counts by status for a tenant.
         
         Args:
-            tenant_id: Tenant ID for filtering
+            request: FastAPI request carrying tenant context
             
         Returns:
             Dictionary with counts by status
         """
         try:
-            db = await self._get_db()
+            db = await self._get_db_from_request(request)
             
             # Aggregation pipeline to count by status
             pipeline = [
-                {"$match": {"tenant_id": tenant_id}},
                 {
                     "$group": {
                         "_id": "$status",

@@ -1,9 +1,9 @@
 """MongoDB data service for basic data operations."""
 
 from typing import List, Dict, Any, Optional
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from ..database.mongodb import mongodb
+from ..db.tenant_router import get_tenant_db_from_request
 import logging
 
 logger = logging.getLogger(__name__)
@@ -15,17 +15,17 @@ class MongoDBDataService:
         """Initialize the service."""
         pass
     
-    def _get_db(self) -> AsyncIOMotorDatabase:
-        """Get database instance."""
-        return mongodb.get_database()
+    async def _get_db_from_request(self, request: Request) -> AsyncIOMotorDatabase:
+        """Get tenant database instance from request."""
+        return await get_tenant_db_from_request(request)
     
-    async def get_projects(self, tenant_id: str, limit: int = 50) -> List[Dict[str, Any]]:
-        """Get projects for a tenant."""
+    async def get_projects(self, request: Request, limit: int = 50) -> List[Dict[str, Any]]:
+        """Get projects for the current tenant."""
         try:
-            db = self._get_db()
+            db = await self._get_db_from_request(request)
             
-            # Build query filter
-            query_filter = {"tenant_id": tenant_id}
+            # No need for tenant_id filter as we're using the tenant-specific database
+            query_filter = {}
             
             # Execute query with limit
             cursor = db.projects.find(query_filter).limit(limit).sort("created_at", -1)
@@ -46,7 +46,7 @@ class MongoDBDataService:
     
     async def get_user_stories(
         self, 
-        tenant_id: str, 
+        request: Request,
         project_id: Optional[str] = None,
         status: Optional[str] = None,
         sprint: Optional[str] = None,
@@ -54,12 +54,12 @@ class MongoDBDataService:
         search: Optional[str] = None,
         limit: int = 50
     ) -> List[Dict[str, Any]]:
-        """Get user stories for a tenant with optional filters."""
+        """Get user stories for the current tenant with optional filters."""
         try:
-            db = self._get_db()
+            db = await self._get_db_from_request(request)
             
-            # Build query filter
-            query_filter = {"tenant_id": tenant_id}
+            # Build query filter (no tenant_id needed with DB-per-tenant)
+            query_filter = {}
             
             # Add filters if provided
             if project_id:
@@ -113,13 +113,13 @@ class MongoDBDataService:
                 detail=f"Failed to get user stories: {str(e)}"
             )
     
-    async def get_requests(self, tenant_id: str, limit: int = 50) -> List[Dict[str, Any]]:
-        """Get requests for a tenant."""
+    async def get_requests(self, request: Request, limit: int = 50) -> List[Dict[str, Any]]:
+        """Get requests for the current tenant."""
         try:
-            db = self._get_db()
+            db = await self._get_db_from_request(request)
             
-            # Build query filter
-            query_filter = {"tenant_id": tenant_id}
+            # No need for tenant_id filter with DB-per-tenant
+            query_filter = {}
             
             # Execute query with limit
             cursor = db.requests.find(query_filter).limit(limit).sort("created_at", -1)
@@ -138,13 +138,13 @@ class MongoDBDataService:
                 detail=f"Failed to get requests: {str(e)}"
             )
     
-    async def get_dashboard_stats(self, tenant_id: str) -> Dict[str, Any]:
-        """Get dashboard statistics."""
+    async def get_dashboard_stats(self, request: Request) -> Dict[str, Any]:
+        """Get dashboard statistics for the current tenant."""
         try:
-            db = self._get_db()
+            db = await self._get_db_from_request(request)
             
-            # Build query filter
-            query_filter = {"tenant_id": tenant_id}
+            # No need for tenant_id filter with DB-per-tenant
+            query_filter = {}
             
             # Get counts for different collections
             projects_count = await db.projects.count_documents(query_filter)

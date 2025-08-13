@@ -2,9 +2,9 @@
 
 from typing import Dict, Any, List, Optional
 from datetime import datetime, timedelta
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from ..database.mongodb import get_database
+from ..db.tenant_router import get_tenant_db_from_request
 import logging
 
 logger = logging.getLogger(__name__)
@@ -16,15 +16,13 @@ class MongoDBDashboardService:
         """Initialize the dashboard service."""
         self._db: Optional[AsyncIOMotorDatabase] = None
     
-    async def _get_db(self) -> AsyncIOMotorDatabase:
-        """Get database instance."""
-        if self._db is None:
-            self._db = await get_database()
-        return self._db
+    async def _get_db_from_request(self, request: Request) -> AsyncIOMotorDatabase:
+        """Get tenant database instance from request."""
+        return await get_tenant_db_from_request(request)
     
     async def get_dashboard_stats(
         self, 
-        tenant_id: str,
+        request: Request,
         project_id: Optional[str] = None,
         release_id: Optional[str] = None
     ) -> Dict[str, Any]:
@@ -40,11 +38,11 @@ class MongoDBDashboardService:
             Dictionary containing dashboard statistics
         """
         try:
-            db = await self._get_db()
+            db = await self._get_db_from_request(request)
             stats = {}
             
-            # Build base query filter
-            base_filter = {"tenant_id": tenant_id}
+            # Build base query filter - no tenant_id needed with DB-per-tenant
+            base_filter = {}
             
             # Get project statistics
             project_filter = base_filter.copy()
@@ -109,16 +107,16 @@ class MongoDBDashboardService:
     
     async def get_test_case_status_data(
         self, 
-        tenant_id: str,
+        request: Request,
         project_id: Optional[str] = None,
         release_id: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """Get test case status data for charts with optional filtering."""
         try:
-            db = await self._get_db()
+            db = await self._get_db_from_request(request)
             
-            # Build query filter
-            match_filter = {"tenant_id": tenant_id}
+            # Build query filter - no tenant_id needed with DB-per-tenant
+            match_filter = {}
             if project_id and project_id != "all":
                 match_filter["project_id"] = project_id
             if release_id and release_id != "all":
@@ -177,16 +175,16 @@ class MongoDBDashboardService:
     
     async def get_approval_data(
         self, 
-        tenant_id: str,
+        request: Request,
         project_id: Optional[str] = None,
         release_id: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """Get approval rate data for pie chart with optional filtering."""
         try:
-            db = await self._get_db()
+            db = await self._get_db_from_request(request)
             
-            # Build query filter
-            match_filter = {"tenant_id": tenant_id}
+            # Build query filter - no tenant_id needed with DB-per-tenant
+            match_filter = {}
             if project_id and project_id != "all":
                 match_filter["project_id"] = project_id
             if release_id and release_id != "all":
@@ -221,22 +219,21 @@ class MongoDBDashboardService:
     
     async def get_time_series_data(
         self, 
-        tenant_id: str, 
+        request: Request, 
         days: int = 14,
         project_id: Optional[str] = None,
         release_id: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """Get time series data for test cases generated over time with optional filtering."""
         try:
-            db = await self._get_db()
+            db = await self._get_db_from_request(request)
             
             # Calculate date range
             end_date = datetime.utcnow()
             start_date = end_date - timedelta(days=days)
             
-            # Build query filter
+            # Build query filter - no tenant_id needed with DB-per-tenant
             match_filter = {
-                "tenant_id": tenant_id,
                 "created_at": {
                     "$gte": start_date.isoformat() + 'Z',
                     "$lte": end_date.isoformat() + 'Z'
@@ -299,14 +296,14 @@ class MongoDBDashboardService:
                 detail=f"Failed to get time series data: {str(e)}"
             )
     
-    async def get_available_releases(self, tenant_id: str, project_id: Optional[str] = None) -> List[str]:
+    async def get_available_releases(self, request: Request, project_id: Optional[str] = None) -> List[str]:
         """Get available releases for filtering."""
         try:
-            db = await self._get_db()
+            db = await self._get_db_from_request(request)
             releases = set()
             
-            # Build query filter
-            base_filter = {"tenant_id": tenant_id}
+            # Build query filter - no tenant_id needed with DB-per-tenant
+            base_filter = {}
             if project_id and project_id != "all":
                 base_filter["project_id"] = project_id
             

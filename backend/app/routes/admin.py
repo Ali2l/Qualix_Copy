@@ -15,7 +15,7 @@ import asyncio
 
 from ..services.seed_service import SeedService
 from ..middleware.auth_middleware import get_current_user
-from ..database.mongodb import mongodb
+from ..db.tenant_router import get_master_db
 
 logger = logging.getLogger(__name__)
 
@@ -249,19 +249,11 @@ async def health_check():
         "time": current_time
     }
     
-    # Check MongoDB connection
+    # Check MongoDB connection (master DB)
     try:
-        # Try to ping MongoDB
-        if mongodb.client:
-            await mongodb.client.admin.command('ping')
-            health_status["mongo"] = "ok"
-        else:
-            # If client doesn't exist yet, try to connect
-            try:
-                await mongodb.connect()
-                health_status["mongo"] = "ok"
-            except Exception:
-                health_status["mongo"] = "down"
+        master_db = await get_master_db()
+        await master_db.command('ping')
+        health_status["mongo"] = "ok"
     except Exception:
         health_status["mongo"] = "down"
     

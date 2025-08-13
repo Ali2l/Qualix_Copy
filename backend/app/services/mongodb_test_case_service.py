@@ -2,9 +2,9 @@
 
 from typing import Dict, Any, List, Optional
 from datetime import datetime
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from ..database.mongodb import get_database
+from ..db.tenant_router import get_tenant_db_from_request
 import logging
 
 logger = logging.getLogger(__name__)
@@ -17,15 +17,13 @@ class MongoDBTestCaseService:
         self._db: Optional[AsyncIOMotorDatabase] = None
         self.collection_name = "generated_testcases"
     
-    async def _get_db(self) -> AsyncIOMotorDatabase:
-        """Get database instance."""
-        if self._db is None:
-            self._db = await get_database()
-        return self._db
+    async def _get_db_from_request(self, request: Request) -> AsyncIOMotorDatabase:
+        """Get tenant database instance from request."""
+        return await get_tenant_db_from_request(request)
     
     async def get_test_cases(
         self,
-        tenant_id: str,
+        request: Request,
         user_story_id: Optional[str] = None,
         project_id: Optional[str] = None,
         status: Optional[str] = None,
@@ -45,10 +43,10 @@ class MongoDBTestCaseService:
             List of test case data
         """
         try:
-            db = await self._get_db()
+            db = await self._get_db_from_request(request)
             
-            # Build query filter
-            query_filter = {"tenant_id": tenant_id}
+            # Build query filter - no tenant_id needed with DB-per-tenant
+            query_filter = {}
             
             if user_story_id:
                 query_filter["user_story_id"] = user_story_id
@@ -78,28 +76,27 @@ class MongoDBTestCaseService:
     
     async def create_test_case(
         self,
+        request: Request,
         test_case_data: Dict[str, Any],
-        tenant_id: str,
         created_by: str
     ) -> Dict[str, Any]:
         """
         Create a new test case.
         
         Args:
+            request: Request object
             test_case_data: Test case data
-            tenant_id: Tenant ID
             created_by: User ID who created the test case
             
         Returns:
             Created test case data
         """
         try:
-            db = await self._get_db()
+            db = await self._get_db_from_request(request)
             
             # Add metadata
             now = datetime.utcnow().isoformat() + 'Z'
             test_case_data.update({
-                "tenant_id": tenant_id,
                 "created_by": created_by,
                 "created_at": now,
                 "updated_at": now,

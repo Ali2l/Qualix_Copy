@@ -1,9 +1,9 @@
 """AI service for test case generation using MongoDB."""
 
 from typing import Dict, Any, List, Optional
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from ..database.mongodb import get_database
+from ..db.tenant_router import get_tenant_db_from_request
 from .mongodb_test_case_service import MongoDBTestCaseService
 import logging
 import uuid
@@ -18,38 +18,42 @@ class MongoDBLLMService:
         self._db: Optional[AsyncIOMotorDatabase] = None
         self.test_case_service = MongoDBTestCaseService()
     
-    async def _get_db(self) -> AsyncIOMotorDatabase:
-        """Get database instance."""
-        if self._db is None:
-            self._db = await get_database()
-        return self._db
+    async def _get_db_from_request(self, request: Request) -> AsyncIOMotorDatabase:
+        """Get tenant database instance from request."""
+        return await get_tenant_db_from_request(request)
     
     async def generate_test_cases(
         self,
+        request: Request,
         user_story_id: str,
-        tenant_id: str,
         created_by: str,
-        project_id: Optional[str] = None
+        project_id: Optional[str] = None,
+        count: int = 3,
+        priority: Optional[str] = None,
+        test_type: Optional[str] = None,
+        tags: Optional[List[str]] = None
     ) -> List[Dict[str, Any]]:
         """
         Generate test cases for a user story using AI (mock implementation).
         
         Args:
             user_story_id: User story ID to generate test cases for
-            tenant_id: Tenant ID
             created_by: User ID who requested generation
             project_id: Optional project ID
+            count: Number of test cases to generate (default 3)
+            priority: Optional priority override for generated test cases
+            test_type: Optional type override (e.g., "manual", "functional")
+            tags: Optional list of tags to apply to generated test cases
             
         Returns:
             List of generated test case data
         """
         try:
-            db = await self._get_db()
+            db = await self._get_db_from_request(request)
             
             # Get the user story details
             user_story = await db.user_stories.find_one({
-                "_id": user_story_id,
-                "tenant_id": tenant_id
+                "_id": user_story_id
             })
             
             if not user_story:
@@ -60,15 +64,21 @@ class MongoDBLLMService:
             
             # Mock AI generation - in real implementation, this would call an LLM
             generated_test_cases = self._mock_generate_test_cases(
-                user_story, user_story_id, project_id or user_story.get("project_id")
+                user_story=user_story,
+                user_story_id=user_story_id,
+                project_id=project_id or user_story.get("project_id"),
+                count=count,
+                priority=priority,
+                test_type=test_type,
+                tags=tags,
             )
             
             # Save generated test cases to MongoDB
             created_test_cases = []
             for test_case_data in generated_test_cases:
                 created_test_case = await self.test_case_service.create_test_case(
+                    request=request,
                     test_case_data=test_case_data,
-                    tenant_id=tenant_id,
                     created_by=created_by
                 )
                 created_test_cases.append(created_test_case)
@@ -90,7 +100,11 @@ class MongoDBLLMService:
         self, 
         user_story: Dict[str, Any], 
         user_story_id: str, 
-        project_id: str
+        project_id: str,
+        count: int,
+        priority: Optional[str],
+        test_type: Optional[str],
+        tags: Optional[List[str]]
     ) -> List[Dict[str, Any]]:
         """
         Mock AI test case generation.
@@ -99,7 +113,7 @@ class MongoDBLLMService:
         story_title = user_story.get("title", "User Story")
         story_description = user_story.get("description", "")
         
-        # Generate 3-5 mock test cases
+        # Generate mock test cases based on templates
         test_cases = []
         
         test_case_templates = [
@@ -138,7 +152,8 @@ class MongoDBLLMService:
             }
         ]
         
-        for i, template in enumerate(test_case_templates):
+        max_count = max(0, min(count, len(test_case_templates)))
+        for i, template in enumerate(test_case_templates[:max_count]):
             test_case = {
                 "_id": f"TC-{str(uuid.uuid4())[:8].upper()}",
                 "user_story_id": user_story_id,
@@ -146,10 +161,11 @@ class MongoDBLLMService:
                 "title": template["title"],
                 "steps": template["steps"],
                 "expected_result": template["expected_result"],
-                "status": template["status"],
+                "status": "not_validated",
                 "approved": template["approved"],
-                "priority": user_story.get("priority", "medium"),
-                "type": "functional"
+                "priority": priority or user_story.get("priority", "medium"),
+                "type": test_type or "functional",
+                "tags": tags or ["ai-generated"],
             }
             test_cases.append(test_case)
         

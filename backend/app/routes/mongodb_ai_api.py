@@ -20,14 +20,11 @@ async def generate_test_cases(
     try:
         user = get_current_user(request)
         service = MongoDBLLMService()
-        
-        # Get tenant_id with fallback
-        tenant_id = user.get("tenant_id", "default_tenant")
         user_id = user.get("uid", user.get("user_id", "unknown"))
         
         test_cases = await service.generate_test_cases(
+            request=request,
             user_story_id=generate_request.user_story_id,
-            tenant_id=tenant_id,
             created_by=user_id,
             project_id=generate_request.project_id
         )

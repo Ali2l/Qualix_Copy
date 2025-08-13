@@ -19,7 +19,7 @@ async def get_requests(
     service = MongoDBRequestService()
     
     requests = await service.get_requests(
-        tenant_id=user["tenant_id"],
+        request=request,
         limit=limit,
         status_filter=status
     )
@@ -36,6 +36,6 @@ async def get_request_counts(request: Request):
     user = get_current_user(request)
     service = MongoDBRequestService()
     
-    counts = await service.get_request_counts(tenant_id=user["tenant_id"])
+    counts = await service.get_request_counts(request=request)
     
     return counts

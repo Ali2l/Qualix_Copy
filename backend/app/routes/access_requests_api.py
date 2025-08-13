@@ -1,13 +1,13 @@
 """Access request API routes for user signup."""
 
 from typing import Optional, List, Dict, Any
-from fastapi import APIRouter, HTTPException, status, Query, Path
+from fastapi import APIRouter, HTTPException, status, Query, Path, Request
 from firebase_admin import auth
 from pydantic import BaseModel
 from datetime import datetime
 import logging
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from ..database.mongodb import mongodb
+from ..db.tenant_router import get_tenant_db_from_request
 
 router = APIRouter(prefix="/api/v1", tags=["access"])
 
@@ -28,7 +28,7 @@ class ApprovalModel(BaseModel):
 
 
 @router.post("/requests/access", status_code=status.HTTP_201_CREATED)
-async def request_access(request_data: AccessRequestModel):
+async def request_access(request: Request, request_data: AccessRequestModel):
     """
     Create a new access request after Firebase Authentication signup.
     
@@ -39,8 +39,8 @@ async def request_access(request_data: AccessRequestModel):
         Success message with 201 status code
     """
     try:
-        # Get MongoDB database instance
-        db: AsyncIOMotorDatabase = mongodb.get_database()
+        # Get tenant-specific MongoDB database instance
+        db: AsyncIOMotorDatabase = await get_tenant_db_from_request(request)
         
         # Create user document with required fields
         user_doc = {
@@ -49,7 +49,6 @@ async def request_access(request_data: AccessRequestModel):
             "name": request_data.name,
             "role": None,
             "status": "pending",
-            "tenant_id": None,
             "created_at": datetime.utcnow().isoformat() + 'Z',
             "requested_role": request_data.requested_role
         }
@@ -75,6 +74,7 @@ async def request_access(request_data: AccessRequestModel):
 
 @router.get("/requests/pending", status_code=status.HTTP_200_OK)
 async def get_pending_requests(
+    request: Request,
     email: Optional[str] = Query(None, description="Filter by user email"),
     requested_role: Optional[str] = Query(None, description="Filter by requested role")
 ) -> Dict[str, Any]:
@@ -89,8 +89,8 @@ async def get_pending_requests(
         List of pending user requests with their details
     """
     try:
-        # Get MongoDB database instance
-        db: AsyncIOMotorDatabase = mongodb.get_database()
+        # Get tenant-specific MongoDB database instance
+        db: AsyncIOMotorDatabase = await get_tenant_db_from_request(request)
         
         # Build query filter with status="pending"
         query_filter = {"status": "pending"}
@@ -108,18 +108,18 @@ async def get_pending_requests(
         
         # Format response with only required fields
         result = []
-        for request in pending_requests:
+        for item in pending_requests:
             # Convert MongoDB _id to string if present
-            if "_id" in request:
-                request["_id"] = str(request["_id"])
+            if "_id" in item:
+                item["_id"] = str(item["_id"])
                 
             # Include only required fields
             result.append({
-                "uid": request.get("uid"),
-                "name": request.get("name"),
-                "email": request.get("email"),
-                "requested_role": request.get("requested_role"),
-                "created_at": request.get("created_at")
+                "uid": item.get("uid"),
+                "name": item.get("name"),
+                "email": item.get("email"),
+                "requested_role": item.get("requested_role"),
+                "created_at": item.get("created_at")
             })
         
         return {
@@ -138,9 +138,10 @@ async def get_pending_requests(
 
 @router.get("/requests/all", status_code=status.HTTP_200_OK)
 async def get_all_access_requests(
+    request: Request,
     email: Optional[str] = Query(None, description="Filter by user email"),
     requested_role: Optional[str] = Query(None, description="Filter by requested role"),
-    status: Optional[str] = Query(None, description="Filter by status (pending, active, rejected)")
+    status_filter: Optional[str] = Query(None, description="Filter by status (pending, active, rejected)")
 ) -> Dict[str, Any]:
     """
     Get all access requests (pending, approved, rejected) with optional filtering.
@@ -154,8 +155,8 @@ async def get_all_access_requests(
         List of all user requests with their details and status
     """
     try:
-        # Get MongoDB database instance
-        db: AsyncIOMotorDatabase = mongodb.get_database()
+        # Get tenant-specific MongoDB database instance
+        db: AsyncIOMotorDatabase = await get_tenant_db_from_request(request)
         
         # Build query filter for users who have requested access
         query_filter = {}
@@ -167,8 +168,8 @@ async def get_all_access_requests(
         if requested_role:
             query_filter["requested_role"] = requested_role
             
-        if status:
-            query_filter["status"] = status
+        if status_filter:
+            query_filter["status"] = status_filter
             
         # Execute query
         cursor = db.users.find(query_filter).sort("created_at", -1)
@@ -176,24 +177,24 @@ async def get_all_access_requests(
         
         # Format response with all fields needed for the UI
         result = []
-        for request in access_requests:
+        for item in access_requests:
             # Convert MongoDB _id to string if present
-            if "_id" in request:
-                request["_id"] = str(request["_id"])
+            if "_id" in item:
+                item["_id"] = str(item["_id"])
                 
             # Include all relevant fields
             result.append({
-                "uid": request.get("uid"),
-                "name": request.get("name"),
-                "email": request.get("email"),
-                "requested_role": request.get("requested_role"),
-                "role": request.get("role"),
-                "status": request.get("status"),
-                "created_at": request.get("created_at"),
-                "approved_at": request.get("approved_at"),
-                "approved_by": request.get("approved_by"),
-                "rejected_at": request.get("rejected_at"),
-                "rejected_by": request.get("rejected_by")
+                "uid": item.get("uid"),
+                "name": item.get("name"),
+                "email": item.get("email"),
+                "requested_role": item.get("requested_role"),
+                "role": item.get("role"),
+                "status": item.get("status"),
+                "created_at": item.get("created_at"),
+                "approved_at": item.get("approved_at"),
+                "approved_by": item.get("approved_by"),
+                "rejected_at": item.get("rejected_at"),
+                "rejected_by": item.get("rejected_by")
             })
         
         return {
@@ -212,6 +213,7 @@ async def get_all_access_requests(
 
 @router.post("/requests/{uid}/approve", status_code=status.HTTP_200_OK)
 async def approve_access_request(
+    request: Request,
     uid: str = Path(..., description="Firebase user ID"),
     approval_data: ApprovalModel = None
 ) -> Dict[str, Any]:
@@ -226,8 +228,8 @@ async def approve_access_request(
         Success message
     """
     try:
-        # Get MongoDB database instance
-        db: AsyncIOMotorDatabase = mongodb.get_database()
+        # Get tenant-specific MongoDB database instance
+        db: AsyncIOMotorDatabase = await get_tenant_db_from_request(request)
         
         # Find the user document
         user = await db.users.find_one({"uid": uid})
@@ -242,7 +244,6 @@ async def approve_access_request(
         update_data = {
             "status": "active",
             "role": approval_data.role,
-            "tenant_id": approval_data.tenant_id,
             "approved_at": datetime.utcnow().isoformat() + 'Z'
         }
         
@@ -257,10 +258,12 @@ async def approve_access_request(
         
         # Set Firebase Auth custom claims
         try:
+            tenant_info = request.state.tenant_info if hasattr(request.state, "tenant_info") else {}
+            tenant_id = tenant_info.get("tenant_id", "master")
             custom_claims = {
                 "role": approval_data.role,
                 "approved": True,
-                "tenant_id": approval_data.tenant_id
+                "tenant_id": tenant_id
             }
             
             auth.set_custom_user_claims(uid, custom_claims)
@@ -288,6 +291,7 @@ async def approve_access_request(
 
 @router.post("/requests/{uid}/reject", status_code=status.HTTP_200_OK)
 async def reject_access_request(
+    request: Request,
     uid: str = Path(..., description="Firebase user ID")
 ) -> Dict[str, Any]:
     """
@@ -300,8 +304,8 @@ async def reject_access_request(
         Success message
     """
     try:
-        # Get MongoDB database instance
-        db: AsyncIOMotorDatabase = mongodb.get_database()
+        # Get tenant-specific MongoDB database instance
+        db: AsyncIOMotorDatabase = await get_tenant_db_from_request(request)
         
         # Find the user document
         user = await db.users.find_one({"uid": uid})

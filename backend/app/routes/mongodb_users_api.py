@@ -20,7 +20,7 @@ async def get_pending_users(request: Request):
             detail="Insufficient permissions"
         )
     
-    pending_users = await service.list_pending_users()
+    pending_users = await service.list_pending_users(request)
     
     return {
         "data": pending_users,
@@ -41,7 +41,7 @@ async def get_all_users(request: Request):
             detail="Insufficient permissions"
         )
     
-    all_users = await service.list_all_users()
+    all_users = await service.list_all_users(request)
     
     return {
         "data": all_users,

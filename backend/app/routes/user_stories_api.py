@@ -26,7 +26,7 @@ async def list_user_stories(
     
     # Pass all filter parameters to the data service
     stories = await service.get_user_stories(
-        tenant_id=user.get("tenant_id", "default_tenant"),
+        request=request,
         project_id=project_id,
         status=status,
         sprint=sprint,
@@ -53,7 +53,7 @@ async def get_user_story(
     service = MongoDBDataService()
     
     # Get all stories and find the specific one
-    stories = await service.get_user_stories(tenant_id=user.get("tenant_id", "default_tenant"))
+    stories = await service.get_user_stories(request=request)
     story = next((s for s in stories if s["id"] == story_id), None)
     
     if not story:
@@ -76,7 +76,7 @@ async def get_stories_by_project(
     service = MongoDBDataService()
     
     stories = await service.get_user_stories(
-        tenant_id=user.get("tenant_id", "default_tenant"),
+        request=request,
         project_id=project_id
     )
     

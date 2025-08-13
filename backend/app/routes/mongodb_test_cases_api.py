@@ -20,7 +20,7 @@ async def get_test_cases(
     service = MongoDBTestCaseService()
     
     test_cases = await service.get_test_cases(
-        tenant_id=user.get("tenant_id", "default_tenant"),
+        request=request,
         user_story_id=user_story_id,
         project_id=project_id,
         status=status,

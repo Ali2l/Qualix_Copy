@@ -2,10 +2,10 @@
 
 from typing import Dict, Any, Optional, List
 from datetime import datetime
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from firebase_admin import auth
-from ..database.mongodb import get_database
+from ..db.tenant_router import get_tenant_db_from_request
 import logging
 
 logger = logging.getLogger(__name__)
@@ -18,14 +18,13 @@ class MongoDBUserService:
         self._db: Optional[AsyncIOMotorDatabase] = None
         self.collection_name = "users"
     
-    async def _get_db(self) -> AsyncIOMotorDatabase:
-        """Get database instance."""
-        if self._db is None:
-            self._db = await get_database()
-        return self._db
+    async def _get_db_from_request(self, request: Request) -> AsyncIOMotorDatabase:
+        """Get tenant database instance from request."""
+        return await get_tenant_db_from_request(request)
     
     async def create_user_profile(
         self,
+        request: Request,
         uid: str,
         email: str,
         display_name: str,
@@ -46,7 +45,7 @@ class MongoDBUserService:
             Created user profile data
         """
         try:
-            db = await self._get_db()
+            db = await self._get_db_from_request(request)
             
             user_data = {
                 "_id": uid,  # Use Firebase UID as MongoDB document ID
@@ -74,7 +73,7 @@ class MongoDBUserService:
                 detail=f"Failed to create user profile: {str(e)}"
             )
     
-    async def get_user_profile(self, uid: str) -> Optional[Dict[str, Any]]:
+    async def get_user_profile(self, request: Request, uid: str) -> Optional[Dict[str, Any]]:
         """
         Get user profile by UID.
         
@@ -85,7 +84,7 @@ class MongoDBUserService:
             User profile data or None if not found
         """
         try:
-            db = await self._get_db()
+            db = await self._get_db_from_request(request)
             
             user_data = await db[self.collection_name].find_one({"_id": uid})
             
@@ -107,6 +106,7 @@ class MongoDBUserService:
     
     async def update_user_status(
         self,
+        request: Request,
         uid: str,
         new_status: str,
         approved_by: str,
@@ -125,7 +125,7 @@ class MongoDBUserService:
             Updated user profile data or None if not found
         """
         try:
-            db = await self._get_db()
+            db = await self._get_db_from_request(request)
             
             # Check if user exists
             existing_user = await db[self.collection_name].find_one({"_id": uid})
@@ -166,6 +166,7 @@ class MongoDBUserService:
     
     async def approve_user_with_role(
         self,
+        request: Request,
         uid: str,
         role: str,
         approved_by: str,
@@ -186,6 +187,7 @@ class MongoDBUserService:
         try:
             # Update MongoDB profile
             updated_profile = await self.update_user_status(
+                request=request,
                 uid=uid,
                 new_status="approved",
                 approved_by=approved_by_email,
@@ -195,10 +197,14 @@ class MongoDBUserService:
             if not updated_profile:
                 return None
             
+            # Get tenant info from request state
+            tenant_info = request.state.tenant_info if hasattr(request.state, "tenant_info") else {}
+            tenant_id = tenant_info.get("tenant_id", "master")
+            
             # Set Firebase Auth custom claims
             custom_claims = {
                 'role': role,
-                'tenant_id': 'default-tenant'  # You can make this dynamic
+                'tenant_id': tenant_id
             }
             
             auth.set_custom_user_claims(uid, custom_claims)
@@ -212,7 +218,7 @@ class MongoDBUserService:
                 detail=f"Failed to approve user with role: {str(e)}"
             )
     
-    async def list_pending_users(self) -> List[Dict[str, Any]]:
+    async def list_pending_users(self, request: Request) -> List[Dict[str, Any]]:
         """
         Get all users with pending status.
         
@@ -220,7 +226,7 @@ class MongoDBUserService:
             List of pending user profiles
         """
         try:
-            db = await self._get_db()
+            db = await self._get_db_from_request(request)
             
             cursor = db[self.collection_name].find({"status": "pending"})
             users = await cursor.to_list(length=None)
@@ -240,7 +246,7 @@ class MongoDBUserService:
                 detail=f"Failed to list pending users: {str(e)}"
             )
     
-    async def list_all_users(self) -> List[Dict[str, Any]]:
+    async def list_all_users(self, request: Request) -> List[Dict[str, Any]]:
         """
         Get all user profiles.
         
@@ -248,7 +254,7 @@ class MongoDBUserService:
             List of all user profiles
         """
         try:
-            db = await self._get_db()
+            db = await self._get_db_from_request(request)
             
             cursor = db[self.collection_name].find({})
             users = await cursor.to_list(length=None)
@@ -268,7 +274,7 @@ class MongoDBUserService:
                 detail=f"Failed to list users: {str(e)}"
             )
     
-    async def delete_user_profile(self, uid: str) -> bool:
+    async def delete_user_profile(self, request: Request, uid: str) -> bool:
         """
         Delete user profile.
         
@@ -279,7 +285,7 @@ class MongoDBUserService:
             True if deleted, False if not found
         """
         try:
-            db = await self._get_db()
+            db = await self._get_db_from_request(request)
             
             result = await db[self.collection_name].delete_one({"_id": uid})
             

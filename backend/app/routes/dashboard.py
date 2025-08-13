@@ -1,10 +1,9 @@
 """Dashboard API routes."""
 
 from typing import Optional
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from ..services.mongodb_dashboard_service import MongoDBDashboardService
 from ..middleware.auth_middleware import get_current_user
-from ..middleware.authorization import RoleHierarchy
 
 router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
 
@@ -20,7 +19,7 @@ async def get_dashboard_stats(
     service = MongoDBDashboardService()
     
     return await service.get_dashboard_stats(
-        tenant_id=user["tenant_id"],
+        request=request,
         project_id=project_id,
         release_id=release_id
     )
@@ -37,30 +36,27 @@ async def get_dashboard_metrics(
         user = get_current_user(request)
         service = MongoDBDashboardService()
         
-        # Get tenant_id from user context
-        tenant_id = user.get("tenant_id", "default_tenant")
-        
         # Get all metrics in one call for better performance
         stats = await service.get_dashboard_stats(
-            tenant_id=tenant_id,
+            request=request,
             project_id=project_id,
             release_id=release
         )
         
         test_case_status = await service.get_test_case_status_data(
-            tenant_id=tenant_id,
+            request=request,
             project_id=project_id,
             release_id=release
         )
         
         approval_data = await service.get_approval_data(
-            tenant_id=tenant_id,
+            request=request,
             project_id=project_id,
             release_id=release
         )
         
         time_series = await service.get_time_series_data(
-            tenant_id=tenant_id,
+            request=request,
             days=14,
             project_id=project_id,
             release_id=release
@@ -109,7 +105,7 @@ async def get_test_case_status_data(
     service = MongoDBDashboardService()
     
     return await service.get_test_case_status_data(
-        tenant_id=user["tenant_id"],
+        request=request,
         project_id=project_id,
         release_id=release_id
     )
@@ -126,7 +122,7 @@ async def get_approval_data(
     service = MongoDBDashboardService()
     
     return await service.get_approval_data(
-        tenant_id=user["tenant_id"],
+        request=request,
         project_id=project_id,
         release_id=release_id
     )
@@ -144,7 +140,7 @@ async def get_time_series_data(
     service = MongoDBDashboardService()
     
     return await service.get_time_series_data(
-        tenant_id=user["tenant_id"],
+        request=request,
         days=days,
         project_id=project_id,
         release_id=release_id
@@ -161,7 +157,7 @@ async def get_available_releases(
     service = MongoDBDashboardService()
     
     releases = await service.get_available_releases(
-        tenant_id=user["tenant_id"],
+        request=request,
         project_id=project_id
     )
     
