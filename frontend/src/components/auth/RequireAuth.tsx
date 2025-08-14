@@ -42,6 +42,11 @@ const RequireAuth: React.FC<RequireAuthProps> = ({
     );
   }
   
+  // Enforce password change first if required
+  if (currentUser?.mustChangePassword && !location.pathname.includes('/change-password')) {
+    return <Navigate to="/change-password" replace />;
+  }
+
   // Redirect to access-pending page if user is not approved and the route requires approval
   if (requireApproval && !isApproved()) {
     // Don't redirect if already on the access-pending page to avoid redirect loops

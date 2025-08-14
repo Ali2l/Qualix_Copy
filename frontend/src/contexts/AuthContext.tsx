@@ -5,6 +5,7 @@ import {
   createUserWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
+  onIdTokenChanged,
   IdTokenResult
 } from 'firebase/auth';
 import { auth } from '../firebase';
@@ -36,6 +37,7 @@ export interface AuthUser {
   customClaims?: Record<string, any>;
   profile?: UserProfile;
   status?: 'approved' | 'pending' | 'rejected';
+  mustChangePassword?: boolean;
   getIdToken: (forceRefresh?: boolean) => Promise<string>;
   getIdTokenResult: (forceRefresh?: boolean) => Promise<IdTokenResult>;
 }
@@ -48,6 +50,7 @@ interface AuthContextType {
   status: 'approved' | 'pending' | 'rejected' | undefined;
   displayName: string | undefined;
   tenant_id: string | undefined;
+  mustChangePassword?: boolean;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string) => Promise<void>;
@@ -191,6 +194,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       const role = (customClaims.role as UserRole) || 'pending';
       const approved = customClaims.approved as boolean || false;
       const tenantId = customClaims.tenant_id as string || null;
+      const mustChangePassword = Boolean((customClaims as any).require_password_change);
       
       // Set status based on approved flag
       let userStatus: 'approved' | 'pending' | 'rejected' = approved ? 'approved' : 'pending';
@@ -227,7 +231,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         email: user.email,
         role: customClaims.role,
         status: userStatus,
-        tenant_id: customClaims.tenant_id
+        tenant_id: customClaims.tenant_id,
+        require_password_change: mustChangePassword
       });
 
       return {
@@ -241,6 +246,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         tenantId: customClaims.tenant_id as string,
         customClaims,
         profile: userProfile,
+        mustChangePassword,
         getIdToken: user.getIdToken.bind(user),
         getIdTokenResult: user.getIdTokenResult.bind(user)
       };
@@ -276,6 +282,20 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     return unsubscribe;
   }, []);
 
+  // Listen for ID token changes to refresh claims in context (e.g., after password change)
+  useEffect(() => {
+    const unsubscribe = onIdTokenChanged(auth, async (user) => {
+      if (!user) return;
+      try {
+        const authUser = await extractUserProfile(user);
+        setCurrentUser(authUser);
+      } catch (e) {
+        console.error('onIdTokenChanged error:', e);
+      }
+    });
+    return unsubscribe;
+  }, []);
+
   // Check if the current user is approved
   const isApproved = (): boolean => {
     return currentUser?.status === 'approved';
@@ -289,6 +309,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     status: currentUser?.status,
     displayName: currentUser?.displayName || undefined,
     tenant_id: currentUser?.tenantId || undefined,
+    mustChangePassword: currentUser?.mustChangePassword,
     loading,
     login,
     register,

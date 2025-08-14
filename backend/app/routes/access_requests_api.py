@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from datetime import datetime
 import logging
 from motor.motor_asyncio import AsyncIOMotorDatabase
+from ..middleware.auth_middleware import require_role
 
 router = APIRouter(prefix="/api/v1", tags=["access"])
 
@@ -71,6 +72,7 @@ async def request_access(request: Request, request_data: AccessRequestModel):
 
 
 @router.get("/requests/pending", status_code=status.HTTP_200_OK)
+@require_role("tenant_admin")
 async def get_pending_requests(
     request: Request,
     email: Optional[str] = Query(None, description="Filter by user email"),
@@ -135,6 +137,7 @@ async def get_pending_requests(
 
 
 @router.get("/requests/all", status_code=status.HTTP_200_OK)
+@require_role("tenant_admin")
 async def get_all_access_requests(
     request: Request,
     email: Optional[str] = Query(None, description="Filter by user email"),
@@ -210,6 +213,7 @@ async def get_all_access_requests(
 
 
 @router.post("/requests/{uid}/approve", status_code=status.HTTP_200_OK)
+@require_role("tenant_admin")
 async def approve_access_request(
     request: Request,
     uid: str = Path(..., description="Firebase user ID"),
@@ -288,6 +292,7 @@ async def approve_access_request(
 
 
 @router.post("/requests/{uid}/reject", status_code=status.HTTP_200_OK)
+@require_role("tenant_admin")
 async def reject_access_request(
     request: Request,
     uid: str = Path(..., description="Firebase user ID")

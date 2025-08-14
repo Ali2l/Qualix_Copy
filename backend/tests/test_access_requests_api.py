@@ -115,6 +115,14 @@ def test_app():
     async def inject_fake_db(request: Request, call_next):
         request.state.db = fake_db
         request.state.tenant_info = {"tenant_id": "tenant-001"}
+        # Simulate an authenticated tenant_admin for role-protected endpoints
+        request.state.user = {
+            "uid": "tenant-admin-001",
+            "email": "admin@example.com",
+            "role": "tenant_admin",
+            "tenant_id": "tenant-001",
+            "approved": True,
+        }
         return await call_next(request)
 
     # Mount only the router under test

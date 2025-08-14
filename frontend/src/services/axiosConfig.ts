@@ -13,6 +13,27 @@ export const axiosInstance = axios.create({
   },
 });
 
+function getTenantSlug(): string | null {
+  try {
+    const { hostname, href } = window.location;
+    // Prefer subdomain-based slug if present
+    if (hostname && hostname !== 'localhost' && hostname !== '127.0.0.1' && hostname.includes('.')) {
+      // e.g., demo.qualix.local -> demo
+      const first = hostname.split('.')[0];
+      if (first && first !== 'login' && first !== 'admin') {
+        return first;
+      }
+    }
+
+    // Fallback: read from query param ?tenant=<slug>
+    const url = new URL(href);
+    const qp = url.searchParams.get('tenant');
+    return qp || null;
+  } catch (e) {
+    return null;
+  }
+}
+
 // Add a request interceptor to add auth token to every request
 axiosInstance.interceptors.request.use(async (config) => {
   try {
@@ -23,6 +44,11 @@ axiosInstance.interceptors.request.use(async (config) => {
     if (user) {
       const token = await user.getIdToken();
       config.headers['Authorization'] = `Bearer ${token}`;
+    }
+    // Always include tenant slug header in dev/prod to support backend tenant resolution
+    const slug = getTenantSlug();
+    if (slug && !config.headers['X-Tenant-Slug']) {
+      config.headers['X-Tenant-Slug'] = slug;
     }
     
     return config;

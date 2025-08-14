@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, Auth, connectAuthEmulator } from 'firebase/auth';
-import { getFirestore, Firestore, connectFirestoreEmulator } from 'firebase/firestore';
+import { getAuth, Auth } from 'firebase/auth';
+import { getFirestore, Firestore } from 'firebase/firestore';
 
 // Firebase configuration interface
 interface FirebaseConfig {
@@ -31,26 +31,7 @@ export const auth: Auth = getAuth(app);
 // Initialize Cloud Firestore and get a reference to the service
 export const db: Firestore = getFirestore(app);
 
-// Connect to Firebase emulators in development
-if (process.env.REACT_APP_USE_FIREBASE_EMULATOR === 'true' && process.env.NODE_ENV === 'development') {
-  const authEmulatorHost = process.env.REACT_APP_FIREBASE_EMULATOR_HOST || 'localhost';
-  const authEmulatorPort = process.env.REACT_APP_FIREBASE_AUTH_EMULATOR_PORT || '9099';
-  const firestoreEmulatorPort = process.env.REACT_APP_FIREBASE_FIRESTORE_EMULATOR_PORT || '8080';
-
-  try {
-    // Connect to Auth emulator
-    connectAuthEmulator(auth, `http://${authEmulatorHost}:${authEmulatorPort}`, {
-      disableWarnings: true
-    });
-
-    // Connect to Firestore emulator
-    connectFirestoreEmulator(db, authEmulatorHost, parseInt(firestoreEmulatorPort));
-
-    console.log('Connected to Firebase emulators');
-  } catch (error) {
-    console.warn('Firebase emulator connection failed:', error);
-  }
-}
+// Emulator connections removed: app always targets real Firebase
 
 // Export the Firebase app instance
 export default app;

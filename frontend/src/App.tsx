@@ -1,6 +1,6 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
-import { ConfigProvider, theme, Dropdown, Avatar, Menu } from 'antd';
+import { ConfigProvider, theme, Dropdown, Avatar } from 'antd';
 import { ProLayout, DefaultFooter } from '@ant-design/pro-components';
 import type { MenuDataItem } from '@ant-design/pro-components';
 import type { MenuProps } from 'antd';
@@ -22,10 +22,12 @@ import { GenerateTestCasesPage } from './pages/generate';
 import GeneratedTestCasesPage from './pages/generate/GeneratedTestCasesPage';
 import { UserStoriesPage } from './pages/user-stories';
 import { UserApprovalPage } from './pages/admin';
+import AdminCreateTenantPage from './pages/admin/AdminCreateTenantPage';
+import ChangePasswordPage from './pages/auth/ChangePasswordPage';
 import ApiTestPage from './pages/test/ApiTestPage';
 import UnauthorizedPage from './pages/error/UnauthorizedPage';
 import { AccessPendingPage } from './pages/access-pending';
-import { RequireAuth, RequireRole, LoginForm, RegisterForm, SignupForm } from './components/auth';
+import { RequireAuth, RequireRole, LoginForm, RegisterForm } from './components/auth';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 
 // Footer component
@@ -93,6 +95,11 @@ const getMenuData = (userRole?: string): MenuDataItem[] => {
       name: 'User Approval',
       icon: <TeamOutlined />,
     });
+    menu.push({
+      path: '/admin/create-tenant',
+      name: 'Create Tenant',
+      icon: <InboxOutlined />,
+    });
   }
   
   // API test page removed as requested
@@ -157,7 +164,9 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       menuDataRender={() => getMenuData(currentUser.role)}
       menuItemRender={(item, dom) => (
         <a
-          onClick={() => {
+          href={item.path || '#'}
+          onClick={(e) => {
+            e.preventDefault();
             if (item.path) {
               navigate(item.path);
             }
@@ -194,7 +203,7 @@ const App: React.FC = () => {
 };
 
 const AppWithTheme: React.FC = () => {
-  const { theme: currentTheme, isDarkMode } = useTheme();
+  const { isDarkMode } = useTheme();
   const { defaultAlgorithm, darkAlgorithm } = theme;
 
   return (
@@ -214,6 +223,11 @@ const AppWithTheme: React.FC = () => {
             <Route path="/register" element={<RegisterForm />} />
             {/* Removed redundant /signup route */}
             <Route path="/access-pending" element={<AccessPendingPage />} />
+            <Route path="/change-password" element={
+              <RequireAuth requireApproval={false}>
+                <ChangePasswordPage />
+              </RequireAuth>
+            } />
 
             {/* Protected routes with layout */}
             <Route path="/*" element={
@@ -255,6 +269,13 @@ const AppWithTheme: React.FC = () => {
                     <Route path="/user-approval" element={
                       <RequireRole allowedRoles={['super_admin']}>
                         <UserApprovalPage />
+                      </RequireRole>
+                    } />
+
+                    {/* Create Tenant - super_admin only */}
+                    <Route path="/admin/create-tenant" element={
+                      <RequireRole allowedRoles={['super_admin']}>
+                        <AdminCreateTenantPage />
                       </RequireRole>
                     } />
 

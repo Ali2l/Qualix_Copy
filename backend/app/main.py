@@ -11,6 +11,8 @@ from fastapi.responses import JSONResponse
 import uvicorn
 from datetime import datetime
 import logging
+import os
+import re
 from .routes import register_routes
 from .middleware.auth_middleware import AuthMiddleware
 from .middleware.tenant_context import TenantContextMiddleware
@@ -52,22 +54,54 @@ def create_app() -> FastAPI:
     # Initialize middleware instances
     auth_middleware = AuthMiddleware()
     
-    # Add tenant context middleware
+    # Resolve base domains from environment for tenant extraction
+    # Support comma-separated lists and provide sensible defaults including nip.io for local
+    local_domains_env = os.getenv("LOCAL_BASE_DOMAINS") or os.getenv("LOCAL_BASE_DOMAIN", "127.0.0.1.nip.io,qualix.local")
+    prod_domains_env = os.getenv("PROD_BASE_DOMAINS") or os.getenv("PROD_BASE_DOMAIN", "qualix.com")
+    local_domains = [d.strip() for d in local_domains_env.split(",") if d.strip()]
+    prod_domains = [d.strip() for d in prod_domains_env.split(",") if d.strip()]
+    base_domains = local_domains + prod_domains
+    # Always include nip.io wildcard base to support local subdomains
+    if "127.0.0.1.nip.io" not in base_domains:
+        base_domains.append("127.0.0.1.nip.io")
+
+    # Add tenant context middleware (should be inside CORS)
     app.add_middleware(
         TenantContextMiddleware,
-        base_domains=["qualix.local", "qualix.com"]
+        base_domains=base_domains
     )
-    
+
     # Configure CORS for frontend integration (must wrap responses from inner middleware)
-    # Note: Add CORSMiddleware AFTER TenantContext so it can attach CORS headers
-    # even when TenantContext returns early (e.g., invalid tenant).
+    # IMPORTANT: Add CORSMiddleware AFTER other middlewares so it becomes the outermost wrapper
+    # and can attach CORS headers even when inner middleware returns early or errors out.
+    # Allow localhost origins and any subdomain of the configured base domains
+    escaped_domains = [d.replace(".", r"\.") for d in base_domains]
+    domains_pattern = "(" + "|".join(escaped_domains) + ")"
+    # Default: allow either a direct base domain or any depth of subdomains
+    # Examples matched: http://tenant.qualix.local:3000, https://demo.127.0.0.1.nip.io
+    origin_regex_str = rf"^https?://(?:[a-zA-Z0-9-]+\.)*{domains_pattern}(?::\d+)?$"
+
+    # CORS override: allow-all can be forced via env regardless of development mode
+    dev_mode = os.getenv("DEVELOPMENT_MODE", "false").lower() == "true"
+    allow_all = os.getenv("CORS_ALLOW_ALL", "false").lower() == "true"
+    if allow_all:
+        origin_regex_str = r"^https?://.*$"
+        logger.warning("CORS: Using permissive allow-all origins (CORS_ALLOW_ALL=true)")
+    elif dev_mode:
+        logger.info("CORS: Development mode active (restricted by regex)")
+
+    logger.info(f"CORS base domains: {base_domains}")
+    logger.info(f"CORS allow_origin_regex: {origin_regex_str}")
+
+    allow_credentials = not allow_all
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[
             "http://localhost:3000",  # React development server
             "http://127.0.0.1:3000",  # Alternative localhost
         ],
-        allow_credentials=True,
+        allow_origin_regex=origin_regex_str,
+        allow_credentials=allow_credentials,
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["*"],
     )

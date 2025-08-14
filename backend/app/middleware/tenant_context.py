@@ -55,6 +55,10 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
         Returns:
             Response from the next handler
         """
+        # Allow CORS preflight requests to pass through without tenant validation
+        if request.method == "OPTIONS":
+            return await call_next(request)
+
         # Skip tenant context for admin routes
         if request.url.path.startswith("/admin") or request.url.path.startswith("/api/v1/admin"):
             # Set master DB in request state for admin routes
@@ -81,22 +85,26 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
         host_header = request.headers.get("host", "")
         tenant_slug = self._extract_tenant_slug(host_header)
 
-        # Development fallback: allow localhost/127.0.0.1 without subdomain
-        try:
-            development_mode = os.getenv("DEVELOPMENT_MODE", "true").lower() == "true"
-        except Exception:
-            development_mode = True
-
-        if not tenant_slug and development_mode:
+        # Localhost fallback: allow header/query override even if not in DEVELOPMENT_MODE
+        if not tenant_slug:
             base_host = host_header.split(":")[0] if host_header else ""
             if base_host in ("localhost", "127.0.0.1"):
-                # Try header override or env default
-                tenant_slug = (
+                header_slug = (
                     request.headers.get("x-tenant-slug")
                     or request.headers.get("x-tenant")
                     or request.query_params.get("tenant")
-                    or os.getenv("DEV_DEFAULT_TENANT_SLUG")
                 )
+                if header_slug:
+                    tenant_slug = header_slug
+
+        # As a last resort in development mode, allow DEV_DEFAULT_TENANT_SLUG
+        if not tenant_slug:
+            try:
+                development_mode = os.getenv("DEVELOPMENT_MODE", "true").lower() == "true"
+            except Exception:
+                development_mode = True
+            if development_mode:
+                tenant_slug = os.getenv("DEV_DEFAULT_TENANT_SLUG")
         
         if not tenant_slug:
             return Response(

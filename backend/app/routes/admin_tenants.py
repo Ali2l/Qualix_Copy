@@ -28,6 +28,9 @@ class TenantCreateRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=100)
     slug: str = Field(..., min_length=2, max_length=50, pattern=r"^[a-z0-9-]+$")
     initial_admin_email: EmailStr
+    password: str = Field(..., min_length=8, max_length=128)
+    initial_admin_name: Optional[str] = None
+    logo_url: Optional[str] = None
 
 
 @router.post("/", status_code=status.HTTP_201_CREATED)
@@ -53,9 +56,16 @@ async def create_tenant(payload: TenantCreateRequest, request: Request):
         master_db = tenant_router.get_master_db()
         tenants_col = master_db["tenants"]
 
-        # Compute db name
+        # Compute db name and onboarding URLs (prod and local)
         db_name = f"{slug}_qualix"
-        onboarding_url = f"https://{slug}.qualix.com"
+
+        prod_domain = os.getenv("PROD_BASE_DOMAIN", "qualix.com")
+        local_domain = os.getenv("LOCAL_BASE_DOMAIN", "qualix.local")
+        frontend_port = os.getenv("FRONTEND_PORT", "3000")
+        local_protocol = os.getenv("FRONTEND_PROTOCOL", "http")
+
+        onboarding_url = f"https://{slug}.{prod_domain}"
+        onboarding_url_local = f"{local_protocol}://{slug}.{local_domain}:{frontend_port}"
 
         # Find existing tenant by slug
         existing = await tenants_col.find_one({"slug": slug})
@@ -64,6 +74,9 @@ async def create_tenant(payload: TenantCreateRequest, request: Request):
             # Optionally update name if changed
             if existing.get("name") != name:
                 await tenants_col.update_one({"_id": existing["_id"]}, {"$set": {"name": name, "updated_at": datetime.utcnow()}})
+            # Optionally update logo_url if provided
+            if payload.logo_url and existing.get("logo_url") != payload.logo_url:
+                await tenants_col.update_one({"_id": existing["_id"]}, {"$set": {"logo_url": payload.logo_url, "updated_at": datetime.utcnow()}})
         else:
             # Insert new tenant metadata
             tenant_doc = {
@@ -74,6 +87,7 @@ async def create_tenant(payload: TenantCreateRequest, request: Request):
                 "created_at": datetime.utcnow(),
                 "updated_at": datetime.utcnow(),
                 "settings": {},
+                "logo_url": payload.logo_url,
             }
             result = await tenants_col.insert_one(tenant_doc)
             tenant_id = str(result.inserted_id)
@@ -94,15 +108,44 @@ async def create_tenant(payload: TenantCreateRequest, request: Request):
                     user = fb_auth.get_user_by_email(email)
                     uid = user.uid
                 except fb_auth.UserNotFoundError:
-                    user = fb_auth.create_user(email=email, email_verified=False, disabled=False)
+                    user = fb_auth.create_user(
+                        email=email,
+                        email_verified=False,
+                        disabled=False,
+                        password=payload.password,
+                        display_name=payload.initial_admin_name or None,
+                    )
                     uid = user.uid
 
-                # Set custom claims
-                set_custom_claims(uid, {"tenant_id": tenant_id, "role": "tenant_admin", "approved": True})
+                # If user already existed, update their password and display name
+                if uid and user:
+                    try:
+                        fb_auth.update_user(
+                            uid,
+                            password=payload.password,
+                            display_name=payload.initial_admin_name or user.display_name,
+                        )
+                    except Exception:
+                        # Non-fatal; continue
+                        pass
+
+                # Set custom claims, including require_password_change flag
+                claims = {
+                    "tenant_id": tenant_id,
+                    "role": "tenant_admin",
+                    "approved": True,
+                    "require_password_change": True,
+                }
+                fb_auth.set_custom_user_claims(uid, claims)
             except Exception as e:
                 logger.error(f"Firebase user setup failed for {email}: {e}")
                 # Do not fail entire provisioning on auth error
         else:
+            logger.info(
+                "SKIP_AUTH=true: Skipping Firebase Auth user creation for %s. "
+                "User will not appear in Firebase Authentication.",
+                email,
+            )
             uid = f"dev-{email}"
 
         # Upsert user in tenant DB
@@ -130,6 +173,7 @@ async def create_tenant(payload: TenantCreateRequest, request: Request):
                 "slug": slug,
                 "db_name": db_name,
                 "onboarding_url": onboarding_url,
+                "onboarding_url_local": onboarding_url_local,
             },
             "provisioning": provision_summary,
         }

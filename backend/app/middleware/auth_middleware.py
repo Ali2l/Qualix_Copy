@@ -30,46 +30,21 @@ def initialize_firebase():
     
     try:
         project_id = os.getenv("FIREBASE_PROJECT_ID", "qualix-app-54546")
-        
-        if DEVELOPMENT_MODE:
-            # Use Firebase emulator for development
-            emulator_host = os.getenv("FIREBASE_AUTH_EMULATOR_HOST", "localhost:9099")
-            os.environ["FIREBASE_AUTH_EMULATOR_HOST"] = emulator_host
-            
-            # Initialize with project ID for emulator
-            cred = credentials.Certificate({
-                "type": "service_account",
-                "project_id": project_id,
-                "private_key_id": "dev-key-id",
-                "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKB\nxhXctbdgZATkr+IfaU1ZWFWOiS2XZjXYlIr02c8EbzRR1fWGxGgXBraSg/M/zfvj\nrqOgwK4hhEeJ537WuVUBDlSfHMysKALlzFkxQOBOAcMtHvFV6K+jx7wYdgfmuVhP\n7GjHx6tVgzgaxvd8kh2GE8WJHxMR1n3rAoGBANjANRKLBtcBmxRANkkmVzVrHMzz\n4SzYiYyCjRbbNq2DoM8Sfigdd3LdJaZG3aAuK9+0gK/KwSFNs8d+vVK5U5fLiGI3\nG4HPAKB4jx+0bQ+gA+nDWSY5JlTLm8V4+szHb+7d6s4f2s+f6s4f2s+f6s4f2s+f\n6s4f2s+f6s4f2s+f6s4f2s+f6s4f2s+f6s4f2s+f6s4f2s+f6s4f2s+f6s4f2s+f\n-----END PRIVATE KEY-----\n",
-                "client_email": f"firebase-adminsdk@{project_id}.iam.gserviceaccount.com",
-                "client_id": "123456789",
-                "auth_uri": "https://accounts.google.com/o/oauth2/auth",
-                "token_uri": "https://oauth2.googleapis.com/token"
-            })
-            
-            firebase_admin.initialize_app(cred, {
-                'projectId': project_id,
-            })
-            
-            logger.info(f"Firebase initialized for development with emulator (project: {project_id})")
-            FIREBASE_INITIALIZED = True
+
+        # Always use real Firebase (service account or application default credentials)
+        service_account_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+
+        if service_account_path and os.path.exists(service_account_path):
+            cred = credentials.Certificate(service_account_path)
+            firebase_admin.initialize_app(cred)
+            logger.info(f"Firebase initialized with service account (project={project_id})")
         else:
-            # Production mode - use service account file or default credentials
-            service_account_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
-            
-            if service_account_path and os.path.exists(service_account_path):
-                cred = credentials.Certificate(service_account_path)
-                firebase_admin.initialize_app(cred)
-                logger.info("Firebase initialized with service account file")
-            else:
-                # Try default credentials
-                cred = credentials.ApplicationDefault()
-                firebase_admin.initialize_app(cred)
-                logger.info("Firebase initialized with default credentials")
-            
-            FIREBASE_INITIALIZED = True
-            
+            cred = credentials.ApplicationDefault()
+            firebase_admin.initialize_app(cred)
+            logger.info(f"Firebase initialized with application default credentials (project={project_id})")
+
+        FIREBASE_INITIALIZED = True
+        
     except Exception as e:
         logger.error(f"Firebase initialization failed: {e}")
         FIREBASE_INITIALIZED = False
@@ -127,7 +102,7 @@ class AuthMiddleware:
                     "token": token
                 }
             elif FIREBASE_INITIALIZED:
-                # Verify the token with Firebase (works with emulator too)
+                # Verify the token with Firebase
                 decoded_token = auth.verify_id_token(token)
                 
                 # Extract user information
