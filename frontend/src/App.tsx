@@ -12,8 +12,7 @@ import {
   FileTextOutlined, 
   InboxOutlined, 
   UserOutlined, 
-  LogoutOutlined,
-  TeamOutlined
+  LogoutOutlined
 } from '@ant-design/icons';
 
 // Import page components
@@ -21,8 +20,8 @@ import { DashboardPage } from './pages/dashboard';
 import { GenerateTestCasesPage } from './pages/generate';
 import GeneratedTestCasesPage from './pages/generate/GeneratedTestCasesPage';
 import { UserStoriesPage } from './pages/user-stories';
-import { UserApprovalPage } from './pages/admin';
-import AdminCreateTenantPage from './pages/admin/AdminCreateTenantPage';
+import { TenantsPage } from './pages/admin';
+import ProfilePage from './pages/profile/ProfilePage';
 import ChangePasswordPage from './pages/auth/ChangePasswordPage';
 import ApiTestPage from './pages/test/ApiTestPage';
 import UnauthorizedPage from './pages/error/UnauthorizedPage';
@@ -88,17 +87,17 @@ const getMenuData = (userRole?: string): MenuDataItem[] => {
     });
   }
 
-  // User Approval - super_admin only
+  // Super Admin - Tenants and Profile
   if (userRole === 'super_admin') {
     menu.push({
-      path: '/user-approval',
-      name: 'User Approval',
-      icon: <TeamOutlined />,
+      path: '/admin/tenants',
+      name: 'Tenants',
+      icon: <InboxOutlined />,
     });
     menu.push({
-      path: '/admin/create-tenant',
-      name: 'Create Tenant',
-      icon: <InboxOutlined />,
+      path: '/profile',
+      name: 'Profile',
+      icon: <UserOutlined />,
     });
   }
   
@@ -145,7 +144,14 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   ];
   
   const userDropdownMenuProps: MenuProps = {
-    items: userMenuItems
+    items: userMenuItems,
+    onClick: ({ key }) => {
+      if (key === 'profile') {
+        if (currentUser.role === 'super_admin') navigate('/profile');
+        else navigate('/change-password');
+      }
+      if (key === 'logout') logout();
+    }
   };
   
   return (
@@ -265,17 +271,17 @@ const AppWithTheme: React.FC = () => {
                       </RequireRole>
                     } />
 
-                    {/* User Approval - accessible to super_admin only */}
-                    <Route path="/user-approval" element={
+                    {/* Tenants - super_admin only */}
+                    <Route path="/admin/tenants" element={
                       <RequireRole allowedRoles={['super_admin']}>
-                        <UserApprovalPage />
+                        <TenantsPage />
                       </RequireRole>
                     } />
 
-                    {/* Create Tenant - super_admin only */}
-                    <Route path="/admin/create-tenant" element={
+                    {/* Profile - super_admin only */}
+                    <Route path="/profile" element={
                       <RequireRole allowedRoles={['super_admin']}>
-                        <AdminCreateTenantPage />
+                        <ProfilePage />
                       </RequireRole>
                     } />
 
