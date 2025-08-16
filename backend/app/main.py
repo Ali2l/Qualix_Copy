@@ -18,8 +18,10 @@ from .middleware.auth_middleware import AuthMiddleware
 from .middleware.tenant_context import TenantContextMiddleware
 from .db.tenant_router import tenant_router
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
+# Configure logging (configurable via LOG_LEVEL env var)
+log_level_str = os.getenv("LOG_LEVEL", "INFO").upper()
+log_level = getattr(logging, log_level_str, logging.INFO)
+logging.basicConfig(level=log_level)
 logger = logging.getLogger(__name__)
 
 
@@ -71,17 +73,10 @@ def create_app() -> FastAPI:
         base_domains=base_domains
     )
 
-    # Configure CORS for frontend integration (must wrap responses from inner middleware)
-    # IMPORTANT: Add CORSMiddleware AFTER other middlewares so it becomes the outermost wrapper
-    # and can attach CORS headers even when inner middleware returns early or errors out.
-    # Allow localhost origins and any subdomain of the configured base domains
+    # Prepare CORS config values (middleware will be added after user-defined middlewares to be outermost)
     escaped_domains = [d.replace(".", r"\.") for d in base_domains]
     domains_pattern = "(" + "|".join(escaped_domains) + ")"
-    # Default: allow either a direct base domain or any depth of subdomains
-    # Examples matched: http://tenant.qualix.local:3000, https://demo.127.0.0.1.nip.io
     origin_regex_str = rf"^https?://(?:[a-zA-Z0-9-]+\.)*{domains_pattern}(?::\d+)?$"
-
-    # CORS override: allow-all can be forced via env regardless of development mode
     dev_mode = os.getenv("DEVELOPMENT_MODE", "false").lower() == "true"
     allow_all = os.getenv("CORS_ALLOW_ALL", "false").lower() == "true"
     if allow_all:
@@ -89,22 +84,9 @@ def create_app() -> FastAPI:
         logger.warning("CORS: Using permissive allow-all origins (CORS_ALLOW_ALL=true)")
     elif dev_mode:
         logger.info("CORS: Development mode active (restricted by regex)")
-
     logger.info(f"CORS base domains: {base_domains}")
     logger.info(f"CORS allow_origin_regex: {origin_regex_str}")
-
     allow_credentials = not allow_all
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=[
-            "http://localhost:3000",  # React development server
-            "http://127.0.0.1:3000",  # Alternative localhost
-        ],
-        allow_origin_regex=origin_regex_str,
-        allow_credentials=allow_credentials,
-        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-        allow_headers=["*"],
-    )
     
     # Add custom middleware for authentication and tenant isolation
     @app.middleware("http")
@@ -144,6 +126,19 @@ def create_app() -> FastAPI:
             # Re-raise the exception to be handled by FastAPI's exception handlers
             raise
     
+    # After all other middlewares are set up, add CORS as the OUTERMOST middleware
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+        ],
+        allow_origin_regex=origin_regex_str,
+        allow_credentials=allow_credentials,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["*"],
+    )
+
     # Health check endpoint
     @app.get("/health", tags=["Health"])
     async def health_check():

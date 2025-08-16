@@ -5,6 +5,7 @@ from fastapi import HTTPException, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from .mongodb_test_case_service import MongoDBTestCaseService
 from .llm_service import LLMService, LLMServiceUnavailable, LLMServiceError
+from app.db.tenant_router import tenant_router
 import logging
 import uuid
 
@@ -20,7 +21,7 @@ class MongoDBLLMService:
     
     async def _get_db_from_request(self, request: Request) -> AsyncIOMotorDatabase:
         """Get tenant database instance from request."""
-        return request.state.db
+        return await tenant_router.get_tenant_db_from_request(request)
     
     async def generate_test_cases(
         self,

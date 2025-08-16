@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { PageContainer } from '@ant-design/pro-components';
 import { 
   Card, 
@@ -16,8 +16,7 @@ import {
   Input,
   Form,
   Collapse,
-  Tag,
-  Tooltip
+  Tag
 } from 'antd';
 import { 
   CheckOutlined,
@@ -25,12 +24,9 @@ import {
   EditOutlined,
   ExportOutlined,
   CheckCircleOutlined,
-  CloseCircleOutlined,
-  ExclamationCircleOutlined,
   SaveOutlined,
   UndoOutlined,
-  FileTextOutlined,
-  RocketOutlined
+  FileTextOutlined
 } from '@ant-design/icons';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { testCasesService, TestCase } from '../../services/testcases';
@@ -58,9 +54,15 @@ const GeneratedTestCasesPage: React.FC = () => {
   
   // Get parameters from URL
   const storyId = searchParams.get('story_id');
-  const storyIds = searchParams.get('story_ids')?.split(',') || [];
+  const storyIdsParam = searchParams.get('story_ids') || '';
+  const storyIds = useMemo(() => (
+    storyIdsParam ? storyIdsParam.split(',').filter(Boolean) : []
+  ), [storyIdsParam]);
   const isMultipleStories = storyIds.length > 0;
-  const targetStoryIds = isMultipleStories ? storyIds : (storyId ? [storyId] : []);
+  const targetStoryIds = useMemo(
+    () => (isMultipleStories ? storyIds : (storyId ? [storyId] : [])),
+    [isMultipleStories, storyIds, storyId]
+  );
 
   // Load test cases and user stories
   useEffect(() => {
@@ -105,7 +107,7 @@ const GeneratedTestCasesPage: React.FC = () => {
     };
 
     loadData();
-  }, [storyId, storyIds.join(',')]);
+  }, [navigate, targetStoryIds]);
 
   // Handle test case approval
   const handleApprove = async (testCaseId: string) => {
@@ -457,7 +459,7 @@ const GeneratedTestCasesPage: React.FC = () => {
               header={
                 <Space>
                   <FileTextOutlined />
-                  <Text strong>{story.summary}</Text>
+                  <Text strong>{story.title}</Text>
                   <Tag color="blue">{storyTestCases.length} test cases</Tag>
                   <Tag color={storyTestCases.filter(tc => tc.status === 'approved').length === storyTestCases.length ? 'green' : 'orange'}>
                     {storyTestCases.filter(tc => tc.status === 'approved').length}/{storyTestCases.length} approved
@@ -481,7 +483,7 @@ const GeneratedTestCasesPage: React.FC = () => {
           {userStories.length > 0 && (
             <Card style={{ marginBottom: 24 }}>
               <Space direction="vertical" size="small">
-                <Title level={4}>{userStories[0].summary}</Title>
+                <Title level={4}>{userStories[0].title}</Title>
                 <Text type="secondary">{userStories[0].description}</Text>
                 <Space>
                   <Text strong>Sprint:</Text> <Text>{userStories[0].sprint}</Text>

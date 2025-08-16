@@ -141,7 +141,17 @@ class TenantDBRouter:
         
         if not db_name:
             raise RuntimeError("Tenant database name not found in tenant info.")
-        
+        # Debug logging when deriving DB from tenant_info (no db handle attached)
+        try:
+            slug = tenant_info.get("slug")
+            path = getattr(getattr(request, "url", None), "path", "?")
+            logger.debug(
+                f"tenant_router: deriving DB from tenant_info slug={slug} db={db_name} path={path}"
+            )
+        except Exception:
+            # Avoid failing the request due to logging issues
+            pass
+
         return self.get_tenant_db(db_name)
 
 # Global tenant database router instance

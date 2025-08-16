@@ -35,10 +35,14 @@ export interface GetProjectsParams {
   status?: string;
 }
 
+export interface RequestOptions {
+  tenantSlug?: string;
+}
+
 // Projects service using MongoDB API
 export const projectsService = {
   // List projects with filters
-  async getProjects(filters: ProjectFilters = {}): Promise<ProjectsResponse> {
+  async getProjects(filters: ProjectFilters = {}, options?: RequestOptions): Promise<ProjectsResponse> {
     try {
       const params = new URLSearchParams();
       
@@ -59,7 +63,10 @@ export const projectsService = {
       }
       
       const url = `/api/v1/projects-simple${params.toString() ? `?${params.toString()}` : ''}`;
-      const response = await apiClient.get<ProjectsResponse>(url);
+      const response = await apiClient.get<ProjectsResponse>(
+        url,
+        options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+      );
       
       return response.data;
     } catch (error) {
@@ -74,9 +81,12 @@ export const projectsService = {
   },
 
   // Get a specific project
-  async getProject(projectId: string): Promise<Project> {
+  async getProject(projectId: string, options?: RequestOptions): Promise<Project> {
     try {
-      const response = await apiClient.get<Project>(`/api/v1/projects-simple/${projectId}`);
+      const response = await apiClient.get<Project>(
+        `/api/v1/projects-simple/${projectId}`,
+        options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+      );
       return response.data;
     } catch (error) {
       console.error('Error fetching project:', error);
@@ -85,22 +95,33 @@ export const projectsService = {
   },
 
   // Additional helper methods
-  async getProjectsDebounced(params: GetProjectsParams): Promise<ProjectsResponse> {
-    return this.getProjects(params);
+  async getProjectsDebounced(params: GetProjectsParams, options?: RequestOptions): Promise<ProjectsResponse> {
+    return this.getProjects(params, options);
   },
 
-  async createProject(data: any): Promise<{ data: Project }> {
-    const response = await apiClient.post<Project>('/api/v1/projects-simple', data);
+  async createProject(data: any, options?: RequestOptions): Promise<{ data: Project }> {
+    const response = await apiClient.post<Project>(
+      '/api/v1/projects-simple',
+      data,
+      options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+    );
     return { data: response.data };
   },
 
-  async updateProject(id: string, data: any): Promise<{ data: Project }> {
-    const response = await apiClient.put<Project>(`/api/v1/projects-simple/${id}`, data);
+  async updateProject(id: string, data: any, options?: RequestOptions): Promise<{ data: Project }> {
+    const response = await apiClient.put<Project>(
+      `/api/v1/projects-simple/${id}`,
+      data,
+      options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+    );
     return { data: response.data };
   },
 
-  async deleteProject(id: string): Promise<{ data: any }> {
-    const response = await apiClient.delete(`/api/v1/projects-simple/${id}`);
+  async deleteProject(id: string, options?: RequestOptions): Promise<{ data: any }> {
+    const response = await apiClient.delete(
+      `/api/v1/projects-simple/${id}`,
+      options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+    );
     return { data: response.data };
   },
 

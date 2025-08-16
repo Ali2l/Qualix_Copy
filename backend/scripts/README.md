@@ -1,87 +1,103 @@
-# Firestore Seeding Scripts
+# Database Management Scripts
 
-This directory contains scripts for seeding the Firestore database with dummy data for development and testing purposes.
+This directory contains scripts for managing MongoDB databases, tenant provisioning, and seeding with dummy data for development and testing purposes.
 
 ## Available Scripts
 
-### 1. Full Seeding Script (`seed_firestore.py`)
-The comprehensive seeding script with detailed output and verification.
+### 1. Tenant Database Setup (`setup_tenant_dbs.py`)
+Creates tenant databases and sets up the master database with tenant metadata.
 
 ```bash
 cd backend
-python -m scripts.seed_firestore
+python scripts/setup_tenant_dbs.py
 ```
 
 **Features:**
-- Seeds all 5 collections with dummy data
-- Checks for existing documents to avoid duplication
-- Provides detailed progress output
-- Verifies collections after seeding
-- Shows next steps for development
+- Creates master database with tenant registry
+- Sets up tenant databases (tenant1, tenant2, demo)
+- Creates collections and indexes for each tenant
+- Idempotent - safe to run multiple times
 
-### 2. Quick Seeding Script (`quick_seed.py`)
-A simplified version using the SeedService class.
+### 2. Realistic Data Seeding (`seed_dummy_data.py`)
+Seeds tenant databases with realistic dummy data for comprehensive testing.
 
 ```bash
-cd backend
-python -m scripts.quick_seed
+# Seed all tenants
+python scripts/seed_dummy_data.py --reset
+
+# Seed specific tenant
+python scripts/seed_dummy_data.py --tenant demo --reset
 ```
 
 **Features:**
-- Uses the SeedService class
-- Faster execution
-- Shows collection statistics
-- Minimal output
+- Generates realistic projects, user stories, and test cases
+- Configurable data volumes via environment variables
+- Maintains referential integrity between collections
+- Supports different seeding profiles (light, medium, heavy)
 
-### 3. API Endpoints (via admin routes)
-Seed the database via HTTP requests using the admin API endpoints.
+### 3. Tenant Management (via admin API)
+Create and manage tenants via HTTP requests using the admin API endpoints.
 
-**Seed all collections:**
+**Create new tenant with automatic provisioning:**
 ```bash
-curl -X POST "http://localhost:8000/api/v1/admin/seed-database" \
+curl -X POST "http://localhost:8000/api/v1/admin/tenants/" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{
+    "name": "Demo Company",
+    "slug": "demo",
+    "initial_admin_email": "admin@demo.com",
+    "password": "SecurePassword123!",
+    "initial_admin_name": "Demo Admin"
+  }'
+```
+
+**List all tenants:**
+```bash
+curl -X GET "http://localhost:8000/api/v1/admin/tenants/" \
   -H "Authorization: Bearer YOUR_JWT_TOKEN"
 ```
 
-**Seed single collection:**
-```bash
-curl -X POST "http://localhost:8000/api/v1/admin/seed-collection/projects" \
-  -H "Authorization: Bearer YOUR_JWT_TOKEN"
-```
+## Database Architecture
 
-**Get database statistics:**
-```bash
-curl -X GET "http://localhost:8000/api/v1/admin/database-stats" \
-  -H "Authorization: Bearer YOUR_JWT_TOKEN"
-```
+### Master Database (`qualix`)
+- **tenants**: Registry of all tenant organizations with metadata
+- **settings**: Global platform settings
+- **audit_logs**: Platform-wide audit trail
 
-## Seeded Collections
+### Tenant Databases (`{slug}_qualix`)
+Each tenant has a dedicated database with the following collections:
 
-The scripts create the following collections with sample data:
+- **users**: User profiles linked to Firebase Auth UIDs with role assignments
+- **projects**: Project information and metadata
+- **user_stories**: User story details with project relationships  
+- **generated_testcases**: AI-generated and manual test cases with validation status
+- **requests**: Access requests for role assignments and approvals
+- **sprint_mappings**: Sprint planning and mapping data
+- **settings**: Tenant-specific configuration
+- **integrations**: Third-party service integrations
+- **audit_logs**: Tenant-specific audit trail
+- **ai_jobs**: AI processing job queue and status
 
-### 1. `tenants`
-- **Document ID:** `demo_tenant`
-- **Data:** Demo Company with enterprise subscription
-- **Purpose:** Multi-tenant isolation testing
+### Seeding Profiles
 
-### 2. `users`
-- **Document ID:** `demo_user_001`
-- **Data:** QA Engineer user with demo tenant
-- **Purpose:** Authentication and role testing
+**Light Profile** (Development):
+- 3 projects per tenant
+- ~15 user stories per project  
+- ~3 test cases per story
+- ~120-180 total test cases
 
-### 3. `projects`
-- **Document ID:** `demo_project_001`
-- **Data:** E-commerce Platform project
-- **Purpose:** Project management testing
+**Medium Profile** (Default):
+- 5 projects per tenant
+- ~50 user stories per project
+- ~4 test cases per story  
+- ~800-1200 total test cases
 
-### 4. `user-stories`
-- **Document ID:** `demo_story_001`
-- **Data:** User Login Flow story
-- **Purpose:** User story management testing
-
-### 5. `test-cases`
-- **Document ID:** `demo_testcase_001`
-- **Data:** Successful User Login test case
-- **Purpose:** Test case management and AI generation testing
+**Heavy Profile** (Load Testing):
+- 8 projects per tenant
+- ~100 user stories per project
+- ~4 test cases per story
+- ~2500-3500 total test cases
 
 ## Prerequisites
 
@@ -92,16 +108,40 @@ The scripts create the following collections with sample data:
 
 ## Environment Variables
 
-Make sure these environment variables are set:
-
+### Required Configuration
 ```bash
-# Firebase Configuration
+# Firebase Configuration (Authentication only)
 FIREBASE_PROJECT_ID=your-project-id
-GOOGLE_APPLICATION_CREDENTIALS=path/to/service-account.json
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+FIREBASE_CLIENT_EMAIL=your-service-account@your-project.iam.gserviceaccount.com
 
-# Development Mode (optional)
+# MongoDB Configuration
+MONGODB_URI=mongodb://localhost:27017
+
+# Development Mode
 DEVELOPMENT_MODE=true
-FIREBASE_AUTH_EMULATOR_HOST=localhost:9099
+SKIP_AUTH=true
+DEV_DEFAULT_TENANT_SLUG=demo
+```
+
+### Seeding Configuration
+```bash
+# Automatic seeding when creating tenants
+SEED_TENANT_ON_CREATE=true
+SEED_TENANT_PROFILE=medium  # light, medium, heavy
+
+# Fine-tuning seeding volumes
+SEED_PROJECTS_COUNT=5
+SEED_STORIES_PER_PROJECT=50
+SEED_TESTS_PER_STORY=4
+SEED_SPRINTS_PER_PROJECT=3
+
+# Data quality settings
+SEED_VALID_RATE=0.65        # Fraction of test cases marked as valid
+SEED_APPROVED_RATE=0.55     # Fraction of test cases approved
+SEED_CLEANED_RATE=0.6       # Fraction of user stories cleaned
+SEED_DAYS_RANGE=30          # Days back for timestamps
+SEED_RANDOM_SEED=1234       # For deterministic seeding
 ```
 
 ## Usage Examples

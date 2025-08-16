@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { PageContainer } from '@ant-design/pro-components';
 import { 
   Card, 
@@ -25,30 +25,22 @@ import {
   ExperimentOutlined,
   FileTextOutlined,
   RocketOutlined,
-  ReloadOutlined,
   BulbOutlined,
   EyeOutlined
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { userStoriesService } from '../../services/userStories';
-import { projectsService } from '../../services/projects';
-import { useRoleAccess } from '../../hooks/useRoleAccess';
+import TenantSelect from '../../components/admin/TenantSelect';
+import ProjectSelect from '../../components/admin/ProjectSelect';
 
 const { Text, Paragraph } = Typography;
 const { Option } = Select;
 
-// Interfaces
-interface Project {
-  id: string;
-  name: string;
-  description: string;
-}
-
 interface UserStory {
   id: string;
-  summary: string;
+  title: string;
   description: string;
-  status: 'draft' | 'active' | 'completed' | 'archived';
+  status: 'todo' | 'in_progress' | 'done';
   sprint: string;
   release: string;
   projectId: string;
@@ -66,7 +58,7 @@ interface FilterForm {
 }
 
 // API functions using real services
-const fetchUserStories = async (filters: FilterForm): Promise<UserStory[]> => {
+const fetchUserStories = async (filters: FilterForm, tenantSlug?: string): Promise<UserStory[]> => {
   try {
     // Ensure project_id is always provided
     if (!filters.project) {
@@ -85,13 +77,16 @@ const fetchUserStories = async (filters: FilterForm): Promise<UserStory[]> => {
     if (filters.sprint) queryParams.sprint = filters.sprint;
     if (filters.release) queryParams.release = filters.release;
     
-    const response = await userStoriesService.getUserStories(queryParams);
+    const response = await userStoriesService.getUserStories(
+      queryParams,
+      tenantSlug ? { tenantSlug } : undefined
+    );
     
     return (response.data || []).map((story: any) => ({
       id: story.id,
-      summary: story.title,
+      title: story.title,
       description: story.description,
-      status: story.status as 'active' | 'draft' | 'completed',
+      status: story.status as 'todo' | 'in_progress' | 'done',
       sprint: story.sprint,
       release: story.release,
       projectId: story.project_id,
@@ -108,9 +103,12 @@ const fetchUserStories = async (filters: FilterForm): Promise<UserStory[]> => {
   }
 };
 
-const generateTestCases = async (storyId: string): Promise<void> => {
+const generateTestCases = async (storyId: string, tenantSlug?: string): Promise<void> => {
   try {
-    await userStoriesService.regenerateTestCases(storyId);
+    await userStoriesService.regenerateTestCases(
+      storyId,
+      tenantSlug ? { tenantSlug } : undefined
+    );
     message.success(`Test cases generated successfully for ${storyId}`);
   } catch (error) {
     console.error('Error generating test cases:', error);
@@ -121,15 +119,13 @@ const generateTestCases = async (storyId: string): Promise<void> => {
 
 const GenerateTestCasesPage: React.FC = () => {
   const navigate = useNavigate();
-  const { canGenerateTestCases, role } = useRoleAccess();
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [generatingStories, setGeneratingStories] = useState<Set<string>>(new Set());
   const [generatingAll, setGeneratingAll] = useState(false);
   const [userStories, setUserStories] = useState<UserStory[]>([]);
+  const [selectedTenant, setSelectedTenant] = useState<string | undefined>(undefined);
   const [selectedProject, setSelectedProject] = useState<string>('');
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [loadingProjects, setLoadingProjects] = useState(true);
   
   // Modal state
   const [modalVisible, setModalVisible] = useState(false);
@@ -159,23 +155,20 @@ const GenerateTestCasesPage: React.FC = () => {
     }));
   }, [userStories]);
 
-  // Load projects on component mount
-  useEffect(() => {
-    const loadProjects = async () => {
-      try {
-        setLoadingProjects(true);
-        const response = await projectsService.getProjects({ limit: 100 });
-        setProjects(response.data || []);
-      } catch (error) {
-        console.error('Error loading projects:', error);
-        message.error('Failed to load projects');
-      } finally {
-        setLoadingProjects(false);
-      }
-    };
-    
-    loadProjects();
-  }, []);
+  // Handle tenant change - reset dependent fields
+  const handleTenantChange = async (tenant?: string) => {
+    setSelectedTenant(tenant);
+    // Reset project and dependent fields
+    setSelectedProject('');
+    setUserStories([]);
+    form.setFieldsValue({
+      project: undefined,
+      userStoryId: undefined,
+      status: undefined,
+      sprint: undefined,
+      release: undefined,
+    });
+  };
 
   // Handle project change - reset dependent fields
   const handleProjectChange = async (projectId: string) => {
@@ -201,7 +194,7 @@ const GenerateTestCasesPage: React.FC = () => {
       const stories = await fetchUserStories({ 
         project: projectId,
         maxResults: form.getFieldValue('maxResults') || 25 
-      });
+      }, selectedTenant);
       setUserStories(stories);
       
       if (stories.length === 0) {
@@ -235,7 +228,7 @@ const GenerateTestCasesPage: React.FC = () => {
         release: values.release || 'not filtered'
       });
       
-      const stories = await fetchUserStories(values);
+      const stories = await fetchUserStories(values, selectedTenant);
       setUserStories(stories);
       
       if (stories.length === 0) {
@@ -255,7 +248,7 @@ const GenerateTestCasesPage: React.FC = () => {
   const handleGenerateForStory = async (storyId: string) => {
     setGeneratingStories(prev => new Set(prev).add(storyId));
     try {
-      await generateTestCases(storyId);
+      await generateTestCases(storyId, selectedTenant);
       // Navigate to generated test cases page
       navigate(`/generated-testcases?story_id=${storyId}`);
     } catch (error) {
@@ -281,7 +274,7 @@ const GenerateTestCasesPage: React.FC = () => {
     
     setGeneratingFromModal(true);
     try {
-      await generateTestCases(selectedStory.id);
+      await generateTestCases(selectedStory.id, selectedTenant);
       setModalVisible(false);
       // Navigate to generated test cases page
       navigate(`/generated-testcases?story_id=${selectedStory.id}`);
@@ -301,7 +294,7 @@ const GenerateTestCasesPage: React.FC = () => {
 
     setGeneratingAll(true);
     try {
-      await Promise.all(userStories.map(story => generateTestCases(story.id)));
+      await Promise.all(userStories.map(story => generateTestCases(story.id, selectedTenant)));
       message.success(`Generated test cases for all ${userStories.length} stories`);
       // Navigate to generated test cases page with all story IDs
       const storyIds = userStories.map(s => s.id).join(',');
@@ -317,6 +310,7 @@ const GenerateTestCasesPage: React.FC = () => {
   const handleClear = () => {
     setUserStories([]);
     form.resetFields();
+    setSelectedTenant(undefined);
     setSelectedProject('');
     message.info('Results cleared');
   };
@@ -324,10 +318,9 @@ const GenerateTestCasesPage: React.FC = () => {
   // Get status color
   const getStatusColor = (status: string) => {
     const colorMap = {
-      draft: 'orange',
-      active: 'blue',
-      completed: 'green',
-      archived: 'red'
+      todo: 'orange',
+      in_progress: 'blue',
+      done: 'green'
     };
     return colorMap[status as keyof typeof colorMap] || 'default';
   };
@@ -343,30 +336,16 @@ const GenerateTestCasesPage: React.FC = () => {
     return colorMap[priority as keyof typeof colorMap] || 'default';
   };
 
-  // Show access denied if user doesn't have permission
-  if (!canGenerateTestCases()) {
-    return (
-      <PageContainer title="Access Denied">
-        <Alert
-          message="Access Denied"
-          description={`Your current role (${role}) doesn't have permission to generate test cases. You need QA Engineer role or higher.`}
-          type="error"
-          showIcon
-        />
-      </PageContainer>
-    );
-  }
-
   return (
     <PageContainer
-      title="Generate Test Cases"
+      title="AI Test Generation"
       subTitle="Fetch user stories and generate comprehensive test cases using AI"
     >
       {/* Filter Form */}
       <Card title="Filter User Stories" style={{ marginBottom: 24 }}>
         <Form
           form={form}
-          layout="vertical"
+          layout="vertical" style={{ width: '100%' }}
           onFinish={handleFetchStories}
           initialValues={{
             maxResults: 25,
@@ -376,63 +355,33 @@ const GenerateTestCasesPage: React.FC = () => {
             if (changedValues.project !== undefined) {
               handleProjectChange(changedValues.project);
             }
+            if (changedValues.tenant !== undefined) {
+              handleTenantChange(changedValues.tenant);
+            }
           }}
         >
           <Row gutter={[16, 16]}>
-            <Col xs={24} sm={12} md={8}>
+            <Col xs={24} sm={12} md={12} lg={8} xl={6}>
+              <Form.Item
+                name="tenant"
+                label="Tenant"
+                rules={[{ required: true, message: 'Please select a tenant' }]}
+              >
+                <TenantSelect value={selectedTenant} onChange={handleTenantChange} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+
+            <Col xs={24} sm={12} md={12} lg={8} xl={6}>
               <Form.Item
                 name="project"
                 label="Project"
                 rules={[{ required: true, message: 'Please select a project' }]}
               >
-                <Select 
-                  placeholder="Select project" 
-                  loading={loadingProjects} 
-                  disabled={loadingProjects}
-                  showSearch
-                  optionFilterProp="children"
-                >
-                  {projects.map(project => (
-                    <Option key={project.id} value={project.id}>
-                      {project.name}
-                    </Option>
-                  ))}
-                </Select>
+                <ProjectSelect tenantSlug={selectedTenant} value={selectedProject} onChange={handleProjectChange} allowAll={false} disabled={!selectedTenant} style={{ width: '100%' }} />
               </Form.Item>
             </Col>
 
-            <Col xs={24} sm={12} md={8}>
-              <Form.Item
-                name="userStoryId"
-                label="Search by User Story ID"
-              >
-                <Input
-                  placeholder="e.g., US-001"
-                  prefix={<SearchOutlined />}
-                  disabled={!selectedProject}
-                />
-              </Form.Item>
-            </Col>
-
-            <Col xs={24} sm={12} md={8}>
-              <Form.Item
-                name="status"
-                label="Status"
-              >
-                <Select 
-                  placeholder="Select status" 
-                  allowClear 
-                  disabled={!selectedProject}
-                >
-                  <Option value="draft">Draft</Option>
-                  <Option value="active">Active</Option>
-                  <Option value="completed">Completed</Option>
-                  <Option value="archived">Archived</Option>
-                </Select>
-              </Form.Item>
-            </Col>
-
-            <Col xs={24} sm={12} md={8}>
+            <Col xs={24} sm={12} md={12} lg={8} xl={6}>
               <Form.Item
                 name="sprint"
                 label="Sprint"
@@ -442,25 +391,59 @@ const GenerateTestCasesPage: React.FC = () => {
                   allowClear
                   options={availableSprints}
                   disabled={!selectedProject}
+                  style={{ width: '100%' }}
                 />
               </Form.Item>
             </Col>
 
-            <Col xs={24} sm={12} md={8}>
+            <Col xs={24} sm={12} md={12} lg={8} xl={6}>
               <Form.Item
                 name="release"
-                label="Release Version"
+                label="Release"
               >
                 <Select 
                   placeholder="Select release" 
                   allowClear
                   options={availableReleases}
                   disabled={!selectedProject}
+                  style={{ width: '100%' }}
                 />
               </Form.Item>
             </Col>
 
-            <Col xs={24} sm={12} md={8}>
+            <Col xs={24} sm={12} md={12} lg={8} xl={6}>
+              <Form.Item
+                name="status"
+                label="Status"
+              >
+                <Select 
+                  placeholder="Select status" 
+                  allowClear 
+                  disabled={!selectedProject}
+                  style={{ width: '100%' }}
+                >
+                  <Option value="todo">To Do</Option>
+                  <Option value="in_progress">In Progress</Option>
+                  <Option value="done">Done</Option>
+                </Select>
+              </Form.Item>
+            </Col>
+
+            <Col xs={24} sm={12} md={12} lg={8} xl={6}>
+              <Form.Item
+                name="userStoryId"
+                label="User Story ID"
+              >
+                <Input
+                  placeholder="e.g., US-001"
+                  prefix={<SearchOutlined />}
+                  disabled={!selectedProject}
+                  style={{ width: '100%' }}
+                />
+              </Form.Item>
+            </Col>
+
+            <Col xs={24} sm={12} md={12} lg={8} xl={6}>
               <Form.Item
                 name="maxResults"
                 label="Max Results"
@@ -469,35 +452,39 @@ const GenerateTestCasesPage: React.FC = () => {
                 <InputNumber
                   min={1}
                   max={100}
-                  placeholder="10"
+                  placeholder="25"
                   style={{ width: '100%' }}
                 />
               </Form.Item>
             </Col>
           </Row>
 
-          <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-            <Space>
-              <Button 
-                type="primary" 
-                htmlType="submit"
-                icon={<SearchOutlined />}
-                loading={loading}
-                disabled={!selectedProject}
-              >
-                Search
-              </Button>
-              <Button 
-                htmlType="button"
-                icon={<ClearOutlined />} 
-                onClick={handleClear}
-              >
-                Clear
-              </Button>
+          <Row gutter={[16, 16]} style={{ marginTop: 8 }} justify="space-between" align="middle">
+            <Col>
+              <Space>
+                <Button 
+                  type="primary" 
+                  htmlType="submit"
+                  icon={<SearchOutlined />}
+                  loading={loading}
+                  disabled={!selectedProject}
+                >
+                  Search
+                </Button>
+                <Button 
+                  htmlType="button"
+                  icon={<ClearOutlined />} 
+                  onClick={handleClear}
+                >
+                  Clear
+                </Button>
+              </Space>
+            </Col>
+            <Col>
               <Text type="secondary">
-                {!selectedProject ? 'Please select a project first' : ''}
+                {!selectedProject ? 'Please select a tenant and project first' : ''}
               </Text>
-            </Space>
+            </Col>
           </Row>
         </Form>
       </Card>
@@ -519,7 +506,7 @@ const GenerateTestCasesPage: React.FC = () => {
                 onClick={handleGenerateAll}
                 loading={generatingAll}
               >
-                Generate All
+                Generate All with AI
               </Button>
               <Button 
                 icon={<ClearOutlined />}
@@ -549,9 +536,9 @@ const GenerateTestCasesPage: React.FC = () => {
                             strong 
                             style={{ cursor: 'pointer', color: '#1890ff', fontSize: '16px', lineHeight: '22px' }}
                             onClick={() => handleShowStoryDetails(story)}
-                            ellipsis={{ tooltip: story.summary }}
+                            ellipsis={{ tooltip: story.title }}
                           >
-                            {story.summary}
+                            {story.title}
                           </Text>
                         </div>
                         <div>
@@ -585,7 +572,7 @@ const GenerateTestCasesPage: React.FC = () => {
                         loading={generatingStories.has(story.id)}
                         onClick={() => handleGenerateForStory(story.id)}
                       >
-                        Generate Test Cases
+                        Generate with AI
                       </Button>
                     ]}
                   >
@@ -654,7 +641,7 @@ const GenerateTestCasesPage: React.FC = () => {
             description={
               <div style={{ textAlign: 'center' }}>
                 <Text strong style={{ fontSize: '16px', marginBottom: '12px', display: 'block' }}>
-                  Please select a project first
+                  Please select a tenant and project first
                 </Text>
                 <Text type="secondary">
                   User stories will appear here after you select a project and search
@@ -665,7 +652,7 @@ const GenerateTestCasesPage: React.FC = () => {
           />
         </Card>
       )}
-
+      
       {/* Help Section */}
       <Card 
         title={
@@ -730,7 +717,7 @@ const GenerateTestCasesPage: React.FC = () => {
             loading={generatingFromModal}
             onClick={handleGenerateFromModal}
           >
-            Generate Test Cases
+            Generate with AI
           </Button>
         ]}
       >
@@ -749,7 +736,7 @@ const GenerateTestCasesPage: React.FC = () => {
                 />
               </Space>
               <Typography.Title level={4} style={{ marginTop: 8, marginBottom: 0 }}>
-                {selectedStory.summary}
+                {selectedStory.title}
               </Typography.Title>
             </div>
 

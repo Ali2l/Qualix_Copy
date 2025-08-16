@@ -4,19 +4,23 @@ A multi-tenant QA platform for AI-powered test case generation and management wi
 
 ## Overview
 
-Qualix is a modern QA platform that helps teams generate, manage, and approve test cases using AI. Built with a clean monorepo architecture, it provides role-based access control and multi-tenant support for organizations of all sizes.
+Qualix is a modern QA platform that helps teams generate, manage, and approve test cases using AI. Built with a clean monorepo architecture, it provides role-based access control and true multi-tenant isolation using a database-per-tenant model for enterprise-grade security and scalability.
 
 ### Key Features
 
 - **AI-Powered Test Generation**: Generate comprehensive test cases from user stories using local LLM integration (Ollama)
-- **Multi-Tenant Architecture**: Secure tenant isolation with database-per-tenant model
+- **Database-Per-Tenant Architecture**: True tenant isolation with dedicated MongoDB databases for enterprise security
+- **Tenant Management**: Super admin portal for creating tenants with automatic database provisioning and seeding
+- **Logo & Branding**: Tenant-specific logo upload and branding customization with base64 image support
 - **Project Management**: Organize work with projects, user stories, and test cases
 - **User Management & Approval**: Complete user registration, approval, and role assignment workflow
 - **Request Management**: Handle access requests and user approvals with admin oversight
 - **Analytics Dashboard**: Comprehensive metrics and reporting with filtering capabilities
 - **Approval Workflows**: Review and approve AI-generated test cases before execution
+- **Profile Management**: User profile page with password change functionality
+- **Password Security**: Forced password change for new tenant admins with secure authentication flow
 - **Modern Tech Stack**: FastAPI backend with React TypeScript frontend
-- **Hybrid Authentication**: Central login portal with tenant-specific application access
+- **Hybrid Authentication**: Firebase Auth with MongoDB data storage for optimal performance
 
 ### User Roles
 
@@ -45,11 +49,12 @@ Qualix is a modern QA platform that helps teams generate, manage, and approve te
 - **Firebase Auth SDK** - Authentication session management
 
 ### Database & Authentication
-- **MongoDB** - NoSQL document database with database-per-tenant isolation
+- **MongoDB** - NoSQL document database with true database-per-tenant isolation
 - **Firebase Authentication** - JWT tokens with custom claims for role-based access
 - **Role-Based Access Control** - Enforced at both frontend and backend
-- **Hybrid Architecture** - Firebase Auth + MongoDB data storage
-- **Tenant Routing** - Dynamic database connection based on tenant identification
+- **Hybrid Architecture** - Firebase Auth + MongoDB data storage for optimal performance
+- **Tenant Routing** - Dynamic database connection with automatic tenant context resolution
+- **Automatic Provisioning** - New tenant databases created and seeded automatically
 
 ## Project Structure
 
@@ -67,6 +72,11 @@ qualix/
 ├── frontend/               # React TypeScript frontend
 │   ├── src/
 │   │   ├── pages/          # Route-based page components
+│   │   │   ├── admin/      # Admin pages (tenant management, user approval)
+│   │   │   ├── profile/    # User profile and password change
+│   │   │   ├── projects/   # Project management pages
+│   │   │   ├── dashboard/  # Analytics and metrics
+│   │   │   └── ...         # Other feature pages
 │   │   ├── components/     # Reusable UI components
 │   │   ├── services/       # API client functions
 │   │   ├── firebase.ts     # Firebase configuration
@@ -171,6 +181,19 @@ The frontend application will be available at http://localhost:3000
 - **Frontend**: Use React functional components with TypeScript, organized by pages and reusable components
 - **API Design**: RESTful endpoints with consistent naming and response formats
 - **Database**: MongoDB with database-per-tenant model for strong isolation
+
+### Recent Feature Additions
+
+#### Tenant Management System
+- **Admin UI**: Complete tenant creation and management interface for super admins
+- **Logo Upload**: Base64 image upload with 300KB size limit and MIME type validation
+- **Automatic Provisioning**: Database creation, user setup, and template cloning
+- **Onboarding URLs**: Production and local development access URLs generated automatically
+
+#### Profile Management
+- **User Profile Page**: Display user information, role details, and account status
+- **Password Change**: Secure password update flow with Firebase re-authentication
+- **Security Enhancement**: Forced password change requirement for new tenant admins
 
 ### Development Environment Setup
 
@@ -351,7 +374,7 @@ Each tenant has its own dedicated MongoDB database with the following collection
 - `sprint_mappings` - Sprint planning and mapping data
 - `releases` - Release version information
 
-A master database stores tenant metadata (name, subdomain, connection details, status).
+A master database (`qualix`) stores tenant metadata (name, subdomain, connection details, status, logos).
 
 **Database Management:**
 ```bash
@@ -362,8 +385,14 @@ source venv/bin/activate
 # Start MongoDB (macOS with Homebrew)
 brew services start mongodb-community
 
-# Clean and regenerate all data with proper relationships
-python clean_and_regenerate_data.py
+# Set up tenant databases with automatic seeding
+python scripts/setup_tenant_dbs.py
+
+# Seed realistic dummy data for all tenants
+python scripts/seed_dummy_data.py --reset
+
+# Seed specific tenant only
+python scripts/seed_dummy_data.py --tenant demo --reset
 
 # Set user claims for Firebase authentication
 python scripts/set_user_claims.py set user@example.com super_admin tenant-001
@@ -576,6 +605,7 @@ Backend API (FastAPI)
 
 ### Core Documentation
 - **[API Documentation](API_DOCUMENTATION.md)** - Complete API reference with examples
+- **[Tenant Management Guide](TENANT_MANAGEMENT.md)** - Multi-tenant architecture and tenant administration
 - **[User Management Guide](USER_MANAGEMENT.md)** - User registration, approval, and role management
 - **[Roles & Permissions](roles_and_permissions.md)** - Detailed RBAC matrix and permissions
 - **[Tech Stack Overview](tech_stack_readme.md)** - Technology choices and architecture

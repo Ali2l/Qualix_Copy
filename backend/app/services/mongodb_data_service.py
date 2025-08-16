@@ -4,6 +4,7 @@ from typing import List, Dict, Any, Optional
 from fastapi import HTTPException, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 import logging
+from app.db.tenant_router import tenant_router
 
 logger = logging.getLogger(__name__)
 
@@ -16,12 +17,15 @@ class MongoDBDataService:
     
     async def _get_db_from_request(self, request: Request) -> AsyncIOMotorDatabase:
         """Get tenant database instance from request."""
-        return request.state.db
+        # Use centralized tenant router for consistent behavior and better error messages
+        return await tenant_router.get_tenant_db_from_request(request)
     
     async def get_projects(self, request: Request, limit: int = 50) -> List[Dict[str, Any]]:
         """Get projects for the current tenant."""
         try:
             db = await self._get_db_from_request(request)
+            tenant_slug = getattr(getattr(request.state, "tenant_info", {}), "get", lambda *_: None)("slug") if hasattr(request.state, "tenant_info") else None
+            logger.info(f"[Projects] tenant={tenant_slug} db={getattr(db, 'name', '?')} limit={limit}")
             
             # No need for tenant_id filter as we're using the tenant-specific database
             query_filter = {}
@@ -56,6 +60,10 @@ class MongoDBDataService:
         """Get user stories for the current tenant with optional filters."""
         try:
             db = await self._get_db_from_request(request)
+            tenant_slug = getattr(getattr(request.state, "tenant_info", {}), "get", lambda *_: None)("slug") if hasattr(request.state, "tenant_info") else None
+            logger.info(
+                f"[UserStories] tenant={tenant_slug} db={getattr(db, 'name', '?')} project_id={project_id} status={status} sprint={sprint} release={release} limit={limit}"
+            )
             
             # Build query filter (no tenant_id needed with DB-per-tenant)
             query_filter = {}
@@ -116,6 +124,8 @@ class MongoDBDataService:
         """Get requests for the current tenant."""
         try:
             db = await self._get_db_from_request(request)
+            tenant_slug = getattr(getattr(request.state, "tenant_info", {}), "get", lambda *_: None)("slug") if hasattr(request.state, "tenant_info") else None
+            logger.info(f"[Requests] tenant={tenant_slug} db={getattr(db, 'name', '?')} limit={limit}")
             
             # No need for tenant_id filter with DB-per-tenant
             query_filter = {}
@@ -125,8 +135,8 @@ class MongoDBDataService:
             requests = await cursor.to_list(length=limit)
             
             # Convert MongoDB _id to id for compatibility
-            for request in requests:
-                request["id"] = str(request.pop("_id", ""))
+            for req in requests:
+                req["id"] = str(req.pop("_id", ""))
             
             return requests
             
@@ -141,6 +151,8 @@ class MongoDBDataService:
         """Get dashboard statistics for the current tenant."""
         try:
             db = await self._get_db_from_request(request)
+            tenant_slug = getattr(getattr(request.state, "tenant_info", {}), "get", lambda *_: None)("slug") if hasattr(request.state, "tenant_info") else None
+            logger.info(f"[DataStats] tenant={tenant_slug} db={getattr(db, 'name', '?')}")
             
             # No need for tenant_id filter with DB-per-tenant
             query_filter = {}
@@ -167,6 +179,9 @@ class MongoDBDataService:
             approval_rate = 0.0
             if testcases_count > 0:
                 approval_rate = (approved_count / testcases_count) * 100
+            logger.info(
+                f"[DataStats] totals projects={projects_count} stories={stories_count} testcases={testcases_count} valid={valid_count} approved={approved_count} sprints={sprints_count}"
+            )
             
             return {
                 "totalProjects": projects_count,

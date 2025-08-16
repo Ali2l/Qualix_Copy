@@ -176,6 +176,15 @@ python clean_and_regenerate_data.py
 # Verify MongoDB integration
 python verify_mongodb_integration.py
 
+# Set up tenant databases with automatic seeding
+python scripts/setup_tenant_dbs.py
+
+# Seed realistic dummy data for all tenants
+python scripts/seed_dummy_data.py --reset
+
+# Seed specific tenant only
+python scripts/seed_dummy_data.py --tenant demo --reset
+
 # Set Firebase user claims (authentication only)
 python scripts/set_user_claims.py set user@example.com super_admin tenant-001
 python scripts/set_user_claims.py get user@example.com
@@ -188,6 +197,32 @@ python scripts/setup_summary.py
 python scripts/dev_helper.py setup
 python scripts/dev_helper.py seed
 python scripts/dev_helper.py test
+```
+
+#### Tenant Management Operations
+```bash
+# Create new tenant via API (requires super_admin JWT token)
+curl -X POST "http://localhost:8000/api/v1/admin/tenants/" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{
+    "name": "Demo Company",
+    "slug": "demo",
+    "initial_admin_email": "admin@demo.com",
+    "password": "SecurePassword123!",
+    "initial_admin_name": "Demo Admin"
+  }'
+
+# List all tenants
+curl -X GET "http://localhost:8000/api/v1/admin/tenants/" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+
+# The tenant creation process automatically:
+# - Creates dedicated MongoDB database (demo_qualix)
+# - Provisions collections and indexes
+# - Creates Firebase user with tenant_admin role
+# - Sets require_password_change flag for security
+# - Provides onboarding URLs for both production and local development
 ```
 
 ### Project Structure
@@ -209,6 +244,7 @@ backend/
 │   │   ├── test_cases.py  # Test case management
 │   │   ├── ai.py          # AI test generation endpoints
 │   │   ├── admin.py       # Admin and seeding endpoints
+│   │   ├── admin_tenants.py # Tenant management endpoints (super admin)
 │   │   ├── auth_api.py    # Authentication and user claims management
 │   │   ├── users_api.py   # User profile management
 │   │   ├── requests_api.py # Access request management
@@ -241,7 +277,9 @@ backend/
 │   │   ├── mongodb_user_service.py # MongoDB user management
 │   │   ├── mongodb_request_service.py # MongoDB request handling
 │   │   ├── mongodb_test_case_service.py # MongoDB test case operations
-│   │   └── mongodb_ai_service.py # MongoDB AI integration
+│   │   ├── mongodb_ai_service.py # MongoDB AI integration
+│   │   ├── mongodb_seed_service.py # MongoDB tenant seeding service
+│   │   └── tenant_provisioner.py # Tenant database provisioning and template cloning
 │   ├── middleware/        # Request/response middleware
 │   │   ├── __init__.py
 │   │   ├── auth_middleware.py # JWT token validation
@@ -299,6 +337,63 @@ Once the server is running, you can access:
 - **Swagger UI**: http://localhost:8000/docs
 - **ReDoc**: http://localhost:8000/redoc
 - **OpenAPI JSON**: http://localhost:8000/openapi.json
+
+### Key API Endpoints
+
+#### Authentication & User Management
+- `POST /api/v1/auth/set-role` - Set Firebase custom claims for users (super admin only)
+- `GET /api/v1/auth/verify-claims/{uid}` - Verify user's Firebase custom claims
+- `GET /api/v1/auth/me` - Get current authenticated user info and claims
+- `POST /api/v1/auth/password-change/complete` - Clear password change requirement flag
+- `POST /api/v1/users/profile` - Create user profile
+- `GET /api/v1/users/profile/{uid}` - Get user profile by UID
+- `PUT /api/v1/users/{uid}/status` - Update user status (approve/reject)
+- `POST /api/v1/users/{uid}/approve` - Approve user and set Firebase claims
+- `GET /api/v1/users/pending` - List pending users (super admin only)
+- `GET /api/v1/users/` - List all users (super admin only)
+- `DELETE /api/v1/users/{uid}` - Delete user profile
+
+#### Tenant Management (Super Admin Only)
+- `POST /api/v1/admin/tenants/` - Create new tenant with automatic provisioning
+- `GET /api/v1/admin/tenants/` - List all tenants with metadata and URLs
+
+#### Request Management
+- `GET /api/v1/requests` - List access requests with filtering
+- `GET /api/v1/requests/counts` - Get request counts by status
+- `PUT /api/v1/requests/{id}/status` - Update request status (approve/reject)
+- `PATCH /api/v1/requests/{id}` - Update request status via PATCH
+
+#### Dashboard & Analytics
+- `GET /api/v1/dashboard/stats` - Get dashboard statistics
+- `GET /api/v1/dashboard/metrics` - Get comprehensive dashboard metrics with filtering
+
+#### Projects
+- `GET /api/v1/projects` - List user's projects
+- `POST /api/v1/projects` - Create new project
+- `GET /api/v1/projects/{id}` - Get project details
+- `PUT /api/v1/projects/{id}` - Update project
+- `DELETE /api/v1/projects/{id}` - Delete project
+- `GET /api/v1/projects-simple` - Simplified project listing
+
+#### User Stories
+- `GET /api/v1/user-stories` - List user stories with filtering
+- `GET /api/v1/user-stories/{id}` - Get specific user story
+- `GET /api/v1/user-stories/project/{project_id}` - Get stories by project
+- `DELETE /api/v1/user-stories/{id}` - Delete user story and associated test cases
+
+#### Test Cases
+- `GET /api/v1/test-cases` - List test cases with filtering
+- `GET /api/v1/test-cases/{id}` - Get specific test case
+- `POST /api/v1/test-cases` - Create test case
+- `PUT /api/v1/test-cases/{id}` - Update test case
+- `PUT /api/v1/test-cases/{id}/status` - Update test case status
+- `DELETE /api/v1/test-cases/{id}` - Delete test case
+- `POST /api/v1/ai/generate-testcases` - Generate test cases with AI
+
+#### Development & Testing
+- `GET /api/v1/test/ping` - Simple health check endpoint
+- `GET /api/v1/test/firebase-test` - Test Firebase connection
+- `GET /api/v1/mock/*` - Mock API endpoints for development
 
 ### Key Dependencies
 

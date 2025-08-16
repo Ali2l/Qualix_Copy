@@ -1,206 +1,220 @@
 import React from 'react';
 import { PageContainer } from '@ant-design/pro-components';
-import { Card, Row, Col, Statistic, Table, Tag, Space } from 'antd';
-import { UserOutlined, ProjectOutlined, FileTextOutlined, CheckSquareOutlined } from '@ant-design/icons';
+import { Card, Row, Col, Statistic, Space, Skeleton, Empty } from 'antd';
 import { useAuth } from '../../contexts/AuthContext';
-
-// Mock data for admin dashboard
-const mockStats = {
-  totalUsers: 45,
-  totalProjects: 12,
-  totalStories: 89,
-  totalTestCases: 234,
-  pendingTestCases: 23,
-  approvedTestCases: 189
-};
-
-const mockRecentActivity = [
-  {
-    id: '1',
-    action: 'User Created',
-    user: 'john.doe@company.com',
-    details: 'New QA Engineer added to E-commerce team',
-    timestamp: '2024-01-25 14:30',
-    type: 'user'
-  },
-  {
-    id: '2',
-    action: 'Project Created',
-    user: 'jane.smith@company.com',
-    details: 'Mobile App Testing project initialized',
-    timestamp: '2024-01-25 13:15',
-    type: 'project'
-  },
-  {
-    id: '3',
-    action: 'Test Cases Approved',
-    user: 'mike.wilson@company.com',
-    details: '15 test cases approved for User Registration story',
-    timestamp: '2024-01-25 11:45',
-    type: 'testcase'
-  }
-];
+import { useSearchParams } from 'react-router-dom';
+import TenantSelect from '../../components/admin/TenantSelect';
+import ProjectSelect from '../../components/admin/ProjectSelect';
+import ReleaseSelect from '../../components/admin/ReleaseSelect';
+import { useDashboardMetrics } from '../../hooks/queries/useDashboard';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  LineChart,
+  Line,
+  PieChart,
+  Pie,
+  Cell,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+} from 'recharts';
 
 const AdminDashboardPage: React.FC = () => {
-  const { currentUser, hasRole } = useAuth();
+  const { currentUser } = useAuth();
 
-  const activityColumns = [
-    {
-      title: 'Action',
-      dataIndex: 'action',
-      key: 'action',
-      render: (text: string, record: any) => (
-        <Space>
-          <Tag color={
-            record.type === 'user' ? 'blue' : 
-            record.type === 'project' ? 'green' : 
-            'orange'
-          }>
-            {text}
-          </Tag>
-        </Space>
-      )
-    },
-    {
-      title: 'User',
-      dataIndex: 'user',
-      key: 'user'
-    },
-    {
-      title: 'Details',
-      dataIndex: 'details',
-      key: 'details'
-    },
-    {
-      title: 'Timestamp',
-      dataIndex: 'timestamp',
-      key: 'timestamp'
-    }
-  ];
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tenant = searchParams.get('tenant') || undefined;
+  const project = searchParams.get('project') || 'all';
+  const release = searchParams.get('release') || 'all';
+
+  const updateParams = (next: Record<string, string | undefined>) => {
+    const newParams = new URLSearchParams(searchParams);
+    Object.entries(next).forEach(([k, v]) => {
+      if (!v) newParams.delete(k);
+      else newParams.set(k, v);
+    });
+    setSearchParams(newParams);
+  };
+
+  const { data, isLoading } = useDashboardMetrics({ tenantSlug: tenant, projectId: project, releaseId: release });
+  const stats = data?.stats || {
+    totalProjects: 0,
+    rawUserStories: 0,
+    cleanedUserStories: 0,
+    generatedTestCases: 0,
+    validTestCases: 0,
+    invalidTestCases: 0,
+    sprintMappings: 0,
+    approvalRate: 0,
+  };
+  const charts = data?.charts || {
+    testCaseStatus: [],
+    approvalRate: [
+      { name: 'Approved', value: 0, color: '#52c41a' },
+      { name: 'Unapproved', value: 100, color: '#ff4d4f' },
+    ],
+    timeSeries: [],
+  };
 
   return (
     <PageContainer
-      title="Administration Dashboard"
-      subTitle={`Welcome, ${currentUser?.email} (${currentUser?.role})`}
+      title="Super Admin Dashboard"
+      subTitle={`Welcome, ${currentUser?.email}`}
     >
       <Space direction="vertical" size="large" style={{ width: '100%' }}>
-        {/* Statistics Overview */}
-        <Row gutter={[16, 16]}>
-          <Col span={6}>
-            <Card>
-              <Statistic
-                title="Total Users"
-                value={mockStats.totalUsers}
-                prefix={<UserOutlined />}
-                valueStyle={{ color: '#1890ff' }}
-              />
-            </Card>
-          </Col>
-          <Col span={6}>
-            <Card>
-              <Statistic
-                title="Active Projects"
-                value={mockStats.totalProjects}
-                prefix={<ProjectOutlined />}
-                valueStyle={{ color: '#52c41a' }}
-              />
-            </Card>
-          </Col>
-          <Col span={6}>
-            <Card>
-              <Statistic
-                title="User Stories"
-                value={mockStats.totalStories}
-                prefix={<FileTextOutlined />}
-                valueStyle={{ color: '#722ed1' }}
-              />
-            </Card>
-          </Col>
-          <Col span={6}>
-            <Card>
-              <Statistic
-                title="Test Cases"
-                value={mockStats.totalTestCases}
-                prefix={<CheckSquareOutlined />}
-                valueStyle={{ color: '#fa8c16' }}
-              />
-            </Card>
-          </Col>
-        </Row>
-
-        {/* Test Case Status Overview */}
-        <Row gutter={[16, 16]}>
-          <Col span={12}>
-            <Card title="Test Case Status">
-              <Row gutter={16}>
-                <Col span={12}>
-                  <Statistic
-                    title="Pending Review"
-                    value={mockStats.pendingTestCases}
-                    valueStyle={{ color: '#fa8c16' }}
-                  />
-                </Col>
-                <Col span={12}>
-                  <Statistic
-                    title="Approved"
-                    value={mockStats.approvedTestCases}
-                    valueStyle={{ color: '#52c41a' }}
-                  />
-                </Col>
-              </Row>
-            </Card>
-          </Col>
-          <Col span={12}>
-            <Card title="System Health">
-              <Row gutter={16}>
-                <Col span={12}>
-                  <Statistic
-                    title="AI Service"
-                    value="Online"
-                    valueStyle={{ color: '#52c41a' }}
-                  />
-                </Col>
-                <Col span={12}>
-                  <Statistic
-                    title="Database"
-                    value="Healthy"
-                    valueStyle={{ color: '#52c41a' }}
-                  />
-                </Col>
-              </Row>
-            </Card>
-          </Col>
-        </Row>
-
-        {/* Recent Activity */}
-        <Card title="Recent Activity">
-          <Table
-            columns={activityColumns}
-            dataSource={mockRecentActivity}
-            rowKey="id"
-            pagination={false}
-            size="small"
+        {/* Sticky Filter Bar */}
+        <Card
+          style={{ position: 'sticky', top: 0, zIndex: 1 }}
+          bodyStyle={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}
+        >
+          <TenantSelect
+            value={tenant}
+            onChange={(v) => updateParams({ tenant: v || undefined, project: 'all', release: 'all' })}
+          />
+          <ProjectSelect
+            tenantSlug={tenant}
+            value={project}
+            onChange={(v) => updateParams({ project: v, release: 'all' })}
+            disabled={!tenant}
+          />
+          <ReleaseSelect
+            tenantSlug={tenant}
+            projectId={project}
+            value={release}
+            onChange={(v) => updateParams({ release: v })}
+            disabled={!tenant || !project}
           />
         </Card>
 
-        {/* Quick Actions */}
-        {hasRole('super_admin') && (
-          <Card title="Quick Actions">
-            <Space wrap>
-              <a onClick={() => console.log('Navigate to user management')}>
-                Manage Users
-              </a>
-              <a onClick={() => console.log('Navigate to tenant management')}>
-                Manage Tenants
-              </a>
-              <a onClick={() => console.log('View system logs')}>
-                View System Logs
-              </a>
-              <a onClick={() => console.log('Configure AI settings')}>
-                AI Configuration
-              </a>
-            </Space>
+        {/* Empty state if no tenant selected */}
+        {!tenant ? (
+          <Card>
+            <Empty description="Select a tenant to view metrics" />
           </Card>
+        ) : (
+          <>
+            {/* KPI Cards */}
+            <Row gutter={[16, 16]}>
+              <Col xs={12} sm={8} md={6} lg={6}>
+                <Card><Skeleton loading={isLoading} active paragraph={false}>
+                  <Statistic title="Projects" value={stats.totalProjects} valueStyle={{ color: '#1890ff' }} />
+                </Skeleton></Card>
+              </Col>
+              <Col xs={12} sm={8} md={6} lg={6}>
+                <Card><Skeleton loading={isLoading} active paragraph={false}>
+                  <Statistic title="Raw User Stories" value={stats.rawUserStories} valueStyle={{ color: '#722ed1' }} />
+                </Skeleton></Card>
+              </Col>
+              <Col xs={12} sm={8} md={6} lg={6}>
+                <Card><Skeleton loading={isLoading} active paragraph={false}>
+                  <Statistic title="Cleaned Stories" value={stats.cleanedUserStories} />
+                </Skeleton></Card>
+              </Col>
+              <Col xs={12} sm={8} md={6} lg={6}>
+                <Card><Skeleton loading={isLoading} active paragraph={false}>
+                  <Statistic title="Generated Test Cases" value={stats.generatedTestCases} valueStyle={{ color: '#fa8c16' }} />
+                </Skeleton></Card>
+              </Col>
+              <Col xs={12} sm={8} md={6} lg={6}>
+                <Card><Skeleton loading={isLoading} active paragraph={false}>
+                  <Statistic title="Valid Test Cases" value={stats.validTestCases} valueStyle={{ color: '#52c41a' }} />
+                </Skeleton></Card>
+              </Col>
+              <Col xs={12} sm={8} md={6} lg={6}>
+                <Card><Skeleton loading={isLoading} active paragraph={false}>
+                  <Statistic title="Invalid Test Cases" value={stats.invalidTestCases} valueStyle={{ color: '#ff4d4f' }} />
+                </Skeleton></Card>
+              </Col>
+              <Col xs={12} sm={8} md={6} lg={6}>
+                <Card><Skeleton loading={isLoading} active paragraph={false}>
+                  <Statistic title="Sprint Mappings" value={stats.sprintMappings} />
+                </Skeleton></Card>
+              </Col>
+              <Col xs={12} sm={8} md={6} lg={6}>
+                <Card><Skeleton loading={isLoading} active paragraph={false}>
+                  <Statistic title="Approval Rate" value={stats.approvalRate} suffix="%" />
+                </Skeleton></Card>
+              </Col>
+            </Row>
+
+            {/* Charts */}
+            <Row gutter={[16, 16]}>
+              <Col xs={24} lg={12}>
+                <Card title="Test Case Status">
+                  <Skeleton loading={isLoading} active>
+                    {charts.testCaseStatus.length === 0 ? (
+                      <Empty />
+                    ) : (
+                      <div style={{ width: '100%', height: 260 }}>
+                        <ResponsiveContainer>
+                          <BarChart data={charts.testCaseStatus}>
+                            <CartesianGrid strokeDasharray="3 3" />
+                            <XAxis dataKey="name" />
+                            <YAxis />
+                            <Tooltip />
+                            <Legend />
+                            <Bar dataKey="valid" stackId="a" fill="#52c41a" name="Valid" />
+                            <Bar dataKey="invalid" stackId="a" fill="#ff4d4f" name="Invalid" />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    )}
+                  </Skeleton>
+                </Card>
+              </Col>
+              <Col xs={24} lg={12}>
+                <Card title="Approval Rate">
+                  <Skeleton loading={isLoading} active>
+                    {charts.approvalRate.length === 0 ? (
+                      <Empty />
+                    ) : (
+                      <div style={{ width: '100%', height: 260 }}>
+                        <ResponsiveContainer>
+                          <PieChart>
+                            <Pie data={charts.approvalRate} dataKey="value" nameKey="name" outerRadius={100} label>
+                              {charts.approvalRate.map((entry, index) => (
+                                <Cell key={`cell-${index}`} fill={entry.color} />
+                              ))}
+                            </Pie>
+                            <Tooltip />
+                            <Legend />
+                          </PieChart>
+                        </ResponsiveContainer>
+                      </div>
+                    )}
+                  </Skeleton>
+                </Card>
+              </Col>
+            </Row>
+            <Row gutter={[16, 16]}>
+              <Col span={24}>
+                <Card title="Generated Test Cases Over Time">
+                  <Skeleton loading={isLoading} active>
+                    {charts.timeSeries.length === 0 ? (
+                      <Empty />
+                    ) : (
+                      <div style={{ width: '100%', height: 280 }}>
+                        <ResponsiveContainer>
+                          <LineChart data={charts.timeSeries}>
+                            <CartesianGrid strokeDasharray="3 3" />
+                            <XAxis dataKey="date" />
+                            <YAxis />
+                            <Tooltip />
+                            <Legend />
+                            <Line type="monotone" dataKey="testCases" stroke="#1890ff" name="Test Cases" />
+                          </LineChart>
+                        </ResponsiveContainer>
+                      </div>
+                    )}
+                  </Skeleton>
+                </Card>
+              </Col>
+            </Row>
+          </>
         )}
       </Space>
     </PageContainer>

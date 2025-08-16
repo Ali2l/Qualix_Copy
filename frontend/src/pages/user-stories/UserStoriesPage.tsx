@@ -15,7 +15,8 @@ import {
   Modal,
   Badge,
   Divider,
-  Empty
+  Empty,
+  Form
 } from 'antd';
 import {
   EyeOutlined,
@@ -28,27 +29,24 @@ import {
   InfoCircleOutlined
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
 import { userStoriesService } from '../../services/userStories';
 import { projectsService } from '../../services/projects';
 import { testCasesService } from '../../services/testcases';
 import { useRoleAccess } from '../../hooks/useRoleAccess';
+import TenantSelect from '../../components/admin/TenantSelect';
+import ProjectSelect from '../../components/admin/ProjectSelect';
+import StoryDetailsDrawer from '../../components/user-stories/StoryDetailsDrawer';
 
-const { Option } = Select;
 const { Paragraph, Text } = Typography;
 const { confirm } = Modal;
 
 // Interfaces
-interface Project {
-  id: string;
-  name: string;
-}
 
 interface UserStory {
   id: string;
-  summary: string;
+  title: string;
   description: string;
-  status: 'draft' | 'active' | 'completed' | 'archived';
+  status: 'todo' | 'in_progress' | 'done';
   priority: 'low' | 'medium' | 'high' | 'critical';
   sprint: string;
   release: string;
@@ -67,7 +65,7 @@ interface SearchFilters {
 }
 
 // API functions using real services
-const fetchUserStories = async (filters: SearchFilters): Promise<UserStory[]> => {
+const fetchUserStories = async (filters: SearchFilters, tenantSlug?: string): Promise<UserStory[]> => {
   try {
     // Ensure project is defined before making the API call
     if (!filters.project) {
@@ -81,16 +79,14 @@ const fetchUserStories = async (filters: SearchFilters): Promise<UserStory[]> =>
       sprint: filters.sprint,
       release: filters.release,
       limit: 100
-    });
+    }, tenantSlug ? { tenantSlug } : undefined);
 
     // Transform API response to match component interface
     return (response.data || []).map((story: any) => ({
       id: story.id,
-      summary: story.title,
+      title: story.title,
       description: story.description,
-      status: story.status === 'done' ? 'completed' :
-        story.status === 'in_progress' ? 'active' :
-          story.status === 'todo' ? 'draft' : 'active',
+      status: story.status,
       priority: story.priority,
       sprint: story.sprint,
       release: story.release,
@@ -109,9 +105,9 @@ const fetchUserStories = async (filters: SearchFilters): Promise<UserStory[]> =>
   }
 };
 
-const regenerateTestCases = async (storyId: string): Promise<void> => {
+const regenerateTestCases = async (storyId: string, tenantSlug?: string): Promise<void> => {
   try {
-    await userStoriesService.regenerateTestCases(storyId);
+    await userStoriesService.regenerateTestCases(storyId, tenantSlug ? { tenantSlug } : undefined);
     message.success(`Test cases regenerated for ${storyId}`);
   } catch (error) {
     console.error('Error regenerating test cases:', error);
@@ -120,9 +116,9 @@ const regenerateTestCases = async (storyId: string): Promise<void> => {
   }
 };
 
-const deleteUserStory = async (storyId: string): Promise<void> => {
+const deleteUserStory = async (storyId: string, tenantSlug?: string): Promise<void> => {
   try {
-    await userStoriesService.deleteUserStory(storyId);
+    await userStoriesService.deleteUserStory(storyId, tenantSlug ? { tenantSlug } : undefined);
     message.success(`User story ${storyId} deleted successfully`);
   } catch (error) {
     console.error('Error deleting user story:', error);
@@ -133,14 +129,13 @@ const deleteUserStory = async (storyId: string): Promise<void> => {
 
 const UserStoriesPage: React.FC = () => {
   const navigate = useNavigate();
-  const { currentUser } = useAuth();
-  const { canDeleteResources, canApproveTestCases } = useRoleAccess();
+  const { canDeleteResources, canGenerateTestCases, isSuperAdmin } = useRoleAccess();
   const [loading, setLoading] = useState(false);
   const [userStories, setUserStories] = useState<UserStory[]>([]);
   const [regeneratingStories, setRegeneratingStories] = useState<Set<string>>(new Set());
   const [deletingStories, setDeletingStories] = useState<Set<string>>(new Set());
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [loadingProjects, setLoadingProjects] = useState(true);
+  const [selectedTenant, setSelectedTenant] = useState<string | undefined>(undefined);
+  const [selectedProjectName, setSelectedProjectName] = useState<string>('');
 
   // Filter states
   const [selectedProject, setSelectedProject] = useState<string>('');
@@ -148,12 +143,40 @@ const UserStoriesPage: React.FC = () => {
   const [selectedSprint, setSelectedSprint] = useState<string>('');
   const [selectedRelease, setSelectedRelease] = useState<string>('');
 
-  // Modal states
-  const [detailsModalVisible, setDetailsModalVisible] = useState(false);
+  // Drawer/Modal states
+  const [detailsDrawerOpen, setDetailsDrawerOpen] = useState(false);
   const [testCasesModalVisible, setTestCasesModalVisible] = useState(false);
   const [selectedStory, setSelectedStory] = useState<UserStory | null>(null);
   const [storyTestCases, setStoryTestCases] = useState<any[]>([]);
   const [loadingTestCases, setLoadingTestCases] = useState(false);
+  const [generatingFromDrawer, setGeneratingFromDrawer] = useState(false);
+  const [form] = Form.useForm();
+
+  // Helper to derive tenant slug from location (for non-super admins)
+  const getTenantSlugFromLocation = (): string | undefined => {
+    try {
+      const { hostname, href } = window.location;
+      if (hostname && hostname !== 'localhost' && hostname !== '127.0.0.1' && hostname.includes('.')) {
+        const first = hostname.split('.')[0];
+        if (first && first !== 'login' && first !== 'admin') {
+          return first;
+        }
+      }
+      const url = new URL(href);
+      const qp = url.searchParams.get('tenant');
+      return qp || undefined;
+    } catch (e) {
+      return undefined;
+    }
+  };
+
+  // Initialize tenant for non-super admin users from URL/subdomain
+  useEffect(() => {
+    if (!isSuperAdmin()) {
+      const slug = getTenantSlugFromLocation();
+      setSelectedTenant(slug);
+    }
+  }, [isSuperAdmin]);
 
   // Get unique sprints and releases from user stories data
   const availableSprints = useMemo(() => {
@@ -178,32 +201,13 @@ const UserStoriesPage: React.FC = () => {
     }));
   }, [userStories]);
 
-  // Load projects on component mount
-  useEffect(() => {
-    const loadProjects = async () => {
-      try {
-        setLoadingProjects(true);
-        const response = await projectsService.getProjects({ limit: 100 });
-        setProjects(response.data || []);
-      } catch (error) {
-        console.error('Error loading projects:', error);
-        message.error('Failed to load projects');
-      } finally {
-        setLoadingProjects(false);
-      }
-    };
+  // Projects are loaded via ProjectSelect when tenant is selected.
 
-    loadProjects();
-  }, []);
-
-  // Load initial data
-  useEffect(() => {
-    handleSearch();
-  }, []);
+  // Removed initial auto-search to avoid unnecessary fetch and fix lint dependency warning
 
   // Permission checks using role access hook
   const canRegenerate = () => {
-    return canApproveTestCases(); // project_manager and above can regenerate
+    return canGenerateTestCases(); // qa_engineer and above can generate/regenerate
   };
 
   const canDelete = () => {
@@ -221,7 +225,7 @@ const UserStoriesPage: React.FC = () => {
         release: selectedRelease || undefined
       };
 
-      const stories = await fetchUserStories(filters);
+      const stories = await fetchUserStories(filters, selectedTenant);
       setUserStories(stories);
 
       if (stories.length === 0) {
@@ -239,7 +243,7 @@ const UserStoriesPage: React.FC = () => {
   const handleRegenerate = async (storyId: string) => {
     setRegeneratingStories(prev => new Set(prev).add(storyId));
     try {
-      await regenerateTestCases(storyId);
+      await regenerateTestCases(storyId, selectedTenant);
       // Update test cases count in the story
       setUserStories(prev => prev.map(story =>
         story.id === storyId
@@ -265,7 +269,7 @@ const UserStoriesPage: React.FC = () => {
       content: (
         <div>
           <p>Are you sure you want to delete this user story?</p>
-          <p><strong>{story.id}: {story.summary}</strong></p>
+          <p><strong>{story.id}: {story.title}</strong></p>
           <p>This action cannot be undone and will also delete all associated test cases.</p>
         </div>
       ),
@@ -275,7 +279,7 @@ const UserStoriesPage: React.FC = () => {
       onOk: async () => {
         setDeletingStories(prev => new Set(prev).add(story.id));
         try {
-          await deleteUserStory(story.id);
+          await deleteUserStory(story.id, selectedTenant);
           setUserStories(prev => prev.filter(s => s.id !== story.id));
         } catch (error) {
           message.error(`Failed to delete user story ${story.id}`);
@@ -293,7 +297,7 @@ const UserStoriesPage: React.FC = () => {
   // Handle show story details
   const handleShowStoryDetails = (story: UserStory) => {
     setSelectedStory(story);
-    setDetailsModalVisible(true);
+    setDetailsDrawerOpen(true);
   };
 
   // Handle view test cases
@@ -303,7 +307,11 @@ const UserStoriesPage: React.FC = () => {
     setTestCasesModalVisible(true);
 
     try {
-      const response = await testCasesService.getTestCasesByUserStory(story.id);
+      const response = await testCasesService.getTestCasesByUserStory(
+        story.id,
+        undefined,
+        selectedTenant ? { tenantSlug: selectedTenant } : undefined
+      );
       // Handle both possible response structures
       const testCases = response.data.testCases || response.data || [];
       setStoryTestCases(testCases);
@@ -318,7 +326,11 @@ const UserStoriesPage: React.FC = () => {
 
   // Handle navigate to test cases page
   const handleNavigateToTestCases = (storyId: string) => {
-    navigate(`/generated-testcases?story_id=${storyId}`);
+    const params = new URLSearchParams();
+    params.set('story_id', storyId);
+    if (selectedTenant) params.set('tenant', selectedTenant);
+    if (selectedProject) params.set('project_id', selectedProject);
+    navigate(`/generated-testcases?${params.toString()}`);
   };
 
   // Handle project change
@@ -333,10 +345,20 @@ const UserStoriesPage: React.FC = () => {
     if (projectId) {
       setLoading(true);
       try {
+        // Load project name for display
+        try {
+          const proj = await projectsService.getProject(
+            projectId,
+            selectedTenant ? { tenantSlug: selectedTenant } : undefined
+          );
+          setSelectedProjectName(proj?.name || '');
+        } catch (e) {
+          setSelectedProjectName('');
+        }
         const filters: SearchFilters = {
           project: projectId
         };
-        const stories = await fetchUserStories(filters);
+        const stories = await fetchUserStories(filters, selectedTenant);
         setUserStories(stories);
         
         if (stories.length === 0) {
@@ -354,8 +376,26 @@ const UserStoriesPage: React.FC = () => {
     }
   };
 
+  // Handle tenant change - reset dependent filters and selections
+  const handleTenantChange = (tenant?: string) => {
+    setSelectedTenant(tenant);
+    setSelectedProject('');
+    setSelectedProjectName('');
+    setSelectedSprint('');
+    setSelectedRelease('');
+    setSearchText('');
+    setUserStories([]);
+    form.setFieldsValue({
+      project: undefined,
+      search: undefined,
+      sprint: undefined,
+      release: undefined
+    });
+  };
+
   // Clear filters
   const handleClearFilters = () => {
+    form.resetFields();
     setSelectedProject('');
     setSearchText('');
     setSelectedSprint('');
@@ -366,10 +406,9 @@ const UserStoriesPage: React.FC = () => {
   // Get status color
   const getStatusColor = (status: string) => {
     const colorMap = {
-      draft: 'orange',
-      active: 'blue',
-      completed: 'green',
-      archived: 'red'
+      todo: 'orange',
+      in_progress: 'blue',
+      done: 'green'
     };
     return colorMap[status as keyof typeof colorMap] || 'default';
   };
@@ -385,6 +424,8 @@ const UserStoriesPage: React.FC = () => {
     return colorMap[priority as keyof typeof colorMap] || 'default';
   };
 
+  // Project name is fetched per selection
+
   return (
     <PageContainer
       title="Browse User Stories"
@@ -392,101 +433,127 @@ const UserStoriesPage: React.FC = () => {
     >
       {/* Filter Section */}
       <Card style={{ marginBottom: 24 }}>
-        <Row gutter={[16, 16]} align="middle">
-          <Col xs={24} sm={12} md={6}>
-            <Space direction="vertical" size="small" style={{ width: '100%' }}>
-              <Text strong>Project</Text>
-              <Select
-                placeholder="Select project"
-                value={selectedProject}
-                onChange={handleProjectChange}
-                style={{ width: '100%' }}
-                allowClear
-                loading={loadingProjects}
+        <Form
+          form={form}
+          layout="vertical"
+          style={{ width: '100%' }}
+          onFinish={handleSearch}
+          initialValues={{
+            tenant: selectedTenant || undefined,
+            project: selectedProject || undefined,
+            search: searchText || undefined,
+            sprint: selectedSprint || undefined,
+            release: selectedRelease || undefined
+          }}
+          onValuesChange={(changedValues) => {
+            if (changedValues.tenant !== undefined) {
+              handleTenantChange(changedValues.tenant);
+            }
+            if (changedValues.project !== undefined) {
+              handleProjectChange(changedValues.project);
+            }
+            if (changedValues.search !== undefined) {
+              setSearchText(changedValues.search || '');
+            }
+            if (changedValues.sprint !== undefined) {
+              setSelectedSprint(changedValues.sprint || '');
+            }
+            if (changedValues.release !== undefined) {
+              setSelectedRelease(changedValues.release || '');
+            }
+          }}
+        >
+          <Row gutter={[16, 16]}>
+            {isSuperAdmin() && (
+              <Col xs={24} sm={12} md={12} lg={6} xl={6}>
+                <Form.Item
+                  name="tenant"
+                  label="Tenant"
+                  rules={[{ required: true, message: 'Please select a tenant' }]}
+                >
+                  <TenantSelect value={selectedTenant} onChange={handleTenantChange} style={{ width: '100%' }} />
+                </Form.Item>
+              </Col>
+            )}
+            <Col xs={24} sm={12} md={12} lg={6} xl={6}>
+              <Form.Item
+                name="project"
+                label="Project"
+                rules={[{ required: true, message: 'Please select a project' }]}
               >
-                {projects.map(project => (
-                  <Option key={project.id} value={project.id}>
-                    {project.name}
-                  </Option>
-                ))}
-              </Select>
-            </Space>
-          </Col>
+                <ProjectSelect
+                  tenantSlug={selectedTenant}
+                  value={selectedProject}
+                  onChange={handleProjectChange}
+                  allowAll={false}
+                  disabled={isSuperAdmin() && !selectedTenant}
+                  style={{ width: '100%' }}
+                />
+              </Form.Item>
+            </Col>
 
-          <Col xs={24} sm={12} md={6}>
-            <Space direction="vertical" size="small" style={{ width: '100%' }}>
-              <Text strong>Search</Text>
-              <Input
-                placeholder="Search by ID, summary, or description"
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-                prefix={<SearchOutlined />}
-                allowClear
-                disabled={!selectedProject}
-              />
-            </Space>
-          </Col>
+            <Col xs={24} sm={12} md={12} lg={6} xl={6}>
+              <Form.Item name="search" label="Search">
+                <Input
+                  placeholder="Search by ID, title, or description"
+                  prefix={<SearchOutlined />}
+                  allowClear
+                  disabled={!selectedProject}
+                />
+              </Form.Item>
+            </Col>
 
-          <Col xs={24} sm={12} md={6}>
-            <Space direction="vertical" size="small" style={{ width: '100%' }}>
-              <Text strong>Sprint</Text>
-              <Select
-                placeholder="Filter by sprint"
-                value={selectedSprint}
-                onChange={setSelectedSprint}
-                style={{ width: '100%' }}
-                allowClear
-                disabled={!selectedProject}
-              >
-                {availableSprints.map(sprint => (
-                  <Option key={sprint.value} value={sprint.value}>
-                    {sprint.label}
-                  </Option>
-                ))}
-              </Select>
-            </Space>
-          </Col>
+            <Col xs={24} sm={12} md={12} lg={6} xl={6}>
+              <Form.Item name="sprint" label="Sprint">
+                <Select
+                  placeholder="Filter by sprint"
+                  allowClear
+                  disabled={!selectedProject}
+                  options={availableSprints}
+                />
+              </Form.Item>
+            </Col>
 
-          <Col xs={24} sm={12} md={6}>
-            <Space direction="vertical" size="small" style={{ width: '100%' }}>
-              <Text strong>Release Version</Text>
-              <Select
-                placeholder="Filter by release"
-                value={selectedRelease}
-                onChange={setSelectedRelease}
-                style={{ width: '100%' }}
-                allowClear
-                disabled={!selectedProject}
-              >
-                {availableReleases.map(release => (
-                  <Option key={release.value} value={release.value}>
-                    {release.label}
-                  </Option>
-                ))}
-              </Select>
-            </Space>
-          </Col>
+            <Col xs={24} sm={12} md={12} lg={6} xl={6}>
+              <Form.Item name="release" label="Release Version">
+                <Select
+                  placeholder="Filter by release"
+                  allowClear
+                  disabled={!selectedProject}
+                  options={availableReleases}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
 
-          <Col xs={24} style={{ marginTop: 16 }}>
-            <Space>
-              <Button
-                type="primary"
-                icon={<SearchOutlined />}
-                onClick={handleSearch}
-                loading={loading}
-                disabled={!selectedProject}
-              >
-                Search
-              </Button>
-              <Button
-                icon={<ReloadOutlined />}
-                onClick={handleClearFilters}
-              >
-                Clear Filters
-              </Button>
-            </Space>
-          </Col>
-        </Row>
+          <Row gutter={[16, 16]} justify="space-between" align="middle">
+            <Col>
+              <Space>
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  icon={<SearchOutlined />}
+                  loading={loading}
+                  disabled={!selectedProject}
+                >
+                  Search
+                </Button>
+                <Button
+                  icon={<ReloadOutlined />}
+                  htmlType="button"
+                  onClick={handleClearFilters}
+                >
+                  Clear Filters
+                </Button>
+              </Space>
+            </Col>
+            <Col>
+              <Text type="secondary">
+                {!selectedProject ? (isSuperAdmin() ? 'Select a tenant and project to enable filters' : 'Select a project to enable filters') : ''}
+              </Text>
+            </Col>
+          </Row>
+        </Form>
       </Card>
 
       {/* Results Section */}
@@ -509,7 +576,7 @@ const UserStoriesPage: React.FC = () => {
                         }}
                         onClick={() => handleShowStoryDetails(story)}
                       >
-                        {story.summary}
+                        {story.title}
                       </Text>
                     </Space>
                   }
@@ -591,7 +658,7 @@ const UserStoriesPage: React.FC = () => {
                     {/* Project Name */}
                     <div>
                       <Text type="secondary" style={{ fontSize: '12px' }}>
-                        <FileTextOutlined /> {story.projectName}
+                        <FileTextOutlined /> {selectedProjectName || 'Selected Project'}
                       </Text>
                     </div>
 
@@ -651,109 +718,35 @@ const UserStoriesPage: React.FC = () => {
         <Card size="small" style={{ marginTop: 16 }}>
           <Text type="secondary">
             Showing {userStories.length} user stories
-            {selectedProject && ` from ${projects.find((p: any) => p.id === selectedProject)?.name}`}
+            {selectedProject && selectedProjectName && ` from ${selectedProjectName}`}
             {searchText && ` matching "${searchText}"`}
           </Text>
         </Card>
       )}
-
-      {/* User Story Details Modal */}
-      <Modal
-        title={
-          <Space>
-            <Badge
-              count={selectedStory?.id}
-              style={{ backgroundColor: '#1890ff' }}
-            />
-            <span>User Story Details</span>
-          </Space>
-        }
-        open={detailsModalVisible}
-        onCancel={() => setDetailsModalVisible(false)}
-        width={800}
-        footer={[
-          <Button key="cancel" onClick={() => setDetailsModalVisible(false)}>
-            Close
-          </Button>,
-          <Button
-            key="view-testcases"
-            type="primary"
-            icon={<EyeOutlined />}
-            onClick={() => {
-              if (selectedStory) {
-                setDetailsModalVisible(false);
-                handleNavigateToTestCases(selectedStory.id);
-              }
-            }}
-          >
-            View Test Cases
-          </Button>
-        ]}
-      >
-        {selectedStory && (
-          <Space direction="vertical" size="large" style={{ width: '100%' }}>
-            {/* Story Header */}
-            <div>
-              <Space>
-                <Tag color={getStatusColor(selectedStory.status)}>
-                  {selectedStory.status.toUpperCase()}
-                </Tag>
-                <Tag color={getPriorityColor(selectedStory.priority)}>
-                  {selectedStory.priority.toUpperCase()}
-                </Tag>
-              </Space>
-              <Typography.Title level={4} style={{ marginTop: 8, marginBottom: 0 }}>
-                {selectedStory.summary}
-              </Typography.Title>
-            </div>
-
-            {/* Story Metadata */}
-            <Row gutter={[16, 8]}>
-              <Col span={12}>
-                <Text strong>Project:</Text> <Text>{selectedStory.projectName}</Text>
-              </Col>
-              <Col span={12}>
-                <Text strong>Sprint:</Text> <Text>{selectedStory.sprint}</Text>
-              </Col>
-              <Col span={12}>
-                <Text strong>Release:</Text> <Text>{selectedStory.release}</Text>
-              </Col>
-              <Col span={12}>
-                <Text strong>Test Cases:</Text> <Text>{selectedStory.testCasesCount}</Text>
-              </Col>
-              <Col span={12}>
-                <Text strong>Priority:</Text> <Text>{selectedStory.priority}</Text>
-              </Col>
-              <Col span={12}>
-                <Text strong>Status:</Text> <Text>{selectedStory.status}</Text>
-              </Col>
-              <Col span={24}>
-                <Text strong>Created:</Text> <Text>{new Date(selectedStory.createdAt).toLocaleDateString()}</Text>
-              </Col>
-            </Row>
-
-            <Divider />
-
-            {/* Story Description */}
-            <div>
-              <Typography.Title level={5}>Description</Typography.Title>
-              <Typography.Paragraph>{selectedStory.description}</Typography.Paragraph>
-            </div>
-
-            {/* Acceptance Criteria */}
-            <div>
-              <Typography.Title level={5}>Acceptance Criteria</Typography.Title>
-              <ul style={{ paddingLeft: 20 }}>
-                {selectedStory.acceptanceCriteria.map((criteria, index) => (
-                  <li key={index} style={{ marginBottom: 8 }}>
-                    <Text>{criteria}</Text>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </Space>
-        )}
-      </Modal>
+      {/* User Story Details Drawer */}
+      <StoryDetailsDrawer
+        open={detailsDrawerOpen}
+        story={selectedStory}
+        onClose={() => setDetailsDrawerOpen(false)}
+        onViewTestCases={(id) => {
+          setDetailsDrawerOpen(false);
+          handleNavigateToTestCases(id);
+        }}
+        onGenerateTestCases={async (id) => {
+          if (!canRegenerate()) return;
+          setGeneratingFromDrawer(true);
+          try {
+            await regenerateTestCases(id, selectedTenant);
+            message.success('Regeneration triggered');
+          } catch (e) {
+            // error handled in regenerateTestCases
+          } finally {
+            setGeneratingFromDrawer(false);
+          }
+        }}
+        canGenerate={canRegenerate()}
+        generating={generatingFromDrawer}
+      />
 
       {/* Test Cases Modal */}
       <Modal

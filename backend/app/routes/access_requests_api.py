@@ -8,6 +8,7 @@ from datetime import datetime
 import logging
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from ..middleware.auth_middleware import require_role
+from app.db.tenant_router import tenant_router
 
 router = APIRouter(prefix="/api/v1", tags=["access"])
 
@@ -38,8 +39,10 @@ async def request_access(request: Request, request_data: AccessRequestModel):
         Success message with 201 status code
     """
     try:
-        # Get tenant-specific MongoDB database instance from middleware
-        db: AsyncIOMotorDatabase = request.state.db
+        # Get tenant-specific MongoDB database instance via centralized tenant router
+        db: AsyncIOMotorDatabase = await tenant_router.get_tenant_db_from_request(request)
+        tenant_slug = request.state.tenant_info.get("slug") if hasattr(request.state, "tenant_info") else None
+        logger.info(f"[AccessRequest][request_access] tenant={tenant_slug} db={getattr(db, 'name', '?')}")
         
         # Create user document with required fields
         user_doc = {
@@ -89,8 +92,9 @@ async def get_pending_requests(
         List of pending user requests with their details
     """
     try:
-        # Get tenant-specific MongoDB database instance from middleware
-        db: AsyncIOMotorDatabase = request.state.db
+        # Get tenant-specific MongoDB database instance via centralized tenant router
+        db: AsyncIOMotorDatabase = await tenant_router.get_tenant_db_from_request(request)
+        tenant_slug = request.state.tenant_info.get("slug") if hasattr(request.state, "tenant_info") else None
         
         # Build query filter with status="pending"
         query_filter = {"status": "pending"}
@@ -102,6 +106,7 @@ async def get_pending_requests(
         if requested_role:
             query_filter["requested_role"] = requested_role
             
+        logger.info(f"[AccessRequest][get_pending_requests] tenant={tenant_slug} db={getattr(db, 'name', '?')} filter={query_filter}")
         # Execute query
         cursor = db.users.find(query_filter).sort("created_at", -1)
         pending_requests = await cursor.to_list(length=100)  # Limit to 100 results
@@ -156,8 +161,9 @@ async def get_all_access_requests(
         List of all user requests with their details and status
     """
     try:
-        # Get tenant-specific MongoDB database instance from middleware
-        db: AsyncIOMotorDatabase = request.state.db
+        # Get tenant-specific MongoDB database instance via centralized tenant router
+        db: AsyncIOMotorDatabase = await tenant_router.get_tenant_db_from_request(request)
+        tenant_slug = request.state.tenant_info.get("slug") if hasattr(request.state, "tenant_info") else None
         
         # Build query filter for users who have requested access
         query_filter = {}
@@ -172,6 +178,7 @@ async def get_all_access_requests(
         if status_filter:
             query_filter["status"] = status_filter
             
+        logger.info(f"[AccessRequest][get_all_access_requests] tenant={tenant_slug} db={getattr(db, 'name', '?')} filter={query_filter}")
         # Execute query
         cursor = db.users.find(query_filter).sort("created_at", -1)
         access_requests = await cursor.to_list(length=100)  # Limit to 100 results
@@ -230,8 +237,10 @@ async def approve_access_request(
         Success message
     """
     try:
-        # Get tenant-specific MongoDB database instance from middleware
-        db: AsyncIOMotorDatabase = request.state.db
+        # Get tenant-specific MongoDB database instance via centralized tenant router
+        db: AsyncIOMotorDatabase = await tenant_router.get_tenant_db_from_request(request)
+        tenant_slug = request.state.tenant_info.get("slug") if hasattr(request.state, "tenant_info") else None
+        logger.info(f"[AccessRequest][approve_access_request] tenant={tenant_slug} db={getattr(db, 'name', '?')} uid={uid} role={getattr(approval_data, 'role', None)}")
         
         # Find the user document
         user = await db.users.find_one({"uid": uid})
@@ -307,8 +316,10 @@ async def reject_access_request(
         Success message
     """
     try:
-        # Get tenant-specific MongoDB database instance from middleware
-        db: AsyncIOMotorDatabase = request.state.db
+        # Get tenant-specific MongoDB database instance via centralized tenant router
+        db: AsyncIOMotorDatabase = await tenant_router.get_tenant_db_from_request(request)
+        tenant_slug = request.state.tenant_info.get("slug") if hasattr(request.state, "tenant_info") else None
+        logger.info(f"[AccessRequest][reject_access_request] tenant={tenant_slug} db={getattr(db, 'name', '?')} uid={uid}")
         
         # Find the user document
         user = await db.users.find_one({"uid": uid})

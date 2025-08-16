@@ -59,8 +59,7 @@ Content-Type: application/json
   "custom_claims": {
     "role": "qa_engineer",
     "tenant_id": "tenant1"
-  },
-  "tenant_db": "qualix_tenant1"
+  }
 }
 ```
 
@@ -78,15 +77,46 @@ GET /api/v1/auth/verify-claims/{uid}
     "role": "qa_engineer",
     "tenant_id": "tenant1"
   },
-  "tenant_info": {
-    "tenant_id": "tenant1",
-    "tenant_name": "Tenant One",
-    "subdomain": "tenant1",
-    "database": "qualix_tenant1",
-    "status": "active"
-  },
   "disabled": false,
   "email_verified": true
+}
+```
+
+#### Get Current User Info
+```http
+GET /api/v1/auth/me
+```
+
+**Response:**
+```json
+{
+  "uid": "firebase-user-id",
+  "email": "user@example.com",
+  "custom_claims": {
+    "role": "qa_engineer",
+    "tenant_id": "tenant1"
+  },
+  "email_verified": true,
+  "disabled": false
+}
+```
+
+#### Complete Password Change
+```http
+POST /api/v1/auth/password-change/complete
+```
+
+**Description:** Clear the `require_password_change` flag after user successfully updates password via Firebase client SDK.
+
+**Response:**
+```json
+{
+  "message": "Password change requirement cleared",
+  "uid": "firebase-user-id",
+  "custom_claims": {
+    "role": "tenant_admin",
+    "tenant_id": "tenant1"
+  }
 }
 ```
 
@@ -573,6 +603,9 @@ GET /api/v1/mock/requests
 | Endpoint Pattern | Required Role | Tenant Scope | Notes |
 |------------------|---------------|--------------|-------|
 | `/api/v1/auth/*` | super_admin | Any | Firebase claims management |
+| `/api/v1/auth/me` | Any authenticated | Current tenant | Get current user info |
+| `/api/v1/auth/password-change/complete` | Any authenticated | Current tenant | Clear password change flag |
+| `/api/v1/admin/tenants/*` | super_admin | Any | Tenant creation and management |
 | `/api/v1/users/pending` | super_admin, tenant_admin | Tenant-specific | List pending users |
 | `/api/v1/users/*/approve` | super_admin, tenant_admin | Tenant-specific | Approve users |
 | `/api/v1/users/*/status` | super_admin, tenant_admin | Tenant-specific | Update user status |
@@ -583,7 +616,6 @@ GET /api/v1/mock/requests
 | `/api/v1/test-cases` (POST/PUT) | qa_engineer+ | Tenant-specific | Test case creation |
 | `/api/v1/test-cases/*/status` | project_manager+ | Tenant-specific | Test case approval |
 | `/api/v1/ai/generate-testcases` | qa_engineer+ | Tenant-specific | AI test generation |
-| `/api/v1/tenants/*` | super_admin | Any | Tenant management |
 
 ### Role Hierarchy
 - `viewer` < `qa_engineer` < `project_manager` < `tenant_admin` < `super_admin`
@@ -671,115 +703,140 @@ GET /api/v1/mock/requests
 
 The following endpoints are available for tenant management (super_admin only):
 
-### List All Tenants
-```http
-GET /api/v1/tenants
-```
-
-**Response:**
-```json
-{
-  "data": [
-    {
-      "tenant_id": "tenant1",
-      "name": "Tenant One",
-      "subdomain": "tenant1",
-      "status": "active",
-      "database": "qualix_tenant1",
-      "created_at": "2023-11-10T08:00:00Z",
-      "user_count": 15
-    },
-    {
-      "tenant_id": "tenant2",
-      "name": "Tenant Two",
-      "subdomain": "tenant2",
-      "status": "active",
-      "database": "qualix_tenant2",
-      "created_at": "2023-12-05T10:30:00Z",
-      "user_count": 8
-    }
-  ],
-  "total": 2
-}
-```
-
 ### Create New Tenant
 ```http
-POST /api/v1/tenants
+POST /api/v1/admin/tenants/
 Content-Type: application/json
 
 {
-  "tenant_id": "tenant3",
-  "name": "Tenant Three",
-  "subdomain": "tenant3",
-  "status": "active"
+  "name": "Acme Corporation",
+  "slug": "acme",
+  "initial_admin_email": "admin@acme.com",
+  "password": "SecurePassword123!",
+  "initial_admin_name": "Admin User",
+  "logo_base64": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA...",
+  "logo_mime_type": "image/png"
 }
 ```
+
+**Request Parameters:**
+- `name` (required): Display name for the tenant organization
+- `slug` (required): URL-safe identifier (lowercase, alphanumeric, hyphens only)
+- `initial_admin_email` (required): Email for the initial tenant admin user
+- `password` (required): Initial password for the admin user (min 8 characters)
+- `initial_admin_name` (optional): Display name for the admin user
+- `logo_base64` (optional): Base64-encoded logo image data
+- `logo_mime_type` (optional): MIME type for the logo (e.g., "image/png")
+- `logo_url` (optional): Legacy URL-based logo (deprecated, use logo_base64)
 
 **Response:**
 ```json
 {
-  "tenant_id": "tenant3",
-  "name": "Tenant Three",
-  "subdomain": "tenant3",
-  "status": "active",
-  "database": "qualix_tenant3",
-  "created_at": "2024-01-20T15:45:00Z",
-  "message": "Tenant created successfully"
-}
-```
-
-### Get Tenant Details
-```http
-GET /api/v1/tenants/{tenant_id}
-```
-
-**Response:**
-```json
-{
-  "tenant_id": "tenant1",
-  "name": "Tenant One",
-  "subdomain": "tenant1",
-  "status": "active",
-  "database": "qualix_tenant1",
-  "created_at": "2023-11-10T08:00:00Z",
-  "updated_at": "2024-01-15T09:30:00Z",
-  "user_count": 15,
-  "project_count": 8,
-  "storage_usage": {
-    "total_mb": 256,
-    "documents_mb": 180,
-    "attachments_mb": 76
+  "success": true,
+  "tenant": {
+    "id": "64f8a1b2c3d4e5f6a7b8c9d0",
+    "name": "Acme Corporation",
+    "slug": "acme",
+    "db_name": "acme_qualix",
+    "onboarding_url": "https://acme.qualix.com",
+    "onboarding_url_local": "http://acme.qualix.local:3000"
+  },
+  "provisioning": {
+    "tenant": "acme",
+    "db_name": "acme_qualix",
+    "created_collections": ["projects", "user_stories", "generated_testcases"],
+    "skipped_collections": [],
+    "copied_counts": {
+      "projects": 5,
+      "user_stories": 250,
+      "generated_testcases": 1000
+    },
+    "indexes": {
+      "projects": ["_id_", "tenant_id_1"],
+      "user_stories": ["_id_", "project_id_1"],
+      "generated_testcases": ["_id_", "user_story_id_1"]
+    },
+    "timestamp": "2024-01-15T10:30:00.000Z"
   }
 }
 ```
 
-### Update Tenant
-```http
-PUT /api/v1/tenants/{tenant_id}
-Content-Type: application/json
+**Features:**
+- **Automatic Database Provisioning**: Creates dedicated MongoDB database for each tenant
+- **Template Cloning**: Copies master database structure with indexes and collections
+- **Firebase User Creation**: Creates initial admin user with proper claims and password change requirement
+- **Logo Support**: Handles base64 logo uploads with MIME type validation (max 300KB)
+- **Idempotent Operations**: Safe to retry - existing tenants are updated, not duplicated
+- **Environment URLs**: Provides both production and local development URLs
 
-{
-  "name": "Tenant One Updated",
-  "status": "active"
-}
-```
-
-### Delete Tenant
+### List All Tenants
 ```http
-DELETE /api/v1/tenants/{tenant_id}
+GET /api/v1/admin/tenants/
 ```
 
 **Response:**
 ```json
 {
-  "message": "Tenant deletion initiated",
-  "tenant_id": "tenant3",
-  "status": "deletion_pending"
+  "tenants": [
+    {
+      "id": "64f8a1b2c3d4e5f6a7b8c9d0",
+      "name": "Acme Corporation",
+      "slug": "acme",
+      "db_name": "acme_qualix",
+      "status": "active",
+      "created_at": "2024-01-15T10:30:00.000Z",
+      "updated_at": "2024-01-15T10:30:00.000Z",
+      "onboarding_url": "https://acme.qualix.com",
+      "onboarding_url_local": "http://acme.qualix.local:3000",
+      "has_logo": true,
+      "logo_url": null
+    }
+  ]
 }
 ```
 
+**Features:**
+- **Comprehensive Listing**: Shows all tenants with metadata and URLs
+- **Logo Status**: Indicates whether tenant has a logo configured
+- **Environment URLs**: Provides both production and local development access URLs
+- **Sorted Results**: Returns tenants sorted by creation date (newest first)
+
 ## 📝 Request/Response Examples
+
+### Complete Tenant Creation Flow
+
+1. **Super admin creates tenant**:
+   ```http
+   POST /api/v1/admin/tenants/
+   Content-Type: application/json
+   Authorization: Bearer <super-admin-jwt-token>
+   
+   {
+     "name": "Demo Company",
+     "slug": "demo",
+     "initial_admin_email": "admin@demo.com",
+     "password": "SecurePassword123!",
+     "initial_admin_name": "Demo Admin"
+   }
+   ```
+
+2. **System automatically provisions**:
+   - Creates `demo_qualix` MongoDB database
+   - Copies template collections and indexes
+   - Creates Firebase user with `tenant_admin` role
+   - Sets `require_password_change: true` flag
+   - Returns onboarding URLs
+
+3. **Tenant admin first login**:
+   - Access: `https://demo.qualix.com` or `http://demo.qualix.local:3000`
+   - Login with initial credentials
+   - System forces password change via profile page
+
+4. **Complete password change**:
+   ```http
+   POST /api/v1/auth/password-change/complete
+   Authorization: Bearer <tenant-admin-jwt-token>
+   ```
 
 ### Complete User Approval Flow
 

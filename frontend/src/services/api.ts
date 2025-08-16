@@ -15,6 +15,24 @@ export interface ApiError {
   details?: any;
 }
 
+// Helper to derive tenant slug from subdomain or query string
+function getTenantSlug(): string | null {
+  try {
+    const { hostname, href } = window.location;
+    if (hostname && hostname !== 'localhost' && hostname !== '127.0.0.1' && hostname.includes('.')) {
+      const first = hostname.split('.')[0];
+      if (first && first !== 'login' && first !== 'admin') {
+        return first;
+      }
+    }
+    const url = new URL(href);
+    const qp = url.searchParams.get('tenant');
+    return qp || null;
+  } catch (e) {
+    return null;
+  }
+}
+
 class ApiClient {
   private client: AxiosInstance;
 
@@ -36,30 +54,33 @@ class ApiClient {
       async (config) => {
         // Add mock auth token for development
         if (process.env.NODE_ENV === 'development') {
-          // Use a mock JWT token for development
           config.headers.Authorization = 'Bearer mock-dev-token';
-          return config;
-        }
-
-        try {
-          const user = auth.currentUser;
-          if (user) {
-            const token = await user.getIdToken();
-            config.headers.Authorization = `Bearer ${token}`;
-          } else {
-            // Fallback to localStorage token if Firebase user is not available
+        } else {
+          try {
+            const user = auth.currentUser;
+            if (user) {
+              const token = await user.getIdToken();
+              config.headers.Authorization = `Bearer ${token}`;
+            } else {
+              // Fallback to localStorage token if Firebase user is not available
+              const storedToken = localStorage.getItem('firebase_token');
+              if (storedToken) {
+                config.headers.Authorization = `Bearer ${storedToken}`;
+              }
+            }
+          } catch (error) {
+            console.error('Error getting auth token:', error);
             const storedToken = localStorage.getItem('firebase_token');
             if (storedToken) {
               config.headers.Authorization = `Bearer ${storedToken}`;
             }
           }
-        } catch (error) {
-          console.error('Error getting auth token:', error);
-          // Try localStorage as fallback
-          const storedToken = localStorage.getItem('firebase_token');
-          if (storedToken) {
-            config.headers.Authorization = `Bearer ${storedToken}`;
-          }
+        }
+
+        // Always include tenant slug header if present and not already set
+        const slug = getTenantSlug();
+        if (slug && !config.headers['X-Tenant-Slug']) {
+          config.headers['X-Tenant-Slug'] = slug;
         }
         return config;
       },

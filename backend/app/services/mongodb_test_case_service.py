@@ -4,6 +4,7 @@ from typing import Dict, Any, List, Optional
 from datetime import datetime
 from fastapi import HTTPException, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
+from app.db.tenant_router import tenant_router
 import logging
 
 logger = logging.getLogger(__name__)
@@ -18,7 +19,7 @@ class MongoDBTestCaseService:
     
     async def _get_db_from_request(self, request: Request) -> AsyncIOMotorDatabase:
         """Get tenant database instance from request."""
-        return request.state.db
+        return await tenant_router.get_tenant_db_from_request(request)
     
     async def get_test_cases(
         self,

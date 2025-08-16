@@ -32,7 +32,7 @@ export interface TimeSeriesData {
 // Dashboard service using backend API
 export const dashboardService = {
   // Get comprehensive dashboard metrics
-  async getMetrics(projectId?: string, releaseId?: string): Promise<{
+  async getMetrics(projectId?: string, releaseId?: string, options?: { tenantSlug?: string }): Promise<{
     stats: DashboardStats;
     charts: {
       testCaseStatus: TestCaseStatusData[];
@@ -56,7 +56,9 @@ export const dashboardService = {
           approvalRate: ApprovalData[];
           timeSeries: TimeSeriesData[];
         };
-      }>(`/api/v1/dashboard/metrics?${params.toString()}`);
+      }>(`/api/v1/dashboard/metrics?${params.toString()}`,
+        options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+      );
       return response.data;
     } catch (error) {
       console.error('Error fetching dashboard metrics:', error);
@@ -84,7 +86,7 @@ export const dashboardService = {
   },
 
   // Get dashboard statistics
-  async getStats(projectId?: string, releaseId?: string): Promise<DashboardStats> {
+  async getStats(projectId?: string, releaseId?: string, options?: { tenantSlug?: string }): Promise<DashboardStats> {
     try {
       const params = new URLSearchParams();
       if (projectId && projectId !== 'all') {
@@ -94,7 +96,10 @@ export const dashboardService = {
         params.append('release_id', releaseId);
       }
 
-      const response = await apiClient.get<DashboardStats>(`/api/v1/dashboard/stats?${params.toString()}`);
+      const response = await apiClient.get<DashboardStats>(
+        `/api/v1/dashboard/stats?${params.toString()}`,
+        options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+      );
       return response.data;
     } catch (error) {
       console.error('Error fetching dashboard stats:', error);
@@ -112,7 +117,7 @@ export const dashboardService = {
   },
 
   // Get test case status data for bar chart
-  async getTestCaseStatusData(projectId?: string, releaseId?: string): Promise<TestCaseStatusData[]> {
+  async getTestCaseStatusData(projectId?: string, releaseId?: string, options?: { tenantSlug?: string }): Promise<TestCaseStatusData[]> {
     try {
       const params = new URLSearchParams();
       if (projectId && projectId !== 'all') {
@@ -122,7 +127,10 @@ export const dashboardService = {
         params.append('release_id', releaseId);
       }
 
-      const response = await apiClient.get<TestCaseStatusData[]>(`/api/v1/dashboard/charts/test-case-status?${params.toString()}`);
+      const response = await apiClient.get<TestCaseStatusData[]>(
+        `/api/v1/dashboard/charts/test-case-status?${params.toString()}`,
+        options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+      );
       return response.data;
     } catch (error) {
       console.error('Error fetching test case status data:', error);
@@ -131,7 +139,7 @@ export const dashboardService = {
   },
 
   // Get approval rate data for pie chart
-  async getApprovalData(projectId?: string, releaseId?: string): Promise<ApprovalData[]> {
+  async getApprovalData(projectId?: string, releaseId?: string, options?: { tenantSlug?: string }): Promise<ApprovalData[]> {
     try {
       const params = new URLSearchParams();
       if (projectId && projectId !== 'all') {
@@ -141,7 +149,10 @@ export const dashboardService = {
         params.append('release_id', releaseId);
       }
 
-      const response = await apiClient.get<ApprovalData[]>(`/api/v1/dashboard/charts/approval-rate?${params.toString()}`);
+      const response = await apiClient.get<ApprovalData[]>(
+        `/api/v1/dashboard/charts/approval-rate?${params.toString()}`,
+        options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+      );
       return response.data;
     } catch (error) {
       console.error('Error fetching approval data:', error);
@@ -153,7 +164,7 @@ export const dashboardService = {
   },
 
   // Get time series data for line chart
-  async getTimeSeriesData(days: number = 14, projectId?: string, releaseId?: string): Promise<TimeSeriesData[]> {
+  async getTimeSeriesData(days: number = 14, projectId?: string, releaseId?: string, options?: { tenantSlug?: string }): Promise<TimeSeriesData[]> {
     try {
       const params = new URLSearchParams();
       params.append('days', days.toString());
@@ -164,7 +175,10 @@ export const dashboardService = {
         params.append('release_id', releaseId);
       }
 
-      const response = await apiClient.get<TimeSeriesData[]>(`/api/v1/dashboard/charts/time-series?${params.toString()}`);
+      const response = await apiClient.get<TimeSeriesData[]>(
+        `/api/v1/dashboard/charts/time-series?${params.toString()}`,
+        options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+      );
       return response.data;
     } catch (error) {
       console.error('Error fetching time series data:', error);
@@ -173,14 +187,17 @@ export const dashboardService = {
   },
 
   // Get available releases for filtering
-  async getAvailableReleases(projectId?: string): Promise<string[]> {
+  async getAvailableReleases(projectId?: string, options?: { tenantSlug?: string }): Promise<string[]> {
     try {
       const params = new URLSearchParams();
       if (projectId && projectId !== 'all') {
         params.append('project_id', projectId);
       }
 
-      const response = await apiClient.get<{ releases: string[] }>(`/api/v1/dashboard/releases?${params.toString()}`);
+      const response = await apiClient.get<{ releases: string[] }>(
+        `/api/v1/dashboard/releases?${params.toString()}`,
+        options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+      );
       return response.data.releases;
     } catch (error) {
       console.error('Error fetching available releases:', error);

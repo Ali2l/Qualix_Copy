@@ -20,7 +20,7 @@ import { DashboardPage } from './pages/dashboard';
 import { GenerateTestCasesPage } from './pages/generate';
 import GeneratedTestCasesPage from './pages/generate/GeneratedTestCasesPage';
 import { UserStoriesPage } from './pages/user-stories';
-import { TenantsPage } from './pages/admin';
+import { TenantsPage, AdminDashboardPage } from './pages/admin';
 import ProfilePage from './pages/profile/ProfilePage';
 import ChangePasswordPage from './pages/auth/ChangePasswordPage';
 import ApiTestPage from './pages/test/ApiTestPage';
@@ -69,11 +69,11 @@ const getMenuData = (userRole?: string): MenuDataItem[] => {
     icon: <DashboardOutlined />,
   });
 
-  // Generate Test Cases - qa_engineer and above
-  if (['qa_engineer', 'project_manager', 'tenant_admin', 'super_admin'].includes(userRole || '')) {
+  // AI Test Generation - super_admin only
+  if (userRole === 'super_admin') {
     menu.push({
       path: '/generate-testcases',
-      name: 'Generate Test Cases',
+      name: 'AI Test Generation',
       icon: <RobotOutlined />,
     });
   }
@@ -89,6 +89,11 @@ const getMenuData = (userRole?: string): MenuDataItem[] => {
 
   // Super Admin - Tenants and Profile
   if (userRole === 'super_admin') {
+    menu.push({
+      path: '/admin/dashboard',
+      name: 'Admin Dashboard',
+      icon: <DashboardOutlined />,
+    });
     menu.push({
       path: '/admin/tenants',
       name: 'Tenants',
@@ -252,7 +257,7 @@ const AppWithTheme: React.FC = () => {
 
                     {/* Generate Test Cases - accessible to qa_engineer and above */}
                     <Route path="/generate-testcases" element={
-                      <RequireRole minimumRole="qa_engineer">
+                      <RequireRole allowedRoles={['super_admin']}>
                         <GenerateTestCasesPage />
                       </RequireRole>
                     } />
@@ -268,6 +273,14 @@ const AppWithTheme: React.FC = () => {
                     <Route path="/user-stories" element={
                       <RequireRole minimumRole="qa_engineer">
                         <UserStoriesPage />
+                      </RequireRole>
+                    } />
+
+                    {/* Tenants - super_admin only */}
+                    {/* Admin Dashboard - super_admin only */}
+                    <Route path="/admin/dashboard" element={
+                      <RequireRole allowedRoles={['super_admin']}>
+                        <AdminDashboardPage />
                       </RequireRole>
                     } />
 

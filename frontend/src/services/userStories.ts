@@ -5,14 +5,13 @@ export interface UserStory {
   id: string;
   project_id: string;
   title: string;
-  summary: string;
   description: string;
   status: 'done' | 'in_progress' | 'todo';
   priority: 'low' | 'medium' | 'high' | 'critical';
   sprint: string;
   release: string;
   cleaned: boolean;
-  tenant_id: string;
+  tenant_id?: string;
   created_at: string;
 }
 
@@ -21,6 +20,13 @@ export interface UserStoriesResponse {
   total: number;
   limit?: number;
   offset?: number;
+}
+
+export interface GenerateTestCasesResponse {
+  success: boolean;
+  generated_count?: number;
+  test_cases?: any[];
+  error?: string;
 }
 
 export interface UserStoryFilters {
@@ -33,10 +39,15 @@ export interface UserStoryFilters {
   offset?: number;
 }
 
+// Optional request options to support cross-tenant admin operations
+interface RequestOptions {
+  tenantSlug?: string;
+}
+
 // User Stories service using MongoDB API
 export const userStoriesService = {
   // List user stories with filters
-  async getUserStories(filters: UserStoryFilters): Promise<UserStoriesResponse> {
+  async getUserStories(filters: UserStoryFilters, options?: RequestOptions): Promise<UserStoriesResponse> {
     try {
       // Required project_id check
       if (!filters.project_id) {
@@ -80,7 +91,10 @@ export const userStoriesService = {
       
       // Add trailing slash to avoid 307 redirects
       const url = `/api/v1/user-stories/?${params.toString()}`;
-      const response = await apiClient.get<UserStoriesResponse>(url);
+      const response = await apiClient.get<UserStoriesResponse>(
+        url,
+        options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+      );
       
       return response.data;
     } catch (error) {
@@ -95,9 +109,12 @@ export const userStoriesService = {
   },
 
   // Get a specific user story
-  async getUserStory(storyId: string): Promise<UserStory> {
+  async getUserStory(storyId: string, options?: RequestOptions): Promise<UserStory> {
     try {
-      const response = await apiClient.get<UserStory>(`/api/v1/user-stories/${storyId}`);
+      const response = await apiClient.get<UserStory>(
+        `/api/v1/user-stories/${storyId}`,
+        options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+      );
       return response.data;
     } catch (error) {
       console.error('Error fetching user story:', error);
@@ -106,22 +123,29 @@ export const userStoriesService = {
   },
 
   // Get user stories by project
-  async getUserStoriesByProject(projectId: string): Promise<UserStoriesResponse> {
-    return this.getUserStories({ 
-      project_id: projectId,
-      limit: 100 // Default limit
-    });
+  async getUserStoriesByProject(projectId: string, options?: RequestOptions): Promise<UserStoriesResponse> {
+    return this.getUserStories(
+      { 
+        project_id: projectId,
+        limit: 100 // Default limit
+      },
+      options
+    );
   },
 
   // Regenerate test cases using AI
-  async regenerateTestCases(storyId: string): Promise<void> {
+  async regenerateTestCases(storyId: string, options?: RequestOptions): Promise<void> {
     try {
-      const response = await apiClient.post('/api/v1/ai/generate-testcases', {
-        user_story_id: storyId,
-        project_id: null // Will be determined by the backend
-      });
+      const response = await apiClient.post<GenerateTestCasesResponse>(
+        '/api/v1/ai/generate-testcases',
+        {
+          user_story_id: storyId,
+          project_id: null // Will be determined by the backend
+        },
+        options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+      );
       
-      const data = response.data as any;
+      const data = response.data;
       if (data.success) {
         console.log(`Generated ${data.generated_count} test cases for story ${storyId}`);
       } else {
@@ -134,9 +158,12 @@ export const userStoriesService = {
   },
 
   // Delete user story
-  async deleteUserStory(storyId: string): Promise<void> {
+  async deleteUserStory(storyId: string, options?: RequestOptions): Promise<void> {
     try {
-      await apiClient.delete(`/api/v1/user-stories/${storyId}`);
+      await apiClient.delete(
+        `/api/v1/user-stories/${storyId}`,
+        options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+      );
       console.log(`User story ${storyId} deleted successfully`);
     } catch (error) {
       console.error('Error deleting user story:', error);

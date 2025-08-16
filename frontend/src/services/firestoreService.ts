@@ -16,7 +16,6 @@ export interface Project {
 export interface UserStory {
   id: string;
   title: string;
-  summary: string;
   description: string;
   status: 'done' | 'in_progress' | 'todo';
   priority: 'low' | 'medium' | 'high' | 'critical';

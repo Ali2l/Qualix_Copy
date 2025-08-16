@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from fastapi import HTTPException, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 import logging
+from app.db.tenant_router import tenant_router
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +18,8 @@ class MongoDBDashboardService:
     
     async def _get_db_from_request(self, request: Request) -> AsyncIOMotorDatabase:
         """Get tenant database instance from request."""
-        return request.state.db
+        # Use centralized tenant router to ensure consistent behavior and better errors
+        return await tenant_router.get_tenant_db_from_request(request)
     
     async def get_dashboard_stats(
         self, 
@@ -39,6 +41,10 @@ class MongoDBDashboardService:
         try:
             db = await self._get_db_from_request(request)
             stats = {}
+            tenant_slug = getattr(getattr(request.state, "tenant_info", {}), "get", lambda *_: None)("slug") if hasattr(request.state, "tenant_info") else None
+            logging.info(
+                f"[DashboardStats] tenant={tenant_slug} db={getattr(db, 'name', '?')} project_id={project_id} release_id={release_id}"
+            )
             
             # Build base query filter - no tenant_id needed with DB-per-tenant
             base_filter = {}
@@ -80,6 +86,7 @@ class MongoDBDashboardService:
             # Count approved test cases and calculate approval rate
             approved_filter = {**testcases_filter, "approved": True}
             approved_count = await db.generated_testcases.count_documents(approved_filter)
+            logging.info(f"[ApprovalData] approved_count={approved_count}")
             
             if stats["generatedTestCases"] > 0:
                 stats["approvalRate"] = round((approved_count / stats["generatedTestCases"]) * 100, 2)
@@ -120,6 +127,7 @@ class MongoDBDashboardService:
                 match_filter["project_id"] = project_id
             if release_id and release_id != "all":
                 match_filter["release"] = release_id
+            logging.info(f"[TestCaseStatus] db={getattr(db, 'name', '?')} match_filter={match_filter}")
             
             # Aggregation pipeline to group by project and count valid/invalid
             pipeline = [
@@ -191,6 +199,9 @@ class MongoDBDashboardService:
             
             # Get total count and approved count
             total_count = await db.generated_testcases.count_documents(match_filter)
+            logging.info(
+                f"[ApprovalData] db={getattr(db, 'name', '?')} match_filter={match_filter} total={total_count}"
+            )
             
             if total_count == 0:
                 return [
@@ -230,6 +241,9 @@ class MongoDBDashboardService:
             # Calculate date range
             end_date = datetime.utcnow()
             start_date = end_date - timedelta(days=days)
+            logging.info(
+                f"[TimeSeries] db={getattr(db, 'name', '?')} days={days} project_id={project_id} release_id={release_id} range={start_date.isoformat()}..{end_date.isoformat()}"
+            )
             
             # Build query filter - no tenant_id needed with DB-per-tenant
             match_filter = {
@@ -305,6 +319,7 @@ class MongoDBDashboardService:
             base_filter = {}
             if project_id and project_id != "all":
                 base_filter["project_id"] = project_id
+            logging.info(f"[AvailableReleases] db={getattr(db, 'name', '?')} base_filter={base_filter}")
             
             # Get releases from user stories
             stories_cursor = db.user_stories.find(

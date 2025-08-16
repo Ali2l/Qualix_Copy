@@ -78,7 +78,7 @@ class TestCasesService {
     priority?: string;
     type?: string;
     search?: string;
-  }): Promise<ApiResponse<TestCasesListResponse>> {
+  }, options?: { tenantSlug?: string }): Promise<ApiResponse<TestCasesListResponse>> {
     const queryParams = new URLSearchParams();
     
     if (params?.userStoryId) queryParams.append('user_story_id', params.userStoryId);
@@ -91,7 +91,10 @@ class TestCasesService {
     if (params?.search) queryParams.append('search', params.search);
     
     const url = `/api/v1/test-cases${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
-    return apiClient.get<TestCasesListResponse>(url);
+    return apiClient.get<TestCasesListResponse>(
+      url,
+      options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+    );
   }
 
   // Get test case by ID
@@ -141,9 +144,9 @@ class TestCasesService {
     status?: string;
     priority?: string;
     type?: string;
-  }): Promise<ApiResponse<TestCasesListResponse>> {
+  }, options?: { tenantSlug?: string }): Promise<ApiResponse<TestCasesListResponse>> {
     try {
-      const response = await this.getTestCases({ ...params, userStoryId });
+      const response = await this.getTestCases({ ...params, userStoryId }, options);
       return response;
     } catch (error) {
       console.error('Error fetching test cases by user story:', error);

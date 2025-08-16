@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Button, Card, List, message, Spin, Typography, Space, Input, Form } from 'antd';
 import { projectsService, Project } from '../../services/projects';
-import { storiesService, UserStory } from '../../services/stories';
+import { userStoriesService, UserStory as BackendUserStory } from '../../services/userStories';
 import { testCasesService, TestCase } from '../../services/testcases';
 
 const { Title, Text } = Typography;
@@ -9,7 +9,7 @@ const { Title, Text } = Typography;
 const ApiTestPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
-  const [userStories, setUserStories] = useState<UserStory[]>([]);
+  const [userStories, setUserStories] = useState<BackendUserStory[]>([]);
   const [testCases, setTestCases] = useState<TestCase[]>([]);
   const [form] = Form.useForm();
 
@@ -28,13 +28,25 @@ const ApiTestPage: React.FC = () => {
     }
   };
 
-  // Test fetching user stories
+  // Test fetching user stories (requires a project_id)
   const testGetUserStories = async () => {
     setLoading(true);
     try {
-      const response = await storiesService.getUserStories();
-      setUserStories(response.data.userStories);
-      message.success(`Loaded ${response.data.userStories.length} user stories`);
+      let projectId: string | undefined = projects[0]?.id;
+      if (!projectId) {
+        const projRes = await projectsService.getProjects({ limit: 1 });
+        projectId = projRes.data[0]?.id;
+      }
+
+      if (!projectId) {
+        message.info('No projects found. Create a project first to fetch user stories.');
+        setUserStories([]);
+        return;
+      }
+
+      const response = await userStoriesService.getUserStories({ project_id: projectId, limit: 20 });
+      setUserStories(response.data);
+      message.success(`Loaded ${response.data.length} user stories`);
     } catch (error: any) {
       message.error(`Failed to load user stories: ${error.message}`);
       console.error('User stories error:', error);
@@ -176,7 +188,7 @@ const ApiTestPage: React.FC = () => {
                         <div>
                           <Text>{story.description}</Text>
                           <br />
-                          <Text type="secondary">Project: {story.projectId} | ID: {story.id}</Text>
+                          <Text type="secondary">Project: {story.project_id} | ID: {story.id}</Text>
                         </div>
                       }
                     />
