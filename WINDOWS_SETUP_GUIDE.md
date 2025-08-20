@@ -57,13 +57,43 @@ This guide walks you through installing and running Qualix on a Windows machine 
 - Create a free cluster
 - Get connection string for later use
 
-### 5. Install Visual Studio Code (Optional but Recommended)
+### 5. Install Docker Desktop
+
+1. Download from: https://www.docker.com/products/docker-desktop/
+2. Run the installer and restart your computer when prompted
+3. Start Docker Desktop and ensure it's running
+4. Verify installation:
+   ```cmd
+   docker --version
+   docker-compose --version
+   ```
+
+**Important for Windows:**
+- Enable WSL 2 integration when prompted
+- Ensure virtualization is enabled in BIOS
+- Docker Desktop must be running before starting Qualix services
+
+### 6. Install Ollama (For AI Test Generation)
+
+1. Download from: https://ollama.ai/download/windows
+2. Run the installer
+3. Open Command Prompt and verify:
+   ```cmd
+   ollama --version
+   ```
+4. Download the default model:
+   ```cmd
+   ollama pull llama2
+   ```
+
+### 7. Install Visual Studio Code (Optional but Recommended)
 
 1. Download from: https://code.visualstudio.com/
 2. Install recommended extensions:
    - Python
    - TypeScript and JavaScript Language Features
    - Thunder Client (API testing)
+   - Docker (for container management)
 
 ## Project Setup
 
@@ -136,6 +166,18 @@ MONGODB_URI=mongodb://localhost:27017
 DEVELOPMENT_MODE=true
 DEV_DEFAULT_TENANT_SLUG=demo
 LOG_LEVEL=INFO
+SKIP_AUTH=false
+
+# Ollama Configuration (for AI test generation)
+OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_MODEL=llama2
+LLM_PROVIDER=ollama
+
+# CORS Settings
+CORS_ORIGINS=["http://localhost:3000","https://localhost:3000"]
+
+# Tenant Configuration
+TENANT_SLUG=demo
 ```
 
 ### 3. Frontend Setup
@@ -232,7 +274,38 @@ python scripts/seed_dummy_data.py --reset
 
 ## Running the Application
 
-### Start Backend Server
+### Option A: Using Docker Compose (Recommended)
+
+1. **Start Ollama (in separate terminal):**
+   ```cmd
+   ollama serve
+   ```
+
+2. **Start all services with Docker:**
+   ```cmd
+   # From project root directory
+   docker-compose up -d
+   
+   # Check if services are running
+   docker-compose ps
+   ```
+
+3. **Access the application:**
+   - Frontend: http://localhost:3000
+   - Backend API: http://localhost:8000
+   - API Documentation: http://localhost:8000/docs
+   - MongoDB: localhost:27017
+
+### Option B: Manual Setup (Development)
+
+#### Start Ollama Service
+```cmd
+# In a dedicated terminal window
+ollama serve
+# Keep this terminal open - Ollama must be running for AI features
+```
+
+#### Start Backend Server
 
 ```cmd
 # In backend directory with activated virtual environment
@@ -247,7 +320,7 @@ uvicorn app.main:app --reload --port 8000
 # - Documentation: http://localhost:8000/docs
 ```
 
-### Start Frontend Server
+#### Start Frontend Server
 
 ```cmd
 # In new command prompt, navigate to frontend directory
@@ -380,11 +453,59 @@ set PORT=3001 && npm start
 - Run command prompt as Administrator
 - Ensure MongoDB data directory has proper permissions
 
+### Docker Issues
+
+**Docker Desktop not starting:**
+1. Ensure virtualization is enabled in BIOS
+2. Enable Hyper-V and WSL 2 features:
+   ```cmd
+   # Run as Administrator
+   dism.exe /online /enable-feature /featurename:Microsoft-Windows-Subsystem-Linux /all /norestart
+   dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart
+   ```
+3. Restart your computer
+
+**Container build failures:**
+```cmd
+# Clear Docker cache and rebuild
+docker system prune -a
+docker-compose build --no-cache
+docker-compose up
+```
+
+**Port conflicts:**
+```cmd
+# Check what's using ports
+netstat -ano | findstr :8000
+netstat -ano | findstr :3000
+netstat -ano | findstr :27017
+
+# Kill processes if needed
+taskkill /PID <process_id> /F
+```
+
+### Ollama Issues
+
+**Ollama not responding:**
+1. Ensure Ollama service is running:
+   ```cmd
+   ollama serve
+   ```
+2. Test connection:
+   ```cmd
+   curl http://localhost:11434/api/version
+   ```
+3. If model download fails:
+   ```cmd
+   ollama pull llama2
+   ```
+
 ### Firewall Issues
 
 **Backend API not accessible:**
 1. Allow Python through Windows Firewall
-2. Allow port 8000 in firewall settings
+2. Allow Docker Desktop through Windows Firewall
+3. Allow ports 8000, 3000, 11434, 27017 in firewall settings
 
 **Frontend not loading:**
 1. Allow Node.js through Windows Firewall
@@ -457,21 +578,78 @@ After successful setup:
 
 ## Common Development Workflow
 
-```cmd
-# Daily development routine:
+### Using Docker (Recommended for Windows)
 
-# 1. Activate backend environment
+```cmd
+# Daily development routine with Docker:
+
+# 1. Start Docker Desktop (ensure it's running)
+
+# 2. Start Ollama in dedicated terminal
+ollama serve
+
+# 3. Start all services
+docker-compose up -d
+
+# 4. View logs (optional)
+docker-compose logs -f
+
+# 5. Access application at http://localhost:3000
+
+# 6. Stop services when done
+docker-compose down
+```
+
+### Manual Development (Alternative)
+
+```cmd
+# Daily development routine (manual):
+
+# 1. Start Ollama service (terminal 1)
+ollama serve
+
+# 2. Start MongoDB (ensure service is running)
+net start MongoDB
+
+# 3. Activate backend environment (terminal 2)
 cd backend
 venv\Scripts\activate
-
-# 2. Start backend server
 uvicorn app.main:app --reload --port 8000
 
-# 3. In new terminal, start frontend
+# 4. Start frontend (terminal 3)
 cd frontend
 npm start
 
-# 4. Access application at http://localhost:3000
+# 5. Access application at http://localhost:3000
 ```
 
-Remember to keep both terminal windows open while developing - one for backend and one for frontend.
+**Important:** Keep all terminal windows open while developing:
+- Terminal 1: Ollama service
+- Terminal 2: Backend server  
+- Terminal 3: Frontend server
+
+## Docker Commands for Development
+
+```cmd
+# Start services in background
+docker-compose up -d
+
+# View running containers
+docker-compose ps
+
+# View logs
+docker-compose logs backend
+docker-compose logs frontend
+
+# Restart a specific service
+docker-compose restart backend
+
+# Stop all services
+docker-compose down
+
+# Rebuild and start (after code changes)
+docker-compose up --build
+
+# Access backend container shell
+docker-compose exec backend bash
+```
