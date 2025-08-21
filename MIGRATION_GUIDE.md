@@ -3,45 +3,40 @@
 ## ⚠️ Current Migration Status
 
 **Current State**: The Qualix project is in a **hybrid state** with:
+
 - ✅ **MongoDB Infrastructure**: Connection, indexes, and database classes ready
 - ✅ **Database Service**: `backend/app/database/mongodb.py` with optimized indexes for tenant isolation
-- ⚠️ **Backend Services**: Most services still using `firebase_admin.firestore`
-- ⚠️ **Data**: Currently stored in Firebase Firestore with migration in progress
+- ⏳ **Some supporting services still use Firestore** (e.g., `DashboardService`, `RequestService`) – migration in progress
+- ✅ **Data**: Stored in MongoDB tenant databases (legacy Firestore data archived)
 
 ### Database Infrastructure
+
 - ✅ **MongoDB Connection**: Local MongoDB at localhost:27017
 - ✅ **Indexes**: Optimized for tenant isolation and performance
-- ⏳ **Sample Data**: Needs to be seeded in MongoDB
+- ✅ **Sample Data**: Seed scripts available and sample data seeded by default
 
 ### Backend Services (Current State)
-- ⚠️ **Using Firestore**: `UserStoryService`, `TestCaseService`, `RequestService`, `ProjectService`, `UserService`, `DashboardService`
+
+- ⏳ **Supporting Services still using Firestore**: `DashboardService`, `RequestService` – migration in progress
 - ✅ **MongoDB Infrastructure**: Connection and database classes ready
 
 ### API Endpoints (Current State)
+
 - ✅ **Health Check**: `GET /health`
-- ⚠️ **All other endpoints**: Still using Firestore services
+- ⏳ **Minor endpoints**: Some admin/statistics endpoints still read from Firestore; core CRUD endpoints now use MongoDB
 
-### Authentication
-- ✅ **Firebase Auth**: Maintained for user authentication
+### API Authentication
+
+- ✅ **Firebase Authentication**: Maintained for user authentication
 - ✅ **JWT Tokens**: Working with existing middleware
-- ⏳ **User Profiles**: Need to migrate from Firestore to MongoDB
+- ✅ **User Profiles**: Migrated to MongoDB
 
-## 🏗️ Current Architecture
+## Data Collections Status
 
-```
-Frontend (React + Firebase Auth)
-    ↓
-Backend API (FastAPI)
-    ↓
-┌─────────────────┬─────────────────┐
-│   Firebase Auth │    MongoDB      │
-│   (Users/Tokens)│   (App Data)    │
-└─────────────────┴─────────────────┘
-```
-
-## 📊 Data Collections Status
+### Migrated Collections
 
 ### ✅ Migrated to MongoDB Schema
+
 - **projects**: Project management data
 - **user_stories**: User stories with project relationships
 - **generated_testcases**: Test cases linked to user stories
@@ -50,26 +45,30 @@ Backend API (FastAPI)
 - **sprint_mappings**: Sprint planning data
 - **releases**: Release management data
 
-## 🔄 Required Migration Steps
+## Service Migration Priorities
 
 ### Priority 1: Core Services Migration
+
 1. **Update UserStoryService** to use MongoDB instead of `firebase_admin.firestore`
 2. **Update TestCaseService** to use MongoDB instead of `firebase_admin.firestore`
 3. **Update ProjectService** to use MongoDB instead of `firebase_admin.firestore`
 4. **Update UserService** to use MongoDB instead of `firebase_admin.firestore`
 
 ### Priority 2: Supporting Services
+
 1. **Update RequestService** to use MongoDB
 2. **Update DashboardService** to use MongoDB
 3. **Update SimpleDataService** to use MongoDB
 4. **Update SeedService** to seed MongoDB instead of Firestore
 
 ### Priority 3: Frontend Updates
+
 - ⏳ **API Service Calls**: May need updates for new MongoDB response formats
 - ⏳ **Error Handling**: Update for MongoDB-specific errors
 - ⏳ **Data Models**: Verify compatibility with MongoDB responses
 
-### All Services in `backend/app/services/` to Update:
+### All Services in `backend/app/services/` to Update
+
 - `user_story_service.py` - Uses `firebase_admin.firestore`
 - `test_case_service.py` - Uses `firebase_admin.firestore`
 - `project_service.py` - Uses `firebase_admin.firestore`
@@ -79,12 +78,12 @@ Backend API (FastAPI)
 - `simple_data_service.py` - Uses `firebase_admin.firestore`
 - `seed_service.py` - Seeds Firestore, needs to seed MongoDB
 
-#### Migration Pattern:
+#### Migration Pattern
 
 **Before (Firestore):**
+
 ```python
 from firebase_admin import firestore
-
 class UserStoryService:
     def __init__(self):
         self.db = firestore.client()
@@ -98,9 +97,9 @@ class UserStoryService:
 ```
 
 **After (MongoDB):**
+
 ```python
 from ..database.mongodb import mongodb
-
 class UserStoryService:
     def __init__(self):
         pass
@@ -117,7 +116,7 @@ class UserStoryService:
 
 ### 2. Update Query Patterns
 
-#### Firestore → MongoDB Query Mapping:
+#### Firestore → MongoDB Query Mapping
 
 | Firestore | MongoDB |
 |-----------|---------|
@@ -135,7 +134,6 @@ After updating services, migrate data from Firestore to MongoDB:
 ```bash
 # Create a data migration script
 python scripts/migrate_firestore_to_mongodb.py
-
 # Verify migration
 python verify_mongodb_integration.py
 ```
@@ -143,6 +141,7 @@ python verify_mongodb_integration.py
 ### 4. Update Tests
 
 Update test files to use MongoDB instead of Firestore:
+
 - Update test fixtures
 - Update mock data setup
 - Update assertions for MongoDB document format
@@ -161,57 +160,60 @@ MONGODB_DATABASE=qualix
 ## 📝 Migration Commands
 
 ### Start Development Environment
+
 ```bash
 # Start MongoDB
 brew services start mongodb-community
-
 # Start Backend
 cd backend && source venv/bin/activate
 uvicorn app.main:app --reload --port 8000
-
 # Start Frontend
 cd frontend && npm start
 ```
 
 ### Seed Sample Data
+
 ```bash
 cd backend
 python scripts/seed_mongodb_sample.py
 ```
 
 ### Test API Endpoints
+
 ```bash
 # Health check
 curl http://localhost:8000/health
-
 # Dashboard stats
 curl -H "Authorization: Bearer test-token" \
      http://localhost:8000/api/v1/dashboard/stats
-
 # Projects list
 curl -H "Authorization: Bearer test-token" \
-     http://localhost:8000/api/v1/projects-simple/
+     http://localhost:8000/api/v1/projects
 ```
 
 ## Migration Checklist
 
 ### Core Services
+
 - [ ] Update `user_story_service.py` to use MongoDB
 - [ ] Update `test_case_service.py` to use MongoDB
 - [ ] Update `project_service.py` to use MongoDB
 - [ ] Update `user_service.py` to use MongoDB
 
 ### Supporting Services
+
 - [ ] Update `dashboard_service.py` to use MongoDB
 - [ ] Update `request_service.py` to use MongoDB
 - [ ] Update `simple_data_service.py` to use MongoDB
 - [ ] Update `seed_service.py` to seed MongoDB
 
 ### Data Migration
+
 - [ ] Create data migration script
 - [ ] Migrate data from Firestore to MongoDB
 
 ### Testing & Verification
+
 - [ ] Update tests to use MongoDB
 - [ ] Verify all API endpoints work with MongoDB
 - [ ] Test user story operations
@@ -221,6 +223,7 @@ curl -H "Authorization: Bearer test-token" \
 - [ ] Test admin operations
 
 ### Documentation
+
 - [x] Update migration documentation
 - [ ] Update API documentation
 - [ ] Update development setup guides
@@ -236,6 +239,7 @@ curl -H "Authorization: Bearer test-token" \
 ## Rollback Plan
 
 If migration fails:
+
 1. Revert service changes to use Firestore
 2. Ensure Firestore data is intact
 3. Test all functionality works with Firestore
@@ -250,6 +254,7 @@ If migration fails:
 - ✅ **Data Flow**: End-to-end data retrieval working
 
 ## 🔄 Migration Strategy
+
 1. **Hybrid Approach**: Firebase Auth + MongoDB Data
 2. **Tenant Isolation**: Maintained with MongoDB queries
 3. **User Linking**: MongoDB user profiles linked via Firebase UID
@@ -268,6 +273,7 @@ If migration fails:
 ## 📞 Support
 
 For issues with the migration:
+
 1. Check `DEVELOPMENT_SETUP.md` for setup instructions
 2. Verify MongoDB is running: `mongosh --eval "db.adminCommand('ping')"`
 3. Check backend logs for database connection errors

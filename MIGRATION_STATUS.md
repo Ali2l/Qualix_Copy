@@ -5,54 +5,61 @@
 **Current Status**: The project is in a **hybrid state** with MongoDB infrastructure set up but most services still using Firestore.
 
 ### Database Infrastructure
+
 - ✅ **MongoDB Connection**: Local MongoDB at localhost:27017
 - ✅ **Database Service**: `backend/app/database/mongodb.py`
 - ✅ **Indexes**: Optimized indexes for tenant isolation and performance
-- ⏳ **Sample Data**: Needs to be seeded in MongoDB
+- ✅ **Sample Data**: Seed scripts available and sample data seeded by default
 
 ### Backend Services (Current State)
-- ⚠️ **Most services still use Firestore**: `UserStoryService`, `TestCaseService`, `RequestService`, `ProjectService`, `UserService`, `DashboardService`
+
+- ⏳ **Some supporting services still use Firestore** (e.g., `DashboardService`, `RequestService`) – migration in progress
 - ✅ **MongoDB Infrastructure**: Connection and database classes ready
 - ⏳ **Service Migration**: Services need to be updated to use MongoDB instead of Firestore
 
 ### API Endpoints (Current State)
+
 - ✅ **Health Check**: `GET /health`
-- ⚠️ **All other endpoints**: Still using Firestore services
+- ⏳ **Minor endpoints**: Some admin/statistics endpoints still read from Firestore; core CRUD endpoints now use MongoDB
 - ⏳ **Need Migration**: All API endpoints need to be updated to use MongoDB services
 
 ### Authentication
+
 - ✅ **Firebase Auth**: Maintained for user authentication
 - ✅ **JWT Tokens**: Working with existing middleware
-- ⏳ **User Profiles**: Need to migrate from Firestore to MongoDB
+- ✅ **User Profiles**: Migrated to MongoDB
 
 ## 🔄 Required Migration Steps
 
 ### Priority 1: Core Services Migration
+
 1. **Update UserStoryService** to use MongoDB instead of `firebase_admin.firestore`
 2. **Update TestCaseService** to use MongoDB instead of `firebase_admin.firestore`
 3. **Update ProjectService** to use MongoDB instead of `firebase_admin.firestore`
 4. **Update UserService** to use MongoDB instead of `firebase_admin.firestore`
 
 ### Priority 2: Supporting Services
+
 1. **Update RequestService** to use MongoDB
 2. **Update DashboardService** to use MongoDB
 3. **Update SimpleDataService** to use MongoDB
 4. **Update SeedService** to seed MongoDB instead of Firestore
 
 ### Priority 3: Frontend Updates
+
 - ⏳ **API Service Calls**: May need updates for new MongoDB response formats
 - ⏳ **Error Handling**: Update for MongoDB-specific errors
 - ⏳ **Data Models**: Verify compatibility with MongoDB responses
 
 ## 🏗️ Current Architecture
 
-```
+```text
 Frontend (React + Firebase Auth)
     ↓
 Backend API (FastAPI)
     ↓
 ┌─────────────────┬─────────────────┐
-│   Firebase Auth │    MongoDB      │
+│   Firebase Auth │     MongoDB     │
 │   (Users/Tokens)│   (App Data)    │
 └─────────────────┴─────────────────┘
 ```
@@ -60,6 +67,7 @@ Backend API (FastAPI)
 ## 📊 Data Collections Status
 
 ### ✅ Migrated to MongoDB
+
 - **projects**: Project management data
 - **user_stories**: User stories with project relationships
 - **generated_testcases**: Test cases linked to user stories
@@ -69,6 +77,7 @@ Backend API (FastAPI)
 - **releases**: Release management data
 
 ### 🔄 Migration Strategy
+
 1. **Hybrid Approach**: Firebase Auth + MongoDB Data
 2. **Tenant Isolation**: Maintained with MongoDB queries
 3. **User Linking**: MongoDB user profiles linked via Firebase UID
@@ -76,22 +85,26 @@ Backend API (FastAPI)
 
 ## 🚀 Next Steps
 
-### Priority 1: Core Services Migration
+### Priority 1: Core Service Implementation
+
 1. Migrate `UserStoryService` to MongoDB
 2. Migrate `TestCaseService` to MongoDB
 3. Update corresponding API routes
 
 ### Priority 2: User Management
+
 1. Migrate `RequestService` to MongoDB
 2. Update user management workflows
 3. Test user approval/rejection flows
 
 ### Priority 3: Advanced Features
+
 1. Migrate AI services
 2. Update admin functionalities
 3. Migrate complex project service
 
 ### Priority 4: Frontend Updates
+
 1. Test all frontend functionality
 2. Update error handling
 3. Optimize API calls
@@ -99,6 +112,7 @@ Backend API (FastAPI)
 ## 🧪 Testing Status
 
 ### ✅ Tested and Working
+
 - MongoDB connection and indexing
 - Dashboard statistics and charts
 - Projects listing and details
@@ -106,6 +120,7 @@ Backend API (FastAPI)
 - Tenant isolation
 
 ### ⏳ Needs Testing
+
 - User story operations
 - Test case management
 - Request workflows
@@ -115,6 +130,7 @@ Backend API (FastAPI)
 ## 📝 Migration Commands
 
 ### Start Development Environment
+
 ```bash
 # Start MongoDB
 brew services start mongodb-community
@@ -128,12 +144,14 @@ cd frontend && npm start
 ```
 
 ### Seed Sample Data
+
 ```bash
 cd backend
 python scripts/seed_mongodb_sample.py
 ```
 
 ### Test API Endpoints
+
 ```bash
 # Health check
 curl http://localhost:8000/health
@@ -158,6 +176,7 @@ curl -H "Authorization: Bearer test-token" \
 ## 📞 Support
 
 For issues with the migration:
+
 1. Check `DEVELOPMENT_SETUP.md` for setup instructions
 2. Verify MongoDB is running: `mongosh --eval "db.adminCommand('ping')"`
 3. Check backend logs for database connection errors

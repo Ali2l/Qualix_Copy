@@ -40,6 +40,7 @@ The Tenant Context Middleware:
 ### 3. MongoDB Service Patterns
 
 All MongoDB services now:
+
 - Accept `request: Request` instead of `tenant_id: str` parameters
 - Use `_get_db_from_request(request)` to get the tenant-specific database
 - No longer need to filter by `tenant_id` in queries since each tenant has its own database
@@ -49,6 +50,7 @@ All MongoDB services now:
 - Master database name: `qualix`
 - Tenant database name format: `<slug>_qualix`
 - Master database contains a `tenants` collection with tenant metadata:
+
   ```json
   {
     "name": "Tenant One",
@@ -71,6 +73,7 @@ python scripts/setup_tenant_dbs.py
 ```
 
 Options:
+
 - `--drop`: Drop existing tenant collections before setup
 - `--update`: Update existing tenant records
 
@@ -78,7 +81,7 @@ Options:
 
 For local development, you need to configure your `/etc/hosts` file to handle subdomains:
 
-```
+```text
 127.0.0.1    qualix.local
 127.0.0.1    tenant1.qualix.local
 127.0.0.1    tenant2.qualix.local
@@ -96,6 +99,7 @@ When converting a service method from the old shared-DB pattern to DB-per-tenant
 3. Remove `tenant_id` filters from MongoDB queries
 
 Before:
+
 ```python
 async def get_items(self, tenant_id: str, limit: int = 50):
     db = await self._get_db()
@@ -105,6 +109,7 @@ async def get_items(self, tenant_id: str, limit: int = 50):
 ```
 
 After:
+
 ```python
 async def get_items(self, request: Request, limit: int = 50):
     db = await self._get_db_from_request(request)
@@ -121,6 +126,7 @@ In route handlers:
 2. The tenant context is automatically available in `request.state.tenant_info`
 
 Before:
+
 ```python
 @router.get("/items/")
 async def get_items(request: Request):
@@ -129,6 +135,7 @@ async def get_items(request: Request):
 ```
 
 After:
+
 ```python
 @router.get("/items/")
 async def get_items(request: Request):
@@ -145,6 +152,7 @@ async def get_items(request: Request):
 ## Testing
 
 Test your tenant-specific code by using proper hostnames in test requests:
+
 ```python
 response = client.get("/api/endpoint", headers={"Host": "tenant1.qualix.local"})
 ```
@@ -158,6 +166,7 @@ response = client.get("/api/endpoint", headers={"Host": "tenant1.qualix.local"})
 ## Additional Resources
 
 See the following files for more details:
+
 - `backend/app/db/tenant_router.py`
 - `backend/app/middleware/tenant_context.py`
 - `backend/tests/test_tenant_context.py`

@@ -24,6 +24,7 @@ cd qualix
 #### Option A: Local MongoDB Installation
 
 **macOS (using Homebrew):**
+
 ```bash
 # Install MongoDB
 brew tap mongodb/brew
@@ -37,11 +38,13 @@ mongosh --eval "db.adminCommand('ping')"
 ```
 
 **Windows:**
+
 1. Download and install MongoDB Community Server from the [official website](https://www.mongodb.com/try/download/community)
 2. Follow the installation wizard instructions
 3. Verify installation by running `mongosh` in Command Prompt
 
 **Ubuntu:**
+
 ```bash
 # Import the public key
 wget -qO - https://www.mongodb.org/static/pgp/server-6.0.asc | sudo apt-key add -
@@ -73,7 +76,9 @@ mongosh --eval "db.adminCommand('ping')"
 ### 3. Set Up Python Environment (Backend)
 
 #### Prerequisites
+
 - **Python 3.11+**: Required for backend development
+
 ```bash
 cd backend
 python3 -m venv venv
@@ -88,8 +93,10 @@ pip install -r requirements.txt
 
 ### 5. Set Up Frontend Environment
 
-#### Prerequisites
+#### Frontend Prerequisites
+
 - **Node.js 16+**: Required for frontend development
+
 ```bash
 cd frontend
 npm install
@@ -100,6 +107,7 @@ npm install
 2. Create a new web app if you don't have one
 3. Register the app with a nickname
 4. Copy the Firebase configuration object (you'll need this for frontend configuration)
+
 ```bash
 # Firebase Configuration (for authentication)
 REACT_APP_FIREBASE_API_KEY=AIzaSyAy0KFmHrnCxalyZOrp7TqfG23nsED6-rU
@@ -131,11 +139,13 @@ sudo systemctl start mongod
 ### 2. Start the Backend Server
 
 1. Navigate to the backend directory:
+
    ```bash
    cd backend
    ```
 
 2. Activate the virtual environment:
+
    ```bash
    # On Windows
    .\venv\Scripts\activate
@@ -145,14 +155,16 @@ sudo systemctl start mongod
    ```
 
 3. Start the development server:
+
    ```bash
    uvicorn app.main:app --reload --port 8000
    ```
 
 4. The backend API will be available at:
-   - API Endpoints: http://localhost:8000
-   - Interactive API Documentation: http://localhost:8000/docs
-   - ReDoc API Documentation: http://localhost:8000/redoc
+
+   - API Endpoints: <http://localhost:8000>
+   - Interactive API Documentation: <http://localhost:8000/docs>
+   - ReDoc API Documentation: <http://localhost:8000/redoc>
 
 ### 3. (Optional) Start Ollama for LLM Features
 
@@ -160,6 +172,7 @@ If you want to use the AI test generation features with a local LLM:
 
 1. Install Ollama from [ollama.ai](https://ollama.ai)
 2. Pull the desired model:
+
    ```bash
    ollama pull llama2
    ```
@@ -168,40 +181,47 @@ If you want to use the AI test generation features with a local LLM:
 ### 4. Start the Frontend Development Server
 
 1. Navigate to the frontend directory:
+
    ```bash
    cd frontend
    ```
 
 2. Start the development server:
+
    ```bash
    npm start
    ```
 
-3. The frontend application will be available at http://localhost:3000
+3. The frontend application will be available at <http://localhost:3000>
 
 ### 5. Multi-Tenant Development Setup
 
 For local multi-tenant development, you'll need to configure your hosts file to use subdomains:
 
 **Windows**:
+
 1. Edit `C:\Windows\System32\drivers\etc\hosts` as Administrator
 2. Add the following lines:
-   ```
+
+   ```text
    127.0.0.1 login.localhost
    127.0.0.1 tenant1.localhost
    127.0.0.1 tenant2.localhost
    ```
 
 **macOS/Linux**:
+
 1. Edit `/etc/hosts` with sudo privileges
 2. Add the following lines:
-   ```
+
+   ```text
    127.0.0.1 login.localhost
    127.0.0.1 tenant1.localhost
    127.0.0.1 tenant2.localhost
    ```
 
 This enables the multi-tenant architecture with:
+
 - `login.localhost:3000` - Shared authentication portal
 - `tenant1.localhost:3000` - Tenant 1 application
 - `tenant2.localhost:3000` - Tenant 2 application
@@ -209,12 +229,15 @@ This enables the multi-tenant architecture with:
 ## Production Considerations
 
 ### Environment Variables
+
 Create production `.env` files with:
+
 - Secure MongoDB connection strings
 - Production Firebase credentials
 - Set up proper database user roles
 
 ### Deployment
+
 - Backend: Deploy to cloud service (AWS, GCP, Azure)
 - Frontend: Build and deploy to CDN
 - Database: Use MongoDB Atlas or self-hosted MongoDB
@@ -222,6 +245,7 @@ Create production `.env` files with:
 ## Support
 
 If you encounter issues:
+
 1. Check the troubleshooting section above
 2. Verify all prerequisites are installed
 3. Ensure MongoDB is running and accessible
@@ -237,6 +261,7 @@ If you encounter issues:
 **Issue**: `MongoServerSelectionError: connection timeout`
 
 **Solutions**:
+
 1. Verify that MongoDB is running (`mongosh` should connect successfully)
 2. Check your connection string in the `.env` file
 3. For Atlas users, verify that your IP address is in the allowed list
@@ -247,6 +272,7 @@ If you encounter issues:
 **Issue**: `FirebaseError: Failed to initialize Firebase Admin SDK`
 
 **Solutions**:
+
 1. Verify that your Firebase service account key is correct
 2. Check that the `FIREBASE_PROJECT_ID` environment variable matches your Firebase project ID
 3. Ensure the service account has the necessary permissions
@@ -255,7 +281,7 @@ If you encounter issues:
 
 ```bash
 # Complete setup from scratch
-git clone https://github.com/your-username/qualix.git
+git clone <https://github.com/your-username/qualix.git>
 cd qualix
 cd Qualix
 
@@ -277,4 +303,4 @@ source venv/bin/activate
 uvicorn app.main:app --reload --port 8000
 ```
 
-Then open http://localhost:3000 in your browser!
+Then open <http://localhost:3000> in your browser!
