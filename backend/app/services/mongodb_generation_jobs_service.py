@@ -1,0 +1,355 @@
+"""
+MongoDB service for AI test generation jobs and test cases.
+"""
+
+from typing import Dict, Any, List, Optional
+from datetime import datetime, timedelta
+from fastapi import HTTPException, Request, status
+from motor.motor_asyncio import AsyncIOMotorDatabase
+from bson import ObjectId
+import logging
+import asyncio
+from app.db.tenant_router import tenant_router
+
+logger = logging.getLogger(__name__)
+
+class MongoDBGenerationJobsService:
+    """Service for managing AI test generation jobs and test cases using MongoDB."""
+    
+    def __init__(self):
+        """Initialize the generation jobs service."""
+        self._db: Optional[AsyncIOMotorDatabase] = None
+    
+    async def _get_db_from_request(self, request: Request) -> AsyncIOMotorDatabase:
+        """Get tenant database instance from request."""
+        return await tenant_router.get_tenant_db_from_request(request)
+    
+    async def create_job(
+        self,
+        request: Request,
+        model_id: str,
+        story_ids: List[str],
+        params: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
+        """
+        Create a new AI test generation job.
+        
+        Args:
+            request: Request object for tenant DB access
+            model_id: AI model identifier
+            story_ids: List of user story IDs to generate test cases for
+            params: Optional generation parameters (temperature, max_tokens, etc.)
+            
+        Returns:
+            Dictionary containing job details
+        """
+        try:
+            db = await self._get_db_from_request(request)
+            tenant_id = request.state.tenant_info["tenant_id"]
+            user_id = request.state.user_info["user_id"]
+            
+            # Get model name
+            model_name = self._get_model_name(model_id)
+            
+            # Create job document
+            job_doc = {
+                "_id": str(ObjectId()),
+                "tenant_id": tenant_id,
+                "user_id": user_id,
+                "status": "queued",
+                "model_id": model_id,
+                "model_name": model_name,
+                "story_ids": story_ids,
+                "total_stories": len(story_ids),
+                "processed_stories": 0,
+                "success_count": 0,
+                "error_count": 0,
+                "created_at": datetime.utcnow().isoformat(),
+                "params": params or {}
+            }
+            
+            # Insert job
+            await db.generation_jobs.insert_one(job_doc)
+            
+            # Start background job processing (async worker would handle this)
+            asyncio.create_task(self._process_job_async(request, job_doc["_id"]))
+            
+            logger.info(f"Created generation job {job_doc['_id']} for {len(story_ids)} stories")
+            
+            return self._format_job_response(job_doc)
+            
+        except Exception as e:
+            logger.error(f"Failed to create generation job: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to create generation job: {str(e)}"
+            )
+    
+    async def get_job_status(self, request: Request, job_id: str) -> Dict[str, Any]:
+        """Get job status and details."""
+        try:
+            db = await self._get_db_from_request(request)
+            
+            job = await db.generation_jobs.find_one({"_id": job_id})
+            if not job:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Job not found"
+                )
+            
+            return self._format_job_response(job)
+            
+        except HTTPException:
+            raise
+        except Exception as e:
+            logger.error(f"Failed to get job status: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to get job status: {str(e)}"
+            )
+    
+    async def get_job_history(
+        self, 
+        request: Request, 
+        limit: int = 20
+    ) -> List[Dict[str, Any]]:
+        """Get recent job history for tenant."""
+        try:
+            db = await self._get_db_from_request(request)
+            
+            cursor = db.generation_jobs.find({}).sort("created_at", -1).limit(limit)
+            jobs = await cursor.to_list(length=None)
+            
+            return [self._format_job_response(job) for job in jobs]
+            
+        except Exception as e:
+            logger.error(f"Failed to get job history: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to get job history: {str(e)}"
+            )
+    
+    async def get_job_test_cases(self, request: Request, job_id: str) -> List[Dict[str, Any]]:
+        """Get test cases generated by a job."""
+        try:
+            db = await self._get_db_from_request(request)
+            
+            cursor = db.generated_test_cases.find({"job_id": job_id})
+            test_cases = await cursor.to_list(length=None)
+            
+            return [self._format_test_case_response(tc) for tc in test_cases]
+            
+        except Exception as e:
+            logger.error(f"Failed to get job test cases: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to get job test cases: {str(e)}"
+            )
+    
+    async def update_test_case_approval(
+        self, 
+        request: Request, 
+        test_case_id: str, 
+        approved: bool
+    ) -> Dict[str, Any]:
+        """Update test case approval status."""
+        try:
+            db = await self._get_db_from_request(request)
+            
+            result = await db.generated_test_cases.update_one(
+                {"_id": test_case_id},
+                {
+                    "$set": {
+                        "approved": approved,
+                        "updated_at": datetime.utcnow().isoformat()
+                    }
+                }
+            )
+            
+            if result.matched_count == 0:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Test case not found"
+                )
+            
+            # Get updated test case
+            test_case = await db.generated_test_cases.find_one({"_id": test_case_id})
+            return self._format_test_case_response(test_case)
+            
+        except HTTPException:
+            raise
+        except Exception as e:
+            logger.error(f"Failed to update test case approval: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to update test case approval: {str(e)}"
+            )
+    
+    async def bulk_update_test_case_approval(
+        self, 
+        request: Request, 
+        test_case_ids: List[str], 
+        approved: bool
+    ) -> Dict[str, int]:
+        """Bulk update test case approval status."""
+        try:
+            db = await self._get_db_from_request(request)
+            
+            result = await db.generated_test_cases.update_many(
+                {"_id": {"$in": test_case_ids}},
+                {
+                    "$set": {
+                        "approved": approved,
+                        "updated_at": datetime.utcnow().isoformat()
+                    }
+                }
+            )
+            
+            return {"updated": result.modified_count}
+            
+        except Exception as e:
+            logger.error(f"Failed to bulk update test case approval: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to bulk update test case approval: {str(e)}"
+            )
+    
+    async def _process_job_async(self, request: Request, job_id: str):
+        """Process generation job asynchronously (simplified mock implementation)."""
+        try:
+            db = await self._get_db_from_request(request)
+            
+            # Update job status to running
+            await db.generation_jobs.update_one(
+                {"_id": job_id},
+                {"$set": {"status": "running", "started_at": datetime.utcnow().isoformat()}}
+            )
+            
+            # Get job details
+            job = await db.generation_jobs.find_one({"_id": job_id})
+            if not job:
+                return
+            
+            # Mock processing with delay
+            await asyncio.sleep(2)  # Simulate AI processing time
+            
+            success_count = 0
+            error_count = 0
+            
+            # Generate mock test cases for each story
+            for i, story_id in enumerate(job["story_ids"]):
+                try:
+                    # Update progress
+                    await db.generation_jobs.update_one(
+                        {"_id": job_id},
+                        {"$set": {"processed_stories": i + 1}}
+                    )
+                    
+                    # Mock test case generation
+                    test_cases = self._generate_mock_test_cases(job_id, story_id)
+                    
+                    # Insert test cases
+                    for test_case in test_cases:
+                        await db.generated_test_cases.insert_one(test_case)
+                    
+                    success_count += 1
+                    await asyncio.sleep(0.5)  # Simulate processing time per story
+                    
+                except Exception as e:
+                    logger.error(f"Error processing story {story_id}: {e}")
+                    error_count += 1
+            
+            # Update job as completed
+            await db.generation_jobs.update_one(
+                {"_id": job_id},
+                {
+                    "$set": {
+                        "status": "completed",
+                        "completed_at": datetime.utcnow().isoformat(),
+                        "success_count": success_count,
+                        "error_count": error_count
+                    }
+                }
+            )
+            
+            logger.info(f"Completed generation job {job_id}: {success_count} success, {error_count} errors")
+            
+        except Exception as e:
+            logger.error(f"Error processing job {job_id}: {e}")
+            # Update job as failed
+            await db.generation_jobs.update_one(
+                {"_id": job_id},
+                {
+                    "$set": {
+                        "status": "failed",
+                        "completed_at": datetime.utcnow().isoformat(),
+                        "error": str(e)
+                    }
+                }
+            )
+    
+    def _generate_mock_test_cases(self, job_id: str, story_id: str) -> List[Dict[str, Any]]:
+        """Generate mock test cases for demonstration."""
+        test_cases = []
+        
+        for i in range(3):  # Generate 3 test cases per story
+            test_case = {
+                "_id": str(ObjectId()),
+                "job_id": job_id,
+                "story_id": story_id,
+                "title": f"Test Case {i+1} for Story {story_id[:8]}",
+                "steps": [
+                    f"Step 1: Navigate to the application",
+                    f"Step 2: Perform action related to story {story_id[:8]}",
+                    f"Step 3: Verify expected behavior"
+                ],
+                "expected": f"Expected result for test case {i+1}",
+                "approved": False,
+                "priority": ["low", "medium", "high"][i % 3],
+                "created_at": datetime.utcnow().isoformat()
+            }
+            test_cases.append(test_case)
+        
+        return test_cases
+    
+    def _get_model_name(self, model_id: str) -> str:
+        """Get human-readable model name."""
+        model_names = {
+            "default": "Default Model",
+            "gpt-4": "GPT-4",
+            "gpt-3.5-turbo": "GPT-3.5 Turbo",
+            "claude-3": "Claude 3",
+            "local-llama": "Local Llama"
+        }
+        return model_names.get(model_id, model_id)
+    
+    def _format_job_response(self, job: Dict[str, Any]) -> Dict[str, Any]:
+        """Format job document for API response."""
+        return {
+            "id": job["_id"],
+            "status": job["status"],
+            "modelId": job["model_id"],
+            "modelName": job["model_name"],
+            "storyIds": job["story_ids"],
+            "totalStories": job["total_stories"],
+            "processedStories": job.get("processed_stories", 0),
+            "successCount": job.get("success_count", 0),
+            "errorCount": job.get("error_count", 0),
+            "createdAt": job["created_at"],
+            "completedAt": job.get("completed_at"),
+            "error": job.get("error")
+        }
+    
+    def _format_test_case_response(self, test_case: Dict[str, Any]) -> Dict[str, Any]:
+        """Format test case document for API response."""
+        return {
+            "id": test_case["_id"],
+            "storyId": test_case["story_id"],
+            "title": test_case["title"],
+            "steps": test_case["steps"],
+            "expected": test_case["expected"],
+            "approved": test_case["approved"],
+            "jobId": test_case["job_id"],
+            "priority": test_case.get("priority", "medium"),
+            "createdAt": test_case["created_at"]
+        }

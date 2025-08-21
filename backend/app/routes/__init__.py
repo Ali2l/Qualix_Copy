@@ -7,10 +7,9 @@ route modules for the FastAPI application.
 
 from fastapi import APIRouter
 from . import (
+    auth_api,
     dashboard,
-    projects_simple,
-    test_connection,
-    mongodb_requests_api,
+    users_api,
     mongodb_users_api,
     mongodb_test_cases_api,
     mongodb_ai_api,
@@ -18,8 +17,14 @@ from . import (
     access_requests_api,
     admin_system,
     admin_tenants,
-    auth_api,
+    tenant_users_api,
+    settings_api,
+    generation_jobs_api,
+    search_api,
+    integrations_api,
+    audit_api
 )
+from ..api import integrations_api
 
 
 def register_routes(app) -> None:
@@ -34,9 +39,6 @@ def register_routes(app) -> None:
     
     # Register migrated routes only
     app.include_router(dashboard.router)
-    app.include_router(projects_simple.router)
-    app.include_router(test_connection.router)
-    app.include_router(mongodb_requests_api.router)
     app.include_router(mongodb_users_api.router)
     app.include_router(mongodb_test_cases_api.router)
     app.include_router(mongodb_ai_api.router)
@@ -45,6 +47,12 @@ def register_routes(app) -> None:
     app.include_router(admin_system.router)
     app.include_router(admin_tenants.router)
     app.include_router(auth_api.router)
+    app.include_router(tenant_users_api.router)
+    app.include_router(settings_api.router)
+    app.include_router(generation_jobs_api.router)
+    app.include_router(search_api.router)
+    app.include_router(integrations_api.router)
+    app.include_router(audit_api.router)
     
     # Include the main API router in the app
     app.include_router(api_router)

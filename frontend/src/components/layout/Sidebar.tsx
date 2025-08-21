@@ -1,14 +1,21 @@
 import React from 'react';
-import { Layout, Menu } from 'antd';
-import { 
-  ProjectOutlined, 
-  FileTextOutlined, 
-  CheckSquareOutlined,
+import { Menu, Layout, theme } from 'antd';
+import {
+  DashboardOutlined,
+  FileTextOutlined,
+  ProjectOutlined,
+  TeamOutlined,
   SettingOutlined,
-  DashboardOutlined
+  UserOutlined,
+  ApiOutlined,
+  AuditOutlined,
+  CheckSquareOutlined,
+  BarChartOutlined,
 } from '@ant-design/icons';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { useAuth, UserRole } from '../../contexts/AuthContext';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { useAuth } from '../../contexts/AuthContext';
+import { RBACUtils } from '../../utils/rbac';
 
 const { Sider } = Layout;
 
@@ -20,60 +27,203 @@ interface MenuItem {
   key: string;
   icon: React.ReactNode;
   label: string;
-  path: string;
-  roles?: UserRole[];
+  path?: string;
+  children?: MenuItem[];
+  roles?: string[];
 }
 
-const menuItems: MenuItem[] = [
-  {
-    key: 'projects',
-    icon: <ProjectOutlined />,
-    label: 'Projects',
-    path: '/projects'
-  },
-  {
-    key: 'stories',
-    icon: <FileTextOutlined />,
-    label: 'User Stories',
-    path: '/stories'
-  },
-  {
-    key: 'testcases',
-    icon: <CheckSquareOutlined />,
-    label: 'Test Cases',
-    path: '/testcases'
-  },
-  {
-    key: 'admin',
-    icon: <DashboardOutlined />,
-    label: 'Admin',
-    path: '/admin',
-    roles: ['super_admin', 'tenant_admin']
-  }
-];
-
-const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { currentUser, hasAnyRole } = useAuth();
+const createMenuItems = (t: any, userRole?: string): MenuItem[] => {
+  const baseItems: MenuItem[] = [
+    {
+      key: 'dashboard',
+      icon: <DashboardOutlined />,
+      label: t('navigation.dashboard'),
+      path: '/dashboard'
+    },
+    {
+      key: 'test-cases',
+      icon: <CheckSquareOutlined />,
+      label: t('navigation.generateTestCases'),
+      path: '/test-cases'
+    },
+    {
+      key: 'generated-testcases',
+      icon: <FileTextOutlined />,
+      label: t('navigation.generatedTestCases'),
+      path: '/generated-testcases'
+    },
+    {
+      key: 'user-stories',
+      icon: <FileTextOutlined />,
+      label: t('navigation.userStories'),
+      path: '/user-stories'
+    },
+    {
+      key: 'projects',
+      icon: <ProjectOutlined />,
+      label: t('navigation.projects'),
+      path: '/projects'
+    },
+    {
+      key: 'admin',
+      icon: <TeamOutlined />,
+      label: t('navigation.admin'),
+      children: [
+        {
+          key: 'users',
+          icon: <UserOutlined />,
+          label: t('navigation.users'),
+          path: '/admin/users'
+        },
+        {
+          key: 'create-user',
+          icon: <UserOutlined />,
+          label: t('navigation.createUser'),
+          path: '/tenant-management/create-user'
+        },
+      ]
+    },
+    {
+      key: 'admin',
+      icon: <UserOutlined />,
+      label: t('navigation.admin'),
+      roles: ['tenant_admin', 'super_admin'],
+      children: [
+        {
+          key: 'integrations',
+          icon: <ApiOutlined />,
+          label: t('navigation.integrations'),
+          path: '/admin/integrations'
+        },
+        {
+          key: 'activity-logs',
+          icon: <AuditOutlined />,
+          label: t('navigation.activityLogs'),
+          path: '/admin/activity-logs'
+        },
+        {
+          key: 'reports',
+          icon: <BarChartOutlined />,
+          label: t('navigation.reports'),
+          path: '/admin/reports'
+        }
+      ]
+    },
+    {
+      key: 'settings',
+      icon: <SettingOutlined />,
+      label: t('navigation.settings'),
+      path: '/settings'
+    }
+  ];
 
   // Filter menu items based on user role
-  const filteredMenuItems = menuItems.filter(item => {
-    if (!item.roles) return true;
-    return hasAnyRole(item.roles);
+  if (!userRole) return baseItems;
+
+  return baseItems.filter(item => {
+    if (item.path && !RBACUtils.canAccessRoute(userRole, item.path)) {
+      return false;
+    }
+    
+    // Filter children if item has them
+    if (item.children) {
+      item.children = item.children.filter(child => 
+        child.path ? RBACUtils.canAccessRoute(userRole, child.path) : true
+      );
+      // Keep parent if it has accessible children
+      return item.children.length > 0;
+    }
+    
+    return true;
   });
+};
+
+const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { token } = theme.useToken();
+
+  const menuItems = createMenuItems(t, user?.role);
+
+  // Filter menu items recursively based on user role
+  const filterMenuItems = (items: MenuItem[]): MenuItem[] => {
+    return items.filter(item => {
+      if (item.roles && !item.roles.some(role => user?.role === role)) {
+        return false;
+      }
+      
+      if (item.children) {
+        item.children = filterMenuItems(item.children);
+        // Include parent if it has visible children or no role restriction
+        return item.children.length > 0 || !item.roles;
+      }
+      
+      return true;
+    });
+  };
+
+  const filteredMenuItems = filterMenuItems(menuItems);
 
   // Get selected key based on current path
   const getSelectedKey = () => {
     const path = location.pathname;
-    const item = menuItems.find(item => path.startsWith(item.path));
-    return item ? [item.key] : [];
+    
+    // Check top-level items first
+    for (const item of menuItems) {
+      if (item.path && path.startsWith(item.path)) {
+        return [item.key];
+      }
+      
+      // Check children
+      if (item.children) {
+        for (const child of item.children) {
+          if (child.path && path.startsWith(child.path)) {
+            return [child.key];
+          }
+        }
+      }
+    }
+    
+    return [];
+  };
+  
+  // Get opened keys for submenus
+  const getOpenKeys = () => {
+    const path = location.pathname;
+    const openKeys: string[] = [];
+    
+    for (const item of menuItems) {
+      if (item.children) {
+        for (const child of item.children) {
+          if (child.path && path.startsWith(child.path)) {
+            openKeys.push(item.key);
+            break;
+          }
+        }
+      }
+    }
+    
+    return openKeys;
   };
 
   const handleMenuClick = ({ key }: { key: string }) => {
-    const item = menuItems.find(item => item.key === key);
-    if (item) {
-      navigate(item.path);
+    // Find item in top level
+    let targetItem = menuItems.find(item => item.key === key);
+    
+    // If not found, search in children
+    if (!targetItem) {
+      for (const item of menuItems) {
+        if (item.children) {
+          targetItem = item.children.find(child => child.key === key);
+          if (targetItem) break;
+        }
+      }
+    }
+    
+    if (targetItem && targetItem.path) {
+      navigate(targetItem.path);
     }
   };
 
@@ -114,32 +264,38 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
         theme="dark"
         mode="inline"
         selectedKeys={getSelectedKey()}
+        defaultOpenKeys={getOpenKeys()}
         onClick={handleMenuClick}
         items={filteredMenuItems.map(item => ({
           key: item.key,
           icon: item.icon,
-          label: item.label
+          label: item.label,
+          children: item.children?.map(child => ({
+            key: child.key,
+            icon: child.icon,
+            label: child.label
+          }))
         }))}
       />
 
       {/* User info at bottom */}
-      {!collapsed && currentUser && (
+      {!collapsed && user && (
         <div style={{
           position: 'absolute',
           bottom: 16,
           left: 16,
           right: 16,
-          padding: '12px',
-          background: 'rgba(255, 255, 255, 0.1)',
-          borderRadius: '6px',
-          color: 'white',
-          fontSize: '12px'
+          padding: 12,
+          backgroundColor: token.colorBgElevated,
+          borderRadius: 8,
+          border: `1px solid ${token.colorBorder}`,
+          fontSize: 12
         }}>
           <div style={{ fontWeight: 'bold', marginBottom: 4 }}>
-            {currentUser.displayName || currentUser.email}
+            {user.displayName || user.email}
           </div>
           <div style={{ opacity: 0.8 }}>
-            {currentUser.role?.replace('_', ' ').toUpperCase()}
+            {user.role?.replace('_', ' ').toUpperCase()}
           </div>
         </div>
       )}

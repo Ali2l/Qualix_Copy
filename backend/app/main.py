@@ -16,6 +16,7 @@ import re
 from .routes import register_routes
 from .middleware.auth_middleware import AuthMiddleware
 from .middleware.tenant_context import TenantContextMiddleware
+from .middleware.audit_middleware import AuditLoggingMiddleware
 from .db.tenant_router import tenant_router
 
 # Configure logging (configurable via LOG_LEVEL env var)
@@ -67,6 +68,12 @@ def create_app() -> FastAPI:
     if "127.0.0.1.nip.io" not in base_domains:
         base_domains.append("127.0.0.1.nip.io")
 
+    # Add audit logging middleware (should be before tenant context)
+    app.add_middleware(
+        AuditLoggingMiddleware,
+        enable_audit=True
+    )
+    
     # Add tenant context middleware (should be inside CORS)
     app.add_middleware(
         TenantContextMiddleware,

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { PageContainer } from '@ant-design/pro-components';
 import { 
   Card, 
@@ -17,7 +17,11 @@ import {
   Badge,
   Divider,
   Empty,
-  Modal
+  Modal,
+  Progress,
+  Tag,
+  List,
+  Checkbox
 } from 'antd';
 import { 
   SearchOutlined, 
@@ -26,12 +30,17 @@ import {
   FileTextOutlined,
   RocketOutlined,
   BulbOutlined,
-  EyeOutlined
+  EyeOutlined,
+  CheckOutlined,
+  CloseOutlined,
+  SyncOutlined,
+  RobotOutlined
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { userStoriesService } from '../../services/userStories';
 import TenantSelect from '../../components/admin/TenantSelect';
 import ProjectSelect from '../../components/admin/ProjectSelect';
+import { generationJobsService } from '../../services/generationJobs';
 
 const { Text, Paragraph } = Typography;
 const { Option } = Select;
@@ -55,6 +64,39 @@ interface FilterForm {
   sprint?: string;
   release?: string;
   maxResults: number;
+}
+
+interface AIModel {
+  id: string;
+  name: string;
+  provider: 'default' | 'openai' | 'anthropic' | 'local';
+  description: string;
+  enabled: boolean;
+}
+
+interface GenerationJob {
+  id: string;
+  status: 'queued' | 'running' | 'completed' | 'failed';
+  modelId: string;
+  modelName: string;
+  storyIds: string[];
+  totalStories: number;
+  processedStories: number;
+  successCount: number;
+  errorCount: number;
+  createdAt: string;
+  completedAt?: string;
+  error?: string;
+}
+
+interface TestCase {
+  id: string;
+  storyId: string;
+  title: string;
+  steps: string[];
+  expected: string;
+  approved: boolean;
+  jobId: string;
 }
 
 // API functions using real services
@@ -103,19 +145,7 @@ const fetchUserStories = async (filters: FilterForm, tenantSlug?: string): Promi
   }
 };
 
-const generateTestCases = async (storyId: string, tenantSlug?: string): Promise<void> => {
-  try {
-    await userStoriesService.regenerateTestCases(
-      storyId,
-      tenantSlug ? { tenantSlug } : undefined
-    );
-    message.success(`Test cases generated successfully for ${storyId}`);
-  } catch (error) {
-    console.error('Error generating test cases:', error);
-    message.error(`Failed to generate test cases for ${storyId}`);
-    throw error;
-  }
-};
+// This will be moved inside the component to access setCurrentJob
 
 const GenerateTestCasesPage: React.FC = () => {
   const navigate = useNavigate();
@@ -131,6 +161,83 @@ const GenerateTestCasesPage: React.FC = () => {
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedStory, setSelectedStory] = useState<UserStory | null>(null);
   const [generatingFromModal, setGeneratingFromModal] = useState(false);
+  
+  // AI Model and Job Management
+  const [availableModels, setAvailableModels] = useState<AIModel[]>([]);
+  const [selectedModel, setSelectedModel] = useState<string>('default');
+  const [currentJob, setCurrentJob] = useState<GenerationJob | null>(null);
+  const [generatedTestCases, setGeneratedTestCases] = useState<TestCase[]>([]);
+  const [selectedTestCases, setSelectedTestCases] = useState<Set<string>>(new Set());
+
+  // Generate test cases using AI model
+  const generateTestCases = async (storyIds: string[], modelId: string, tenantSlug?: string): Promise<void> => {
+    try {
+      const job = await generationJobsService.createJob(
+        {
+          modelId,
+          storyIds,
+          params: {
+            temperature: 0.7,
+            maxTokens: 2000
+          }
+        },
+        tenantSlug ? { tenantSlug } : undefined
+      );
+      setCurrentJob(job);
+      message.success(`AI test generation job started with ${storyIds.length} user stories`);
+    } catch (error) {
+      console.error('Error creating generation job:', error);
+      message.error('Failed to start AI test generation job');
+      throw error;
+    }
+  };
+
+  // Load available AI models
+  useEffect(() => {
+    const loadModels = async () => {
+      try {
+        const models = await generationJobsService.getAvailableModels(
+          selectedTenant ? { tenantSlug: selectedTenant } : undefined
+        );
+        setAvailableModels(models.filter((m: any) => m.enabled));
+      } catch (error) {
+        console.error('Error loading AI models:', error);
+      }
+    };
+    
+    loadModels();
+  }, [selectedTenant]);
+
+  // Poll current job status if there's an active job
+  useEffect(() => {
+    if (!currentJob || currentJob.status === 'completed' || currentJob.status === 'failed') {
+      return;
+    }
+    
+    const pollJob = async () => {
+      try {
+        const updatedJob = await generationJobsService.getJobStatus(
+          currentJob.id,
+          selectedTenant ? { tenantSlug: selectedTenant } : undefined
+        );
+        setCurrentJob(updatedJob);
+        
+        // Load test cases if job completed
+        if (updatedJob.status === 'completed') {
+          const testCases = await generationJobsService.getJobTestCases(
+            updatedJob.id,
+            selectedTenant ? { tenantSlug: selectedTenant } : undefined
+          );
+          setGeneratedTestCases(testCases);
+        }
+      } catch (error) {
+        console.error('Error polling job status:', error);
+      }
+    };
+    
+    const interval = setInterval(pollJob, 2000); // Poll every 2 seconds
+    return () => clearInterval(interval);
+  }, [currentJob, selectedTenant]);
 
   // Get unique sprints and releases from user stories data
   const availableSprints = useMemo(() => {
@@ -246,11 +353,14 @@ const GenerateTestCasesPage: React.FC = () => {
 
   // Generate test cases for single story
   const handleGenerateForStory = async (storyId: string) => {
+    if (!selectedModel) {
+      message.error('Please select an AI model first');
+      return;
+    }
+    
     setGeneratingStories(prev => new Set(prev).add(storyId));
     try {
-      await generateTestCases(storyId, selectedTenant);
-      // Navigate to generated test cases page
-      navigate(`/generated-testcases?story_id=${storyId}`);
+      await generateTestCases([storyId], selectedModel, selectedTenant);
     } catch (error) {
       message.error(`Failed to generate test cases for ${storyId}`);
     } finally {
@@ -270,14 +380,15 @@ const GenerateTestCasesPage: React.FC = () => {
 
   // Generate test cases from modal
   const handleGenerateFromModal = async () => {
-    if (!selectedStory) return;
+    if (!selectedStory || !selectedModel) {
+      message.error('Please select an AI model first');
+      return;
+    }
     
     setGeneratingFromModal(true);
     try {
-      await generateTestCases(selectedStory.id, selectedTenant);
+      await generateTestCases([selectedStory.id], selectedModel, selectedTenant);
       setModalVisible(false);
-      // Navigate to generated test cases page
-      navigate(`/generated-testcases?story_id=${selectedStory.id}`);
     } catch (error) {
       message.error(`Failed to generate test cases for ${selectedStory.id}`);
     } finally {
@@ -291,16 +402,18 @@ const GenerateTestCasesPage: React.FC = () => {
       message.warning('No user stories to generate test cases for');
       return;
     }
+    
+    if (!selectedModel) {
+      message.error('Please select an AI model first');
+      return;
+    }
 
     setGeneratingAll(true);
     try {
-      await Promise.all(userStories.map(story => generateTestCases(story.id, selectedTenant)));
-      message.success(`Generated test cases for all ${userStories.length} stories`);
-      // Navigate to generated test cases page with all story IDs
-      const storyIds = userStories.map(s => s.id).join(',');
-      navigate(`/generated-testcases?story_ids=${storyIds}`);
+      const storyIds = userStories.map(s => s.id);
+      await generateTestCases(storyIds, selectedModel, selectedTenant);
     } catch (error) {
-      message.error('Failed to generate test cases for some stories');
+      message.error('Failed to generate test cases for stories');
     } finally {
       setGeneratingAll(false);
     }
@@ -312,7 +425,56 @@ const GenerateTestCasesPage: React.FC = () => {
     form.resetFields();
     setSelectedTenant(undefined);
     setSelectedProject('');
+    setCurrentJob(null);
+    setGeneratedTestCases([]);
+    setSelectedTestCases(new Set());
     message.info('Results cleared');
+  };
+
+  // Handle test case approval
+  const handleTestCaseApproval = async (testCaseId: string, approved: boolean) => {
+    try {
+      await generationJobsService.updateTestCaseApproval(
+        testCaseId,
+        approved,
+        selectedTenant ? { tenantSlug: selectedTenant } : undefined
+      );
+      
+      // Update local state
+      setGeneratedTestCases(prev => 
+        prev.map(tc => tc.id === testCaseId ? { ...tc, approved } : tc)
+      );
+      
+      message.success(`Test case ${approved ? 'approved' : 'rejected'}`);
+    } catch (error) {
+      message.error('Failed to update test case approval');
+    }
+  };
+
+  // Bulk approve/reject selected test cases
+  const handleBulkApproval = async (approved: boolean) => {
+    if (selectedTestCases.size === 0) {
+      message.warning('Please select test cases first');
+      return;
+    }
+    
+    try {
+      await generationJobsService.bulkUpdateTestCaseApproval(
+        Array.from(selectedTestCases),
+        approved,
+        selectedTenant ? { tenantSlug: selectedTenant } : undefined
+      );
+      
+      // Update local state
+      setGeneratedTestCases(prev => 
+        prev.map(tc => selectedTestCases.has(tc.id) ? { ...tc, approved } : tc)
+      );
+      
+      setSelectedTestCases(new Set());
+      message.success(`${selectedTestCases.size} test cases ${approved ? 'approved' : 'rejected'}`);
+    } catch (error) {
+      message.error('Failed to update test cases approval');
+    }
   };
 
   // Get status color
@@ -336,11 +498,132 @@ const GenerateTestCasesPage: React.FC = () => {
     return colorMap[priority as keyof typeof colorMap] || 'default';
   };
 
+  // Get job status color and icon
+  const getJobStatusDisplay = (status: string) => {
+    switch (status) {
+      case 'queued':
+        return { color: 'orange', icon: <SyncOutlined />, text: 'Queued' };
+      case 'running':
+        return { color: 'blue', icon: <SyncOutlined spin />, text: 'Running' };
+      case 'completed':
+        return { color: 'green', icon: <CheckOutlined />, text: 'Completed' };
+      case 'failed':
+        return { color: 'red', icon: <CloseOutlined />, text: 'Failed' };
+      default:
+        return { color: 'default', icon: <SyncOutlined />, text: status };
+    }
+  };
+
   return (
     <PageContainer
       title="AI Test Generation"
-      subTitle="Fetch user stories and generate comprehensive test cases using AI"
+      subTitle="Select AI model and generate comprehensive test cases using AI"
     >
+      {/* Job Progress Banner */}
+      {currentJob && (
+        <Card style={{ marginBottom: 24 }}>
+          <Row gutter={[16, 16]} align="middle">
+            <Col flex="auto">
+              <Space direction="vertical" size="small">
+                <div>
+                  <Space>
+                    <RobotOutlined style={{ fontSize: '16px' }} />
+                    <Text strong>AI Generation Job: {currentJob.id}</Text>
+                    <Tag 
+                      color={getJobStatusDisplay(currentJob.status).color}
+                      icon={getJobStatusDisplay(currentJob.status).icon}
+                    >
+                      {getJobStatusDisplay(currentJob.status).text}
+                    </Tag>
+                  </Space>
+                </div>
+                <div>
+                  <Text type="secondary">Model: {currentJob.modelName}</Text>
+                  <Divider type="vertical" />
+                  <Text type="secondary">Stories: {currentJob.totalStories}</Text>
+                  {currentJob.status === 'running' && (
+                    <>
+                      <Divider type="vertical" />
+                      <Text type="secondary">Progress: {currentJob.processedStories}/{currentJob.totalStories}</Text>
+                    </>
+                  )}
+                  {currentJob.status === 'completed' && (
+                    <>
+                      <Divider type="vertical" />
+                      <Text type="secondary">Success: {currentJob.successCount}</Text>
+                      <Divider type="vertical" />
+                      <Text type="secondary">Errors: {currentJob.errorCount}</Text>
+                    </>
+                  )}
+                </div>
+              </Space>
+            </Col>
+            <Col>
+              {currentJob.status === 'running' && (
+                <Progress 
+                  type="circle" 
+                  size={80}
+                  percent={Math.round((currentJob.processedStories / currentJob.totalStories) * 100)}
+                  status="active"
+                />
+              )}
+              {(currentJob.status === 'completed' || currentJob.status === 'failed') && (
+                <Button onClick={() => setCurrentJob(null)}>Dismiss</Button>
+              )}
+            </Col>
+          </Row>
+          {currentJob.error && (
+            <Alert
+              message="Job Error"
+              description={currentJob.error}
+              type="error"
+              style={{ marginTop: 16 }}
+            />
+          )}
+        </Card>
+      )}
+      
+      {/* AI Model Selection */}
+      <Card title="AI Model Selection" style={{ marginBottom: 24 }}>
+        <Row gutter={[16, 16]} align="middle">
+          <Col xs={24} md={12} lg={8}>
+            <Space direction="vertical" size="small" style={{ width: '100%' }}>
+              <Text strong>Select AI Model</Text>
+              <Select
+                value={selectedModel}
+                onChange={setSelectedModel}
+                style={{ width: '100%' }}
+                placeholder="Choose AI model for test generation"
+              >
+                {availableModels.map(model => (
+                  <Option key={model.id} value={model.id}>
+                    <Space>
+                      <Tag color={model.provider === 'default' ? 'blue' : model.provider === 'openai' ? 'green' : model.provider === 'anthropic' ? 'orange' : 'purple'}>
+                        {model.provider.toUpperCase()}
+                      </Tag>
+                      {model.name}
+                    </Space>
+                  </Option>
+                ))}
+              </Select>
+              {selectedModel && availableModels.find(m => m.id === selectedModel) && (
+                <Text type="secondary" style={{ fontSize: '12px' }}>
+                  {availableModels.find(m => m.id === selectedModel)?.description}
+                </Text>
+              )}
+            </Space>
+          </Col>
+          <Col xs={24} md={12} lg={16}>
+            <Alert
+              message="Model Selection Tips"
+              description="Default uses your tenant's preferred model. OpenAI/Anthropic require API keys. Local models run on your infrastructure."
+              type="info"
+              showIcon
+            />
+          </Col>
+        </Row>
+      </Card>
+
       {/* Filter Form */}
       <Card title="Filter User Stories" style={{ marginBottom: 24 }}>
         <Form

@@ -4,10 +4,13 @@ from typing import Optional
 from fastapi import APIRouter, Request, Query
 from ..services.mongodb_test_case_service import MongoDBTestCaseService
 from ..middleware.auth_middleware import get_current_user
+from ..middleware.authorization import require_permission, require_tenant_context
 
 router = APIRouter(prefix="/api/v1/test-cases", tags=["test-cases"])
 
 @router.get("/")
+@require_permission("TESTCASE_READ")
+@require_tenant_context
 async def get_test_cases(
     request: Request,
     user_story_id: Optional[str] = Query(None),

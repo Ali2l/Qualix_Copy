@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { PageContainer } from '@ant-design/pro-components';
 import {
   Card,
@@ -43,6 +44,7 @@ import { projectsService } from '../../services/projects';
 const { Option } = Select;
 
 const DashboardPage: React.FC = () => {
+  const { t } = useTranslation();
   const { token } = theme.useToken();
   
   // State management
@@ -65,7 +67,7 @@ const DashboardPage: React.FC = () => {
         setLoadingOptions(true);
         const projectsResponse = await projectsService.getProjects({ limit: 100 });
         setProjects([
-          { value: 'all', label: 'All Projects' },
+          { value: 'all', label: t('dashboard.allProjects') },
           ...projectsResponse.data.map(p => ({ value: p.id, label: p.name }))
         ]);
       } catch (error) {
@@ -86,7 +88,7 @@ const DashboardPage: React.FC = () => {
           selectedProject === 'all' ? undefined : selectedProject
         );
         setReleases([
-          { value: 'all', label: 'All Releases' },
+          { value: 'all', label: t('dashboard.allReleases') },
           ...availableReleases.map(r => ({ value: r, label: r }))
         ]);
         
@@ -96,7 +98,7 @@ const DashboardPage: React.FC = () => {
         }
       } catch (error) {
         console.error('Error loading releases:', error);
-        setReleases([{ value: 'all', label: 'All Releases' }]);
+        setReleases([{ value: 'all', label: t('dashboard.allReleases') }]);
       }
     };
     
@@ -119,7 +121,7 @@ const DashboardPage: React.FC = () => {
         setTimeSeriesData(metricsData.charts.timeSeries);
       } catch (error) {
         console.error('Error fetching dashboard data:', error);
-        message.error('Failed to load dashboard data');
+        message.error(t('dashboard.loadError'));
       } finally {
         setLoading(false);
       }
@@ -130,7 +132,7 @@ const DashboardPage: React.FC = () => {
 
   const handleFilter = async () => {
     // Data will be automatically loaded by the useEffect when filters change
-    message.success('Filters applied - dashboard data updated');
+    message.success(t('dashboard.filtersApplied'));
   };
 
   const handleReset = () => {
@@ -140,11 +142,11 @@ const DashboardPage: React.FC = () => {
 
   return (
     <PageContainer
-      title="Dashboard & Reporting"
+      title={t('dashboard.title')}
       subTitle={
         selectedProject !== 'all' || selectedRelease !== 'all' 
-          ? `Filtered view: ${selectedProject !== 'all' ? projects.find(p => p.value === selectedProject)?.label || 'Selected Project' : 'All Projects'}${selectedRelease !== 'all' ? ` - ${selectedRelease}` : ''}`
-          : "Comprehensive overview of QA metrics and analytics"
+          ? `${t('dashboard.filteredView')}: ${selectedProject !== 'all' ? projects.find(p => p.value === selectedProject)?.label || t('dashboard.selectedProject') : t('dashboard.allProjects')}${selectedRelease !== 'all' ? ` - ${selectedRelease}` : ''}`
+          : t('dashboard.subtitle')
       }
     >
       {/* Filter Section */}
@@ -152,12 +154,12 @@ const DashboardPage: React.FC = () => {
         <Row gutter={[16, 16]} align="middle">
           <Col xs={24} sm={8} md={6}>
             <Space direction="vertical" size="small" style={{ width: '100%' }}>
-              <Typography.Text strong>Project</Typography.Text>
+              <Typography.Text strong>{t('dashboard.project')}</Typography.Text>
               <Select
                 value={selectedProject}
                 onChange={setSelectedProject}
                 style={{ width: '100%' }}
-                placeholder="Select Project"
+                placeholder={t('dashboard.selectProject')}
                 loading={loadingOptions}
               >
                 {projects.map(option => (
@@ -170,12 +172,12 @@ const DashboardPage: React.FC = () => {
           </Col>
           <Col xs={24} sm={8} md={6}>
             <Space direction="vertical" size="small" style={{ width: '100%' }}>
-              <Typography.Text strong>Release</Typography.Text>
+              <Typography.Text strong>{t('dashboard.release')}</Typography.Text>
               <Select
                 value={selectedRelease}
                 onChange={setSelectedRelease}
                 style={{ width: '100%' }}
-                placeholder="Select Release"
+                placeholder={t('dashboard.selectRelease')}
                 disabled={selectedProject === 'all'}
               >
                 {releases.map(option => (
@@ -193,7 +195,7 @@ const DashboardPage: React.FC = () => {
                 onClick={handleReset}
                 loading={loading}
               >
-                Reset Filters
+                {t('dashboard.resetFilters')}
               </Button>
             </Space>
           </Col>
@@ -206,7 +208,7 @@ const DashboardPage: React.FC = () => {
           <Col xs={24} sm={12} md={6}>
             <Card>
               <Statistic
-                title="Cleaned User Stories"
+                title={t('dashboard.cleanedUserStories')}
                 value={stats?.cleanedUserStories || 0}
                 prefix={<FileTextOutlined />}
                 valueStyle={{ color: token.colorSuccess }}
@@ -216,7 +218,7 @@ const DashboardPage: React.FC = () => {
           <Col xs={24} sm={12} md={6}>
             <Card>
               <Statistic
-                title="Raw User Stories"
+                title={t('dashboard.rawUserStories')}
                 value={stats?.rawUserStories || 0}
                 prefix={<FileTextOutlined />}
                 valueStyle={{ color: token.colorWarning }}
@@ -226,7 +228,7 @@ const DashboardPage: React.FC = () => {
           <Col xs={24} sm={12} md={6}>
             <Card>
               <Statistic
-                title="Generated Test Cases"
+                title={t('dashboard.generatedTestCases')}
                 value={stats?.generatedTestCases || 0}
                 prefix={<CheckSquareOutlined />}
                 valueStyle={{ color: token.colorPrimary }}
@@ -236,7 +238,7 @@ const DashboardPage: React.FC = () => {
           <Col xs={24} sm={12} md={6}>
             <Card>
               <Statistic
-                title="Valid Test Cases"
+                title={t('dashboard.validTestCases')}
                 value={stats?.validTestCases || 0}
                 prefix={<CheckSquareOutlined />}
                 valueStyle={{ color: token.colorSuccess }}
@@ -249,7 +251,7 @@ const DashboardPage: React.FC = () => {
           <Col xs={24} sm={12} md={6}>
             <Card>
               <Statistic
-                title="Invalid Test Cases"
+                title={t('dashboard.invalidTestCases')}
                 value={stats?.invalidTestCases || 0}
                 prefix={<CloseSquareOutlined />}
                 valueStyle={{ color: token.colorError }}
@@ -259,7 +261,7 @@ const DashboardPage: React.FC = () => {
           <Col xs={24} sm={12} md={6}>
             <Card>
               <Statistic
-                title="Sprint Mappings"
+                title={t('dashboard.sprintMappings')}
                 value={stats?.sprintMappings || 0}
                 prefix={<BranchesOutlined />}
                 valueStyle={{ color: token.colorInfo }}
@@ -269,7 +271,7 @@ const DashboardPage: React.FC = () => {
           <Col xs={24} sm={12} md={6}>
             <Card>
               <Statistic
-                title="Total Projects"
+                title={t('dashboard.totalProjects')}
                 value={stats?.totalProjects || 0}
                 prefix={<ProjectOutlined />}
                 valueStyle={{ color: token.colorPrimary }}
@@ -279,7 +281,7 @@ const DashboardPage: React.FC = () => {
           <Col xs={24} sm={12} md={6}>
             <Card>
               <Statistic
-                title="Approval Rate"
+                title={t('dashboard.approvalRate')}
                 value={stats?.approvalRate || 0}
                 suffix="%"
                 precision={2}
@@ -294,7 +296,7 @@ const DashboardPage: React.FC = () => {
         <Row gutter={[16, 16]}>
           {/* Bar Chart - Test Case Status */}
           <Col xs={24} lg={12}>
-            <Card title="Test Case Status by Project" size="small">
+            <Card title={t('dashboard.testCaseStatusChart')} size="small">
               <ResponsiveContainer width="100%" height={300}>
                 <BarChart data={testCaseStatusData}>
                   <CartesianGrid strokeDasharray="3 3" />
@@ -302,8 +304,8 @@ const DashboardPage: React.FC = () => {
                   <YAxis />
                   <Tooltip />
                   <Legend />
-                  <Bar dataKey="valid" fill={token.colorSuccess} name="Valid" />
-                  <Bar dataKey="invalid" fill={token.colorError} name="Invalid" />
+                  <Bar dataKey="valid" fill={token.colorSuccess} name={t('dashboard.valid')} />
+                  <Bar dataKey="invalid" fill={token.colorError} name={t('dashboard.invalid')} />
                 </BarChart>
               </ResponsiveContainer>
             </Card>
@@ -311,7 +313,7 @@ const DashboardPage: React.FC = () => {
 
           {/* Donut Chart - Approval Rate */}
           <Col xs={24} lg={12}>
-            <Card title="Approval Rate Distribution" size="small">
+            <Card title={t('dashboard.approvalRateChart')} size="small">
               <ResponsiveContainer width="100%" height={300}>
                 <PieChart>
                   <Pie
@@ -328,7 +330,7 @@ const DashboardPage: React.FC = () => {
                       <Cell key={`cell-${index}`} fill={entry.color} />
                     ))}
                   </Pie>
-                  <Tooltip formatter={(value: any) => [`${value.toFixed(2)}%`, 'Percentage']} />
+                  <Tooltip formatter={(value: any) => [`${value.toFixed(2)}%`, t('dashboard.percentage')]} />
                 </PieChart>
               </ResponsiveContainer>
             </Card>
@@ -338,7 +340,7 @@ const DashboardPage: React.FC = () => {
         {/* Line Chart - Test Cases Over Time */}
         <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
           <Col xs={24}>
-            <Card title="Test Cases Generated Over Time" size="small">
+            <Card title={t('dashboard.timeSeriesChart')} size="small">
               <ResponsiveContainer width="100%" height={400}>
                 <LineChart data={timeSeriesData}>
                   <CartesianGrid strokeDasharray="3 3" />
@@ -349,7 +351,7 @@ const DashboardPage: React.FC = () => {
                   <YAxis />
                   <Tooltip 
                     labelFormatter={(value: any) => new Date(value).toLocaleDateString()}
-                    formatter={(value: any) => [value, 'Test Cases']}
+                    formatter={(value: any) => [value, t('dashboard.testCases')]}
                   />
                   <Legend />
                   <Line 
@@ -358,7 +360,7 @@ const DashboardPage: React.FC = () => {
                     stroke={token.colorPrimary} 
                     strokeWidth={3}
                     dot={{ fill: token.colorPrimary, strokeWidth: 2, r: 4 }}
-                    name="Test Cases Generated"
+                    name={t('dashboard.testCasesGenerated')}
                   />
                 </LineChart>
               </ResponsiveContainer>

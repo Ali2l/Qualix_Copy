@@ -1,0 +1,266 @@
+/**
+ * RTL (Right-to-Left) Styles for Arabic Language Support
+ * Provides layout adjustments for Arabic text direction
+ */
+
+/* Root RTL styles */
+[dir="rtl"] {
+  direction: rtl;
+}
+
+[dir="rtl"] body {
+  direction: rtl;
+  text-align: right;
+}
+
+/* Ant Design RTL Overrides */
+[dir="rtl"] .ant-layout-sider {
+  order: 1;
+  right: 0;
+  left: auto;
+}
+
+[dir="rtl"] .ant-layout-content {
+  margin-left: 0;
+  margin-right: 200px;
+}
+
+[dir="rtl"] .ant-layout-sider-collapsed + .ant-layout .ant-layout-content {
+  margin-right: 80px;
+}
+
+/* Menu RTL adjustments */
+[dir="rtl"] .ant-menu-item {
+  text-align: right;
+}
+
+[dir="rtl"] .ant-menu-submenu-title {
+  text-align: right;
+}
+
+[dir="rtl"] .ant-menu-item-icon {
+  margin-left: 8px;
+  margin-right: 0;
+}
+
+/* Table RTL adjustments */
+[dir="rtl"] .ant-table-thead > tr > th {
+  text-align: right;
+}
+
+[dir="rtl"] .ant-table-tbody > tr > td {
+  text-align: right;
+}
+
+[dir="rtl"] .ant-table-column-sorters {
+  justify-content: flex-end;
+}
+
+/* Form RTL adjustments */
+[dir="rtl"] .ant-form-item-label {
+  text-align: right;
+}
+
+[dir="rtl"] .ant-form-item-label > label {
+  text-align: right;
+}
+
+[dir="rtl"] .ant-input,
+[dir="rtl"] .ant-input-affix-wrapper,
+[dir="rtl"] .ant-select-selector {
+  text-align: right;
+}
+
+/* Button group RTL */
+[dir="rtl"] .ant-btn-group .ant-btn:first-child {
+  border-radius: 0 6px 6px 0;
+}
+
+[dir="rtl"] .ant-btn-group .ant-btn:last-child {
+  border-radius: 6px 0 0 6px;
+}
+
+/* Breadcrumb RTL */
+[dir="rtl"] .ant-breadcrumb {
+  direction: rtl;
+}
+
+[dir="rtl"] .ant-breadcrumb-separator {
+  margin: 0 4px;
+  transform: scaleX(-1);
+}
+
+/* Drawer RTL */
+[dir="rtl"] .ant-drawer-right {
+  left: 0;
+  right: auto;
+}
+
+[dir="rtl"] .ant-drawer-left {
+  right: 0;
+  left: auto;
+}
+
+/* Pagination RTL */
+[dir="rtl"] .ant-pagination {
+  direction: rtl;
+}
+
+[dir="rtl"] .ant-pagination-prev .ant-pagination-item-link {
+  transform: scaleX(-1);
+}
+
+[dir="rtl"] .ant-pagination-next .ant-pagination-item-link {
+  transform: scaleX(-1);
+}
+
+/* Dropdown RTL */
+[dir="rtl"] .ant-dropdown-menu {
+  text-align: right;
+}
+
+/* Steps RTL */
+[dir="rtl"] .ant-steps-horizontal .ant-steps-item-content {
+  text-align: right;
+}
+
+/* Notification RTL */
+[dir="rtl"] .ant-notification {
+  right: auto;
+  left: 24px;
+}
+
+/* Message RTL */
+[dir="rtl"] .ant-message {
+  direction: rtl;
+}
+
+/* Layout adjustments for RTL */
+[dir="rtl"] .page-content {
+  text-align: right;
+}
+
+[dir="rtl"] .header-actions {
+  flex-direction: row-reverse;
+}
+
+[dir="rtl"] .sidebar-brand {
+  text-align: center;
+}
+
+/* Card RTL */
+[dir="rtl"] .ant-card-head-title {
+  text-align: right;
+}
+
+[dir="rtl"] .ant-card-extra {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+/* Typography RTL */
+[dir="rtl"] .ant-typography {
+  text-align: right;
+}
+
+/* Space component RTL */
+[dir="rtl"] .ant-space {
+  direction: rtl;
+}
+
+[dir="rtl"] .ant-space-horizontal .ant-space-item:not(:last-child) {
+  margin-left: 8px;
+  margin-right: 0;
+}
+
+/* Tag RTL */
+[dir="rtl"] .ant-tag {
+  margin-left: 8px;
+  margin-right: 0;
+}
+
+/* Select RTL */
+[dir="rtl"] .ant-select-selection-item {
+  text-align: right;
+}
+
+[dir="rtl"] .ant-select-arrow {
+  left: 11px;
+  right: auto;
+}
+
+/* Tooltip RTL */
+[dir="rtl"] .ant-tooltip {
+  direction: rtl;
+}
+
+/* Popover RTL */
+[dir="rtl"] .ant-popover-inner-content {
+  text-align: right;
+}
+
+/* Calendar RTL */
+[dir="rtl"] .ant-picker-calendar {
+  direction: rtl;
+}
+
+/* Custom layout adjustments */
+[dir="rtl"] .qualix-header {
+  direction: rtl;
+}
+
+[dir="rtl"] .qualix-sidebar {
+  right: 0;
+  left: auto;
+}
+
+[dir="rtl"] .qualix-content {
+  margin-right: 200px;
+  margin-left: 0;
+}
+
+[dir="rtl"] .qualix-content.sidebar-collapsed {
+  margin-right: 80px;
+}
+
+/* Search component RTL */
+[dir="rtl"] .global-search-bar {
+  direction: rtl;
+}
+
+[dir="rtl"] .search-dropdown {
+  text-align: right;
+}
+
+/* Activity logs specific RTL */
+[dir="rtl"] .activity-logs-filters {
+  direction: rtl;
+}
+
+[dir="rtl"] .activity-logs-table {
+  direction: rtl;
+}
+
+/* Statistics cards RTL */
+[dir="rtl"] .stat-card {
+  text-align: right;
+}
+
+/* Custom scrollbar RTL */
+[dir="rtl"] ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+[dir="rtl"] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+[dir="rtl"] ::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.2);
+  border-radius: 3px;
+}
+
+[dir="rtl"] ::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(0, 0, 0, 0.3);
+}

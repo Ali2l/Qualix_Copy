@@ -17,6 +17,17 @@ code {
   min-height: 100vh;
 }
 
+/* Fix truncated menu text */
+.ant-pro-base-menu .ant-pro-base-menu-menu-item .ant-pro-base-menu-menu-item-title {
+  overflow: visible !important;
+  white-space: normal !important;
+  word-wrap: break-word;
+}
+
+.ant-pro-base-menu {
+  min-width: 220px !important;
+}
+
 /* Custom styles for role-based content */
 .unauthorized-page {
   display: flex;

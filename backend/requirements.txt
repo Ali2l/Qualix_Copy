@@ -16,6 +16,9 @@ motor==3.3.2
 # HTTP client for external API calls
 httpx==0.25.2
 
+# Cryptography for secure credential storage
+cryptography==41.0.7
+
 # CORS middleware
 python-multipart==0.0.6
 

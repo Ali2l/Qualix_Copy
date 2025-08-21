@@ -1,18 +1,30 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
-import { ConfigProvider, theme, Dropdown, Avatar } from 'antd';
-import { ProLayout, DefaultFooter } from '@ant-design/pro-components';
+import { ConfigProvider, Dropdown, Avatar } from 'antd';
+import { DefaultFooter, ProLayout } from '@ant-design/pro-components';
+import { useTranslation } from 'react-i18next';
 import type { MenuDataItem } from '@ant-design/pro-components';
 import type { MenuProps } from 'antd';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
-import ThemeSwitch from './components/ThemeSwitch';
+import ThemeToggle from './components/common/ThemeToggle';
+import LanguageSwitcher from './components/common/LanguageSwitcher';
+import { getThemeConfig } from './styles/theme';
+import './styles/rtl.css';
+import './i18n';
 import { 
   DashboardOutlined, 
   RobotOutlined, 
   FileTextOutlined, 
-  InboxOutlined, 
   UserOutlined, 
-  LogoutOutlined
+  LogoutOutlined,
+  TeamOutlined,
+  UserAddOutlined,
+  SafetyOutlined,
+  ApiOutlined,
+  SettingOutlined,
+  BarChartOutlined,
+  QuestionCircleOutlined,
+  BranchesOutlined,
 } from '@ant-design/icons';
 
 // Import page components
@@ -26,7 +38,23 @@ import ChangePasswordPage from './pages/auth/ChangePasswordPage';
 import ApiTestPage from './pages/test/ApiTestPage';
 import UnauthorizedPage from './pages/error/UnauthorizedPage';
 import { AccessPendingPage } from './pages/access-pending';
+
+// Import new page components
+import { UsersListPage, CreateUserPage, UserPermissionsPage } from './pages/tenant-management';
+import { TenantListPage, CreateTenantPage, TenantPermissionsPage } from './pages/tenant-management-new';
+import { AIProvidersPage, DevToolsPage } from './pages/api-integrations';
+import SettingsPage from './pages/settings/SettingsPage';
+import GeneralSettingsPage from './pages/settings/GeneralSettingsPage';
+import AIModelsSettingsPage from './pages/settings/AIModelsSettingsPage';
+import SecuritySettingsPage from './pages/settings/SecuritySettingsPage';
+import SystemSettingsPage from './pages/settings/SystemSettingsPage';
+import SupportPage from './pages/support/SupportPage';
+import ReportsPage from './pages/reports/ReportsPage';
+import SearchResultsPage from './pages/search/SearchResultsPage';
+import ActivityLogsPage from './pages/admin/ActivityLogsPage';
+
 import { RequireAuth, RequireRole, LoginForm, RegisterForm } from './components/auth';
+import GlobalSearchBar from './components/search/GlobalSearchBar';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 
 // Footer component
@@ -58,9 +86,16 @@ const QualixFooter: React.FC = () => {
   );
 };
 
+// Helper function to check if user has access to specific features
+const hasAccess = (userRole: string, requiredRoles: string[]) => {
+  return requiredRoles.includes(userRole);
+};
+
+
 // Menu configuration based on user roles
 const getMenuData = (userRole?: string): MenuDataItem[] => {
   const menu: MenuDataItem[] = [];
+  const role = userRole || 'viewer';
 
   // Dashboard - accessible to all authenticated users
   menu.push({
@@ -69,8 +104,8 @@ const getMenuData = (userRole?: string): MenuDataItem[] => {
     icon: <DashboardOutlined />,
   });
 
-  // AI Test Generation - super_admin only
-  if (userRole === 'super_admin') {
+  // AI Test Generation - qa_engineer and above
+  if (hasAccess(role, ['qa_engineer', 'project_manager', 'tenant_admin', 'super_admin'])) {
     menu.push({
       path: '/generate-testcases',
       name: 'AI Test Generation',
@@ -78,35 +113,148 @@ const getMenuData = (userRole?: string): MenuDataItem[] => {
     });
   }
 
-  // View User Stories - qa_engineer and above
-  if (['qa_engineer', 'project_manager', 'tenant_admin', 'super_admin'].includes(userRole || '')) {
+  // User Stories - qa_engineer and above
+  if (hasAccess(role, ['qa_engineer', 'project_manager', 'tenant_admin', 'super_admin'])) {
     menu.push({
       path: '/user-stories',
-      name: 'View User Stories',
+      name: 'User Stories',
       icon: <FileTextOutlined />,
     });
   }
 
-  // Super Admin - Tenants and Profile
-  if (userRole === 'super_admin') {
+  // Admin Dashboard - super_admin only
+  if (hasAccess(role, ['super_admin'])) {
     menu.push({
       path: '/admin/dashboard',
       name: 'Admin Dashboard',
       icon: <DashboardOutlined />,
     });
+  }
+
+  // Users Management - tenant_admin and above
+  if (hasAccess(role, ['tenant_admin', 'super_admin'])) {
     menu.push({
-      path: '/admin/tenants',
-      name: 'Tenants',
-      icon: <InboxOutlined />,
-    });
-    menu.push({
-      path: '/profile',
-      name: 'Profile',
-      icon: <UserOutlined />,
+      path: '/tenant-management',
+      name: 'Users Management',
+      icon: <TeamOutlined />,
+      children: [
+        {
+          path: '/tenant-management/users',
+          name: 'Users List',
+          icon: <UserOutlined />,
+        },
+        {
+          path: '/tenant-management/create-user',
+          name: 'Create User',
+          icon: <UserAddOutlined />,
+        },
+        {
+          path: '/tenant-management/permissions',
+          name: 'User Permissions',
+          icon: <SafetyOutlined />,
+        },
+      ],
     });
   }
-  
-  // API test page removed as requested
+
+  // Tenant Management - super_admin only
+  if (hasAccess(role, ['super_admin'])) {
+    menu.push({
+      path: '/tenant-management-new',
+      name: 'Tenant Management',
+      icon: <BranchesOutlined />,
+      children: [
+        {
+          path: '/tenant-management-new/list',
+          name: 'Tenant List',
+          icon: <TeamOutlined />,
+        },
+        {
+          path: '/tenant-management-new/create',
+          name: 'Create Tenant',
+          icon: <UserAddOutlined />,
+        },
+        {
+          path: '/tenant-management-new/permissions',
+          name: 'Tenant Permissions',
+          icon: <SafetyOutlined />,
+        },
+      ],
+    });
+  }
+
+  // API Integrations - project_manager and above
+  if (hasAccess(role, ['project_manager', 'tenant_admin', 'super_admin'])) {
+    menu.push({
+      path: '/api-integrations',
+      name: 'API Integrations',
+      icon: <ApiOutlined />,
+      children: [
+        {
+          path: '/api-integrations/ai-providers',
+          name: 'AI Providers',
+          icon: <RobotOutlined />,
+        },
+        {
+          path: '/api-integrations/dev-tools',
+          name: 'Dev Tools',
+          icon: <BranchesOutlined />,
+        },
+      ],
+    });
+  }
+
+  // Profile - all authenticated users
+  menu.push({
+    path: '/profile',
+    name: 'Profile',
+    icon: <UserOutlined />,
+  });
+
+  // Settings - all authenticated users
+  menu.push({
+    path: '/settings',
+    name: 'Settings',
+    icon: <SettingOutlined />,
+    children: [
+      {
+        path: '/settings/general',
+        name: 'General',
+        icon: <SettingOutlined />,
+      },
+      {
+        path: '/settings/ai-models',
+        name: 'AI Models',
+        icon: <RobotOutlined />,
+      },
+      {
+        path: '/settings/security',
+        name: 'Security & Privacy',
+        icon: <SafetyOutlined />,
+      },
+      {
+        path: '/settings/system',
+        name: 'System',
+        icon: <SettingOutlined />,
+      },
+    ],
+  });
+
+  // Reports & Analytics - project_manager and above
+  if (hasAccess(role, ['project_manager', 'tenant_admin', 'super_admin'])) {
+    menu.push({
+      path: '/reports',
+      name: 'Reports & Analytics',
+      icon: <BarChartOutlined />,
+    });
+  }
+
+  // Support - all authenticated users
+  menu.push({
+    path: '/support',
+    name: 'Support',
+    icon: <QuestionCircleOutlined />,
+  });
 
   return menu;
 };
@@ -152,11 +300,10 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     items: userMenuItems,
     onClick: ({ key }) => {
       if (key === 'profile') {
-        if (currentUser.role === 'super_admin') navigate('/profile');
-        else navigate('/change-password');
+        navigate('/profile');
       }
       if (key === 'logout') logout();
-    }
+    },
   };
   
   return (
@@ -186,8 +333,38 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
           {dom}
         </a>
       )}
+      breadcrumbRender={(routers = []) => {
+        return routers.map((router) => ({
+          title: router.breadcrumbName || 'Page',
+          path: router.path,
+        }));
+      }}
+      itemRender={(route, params, routes, paths) => {
+        const isLast = routes.indexOf(route) === routes.length - 1;
+        return isLast ? (
+          <span>{route.title}</span>
+        ) : (
+          <button 
+            type="button" 
+            style={{ 
+              background: 'none', 
+              border: 'none', 
+              color: '#1890ff', 
+              cursor: 'pointer',
+              padding: 0
+            }}
+            onClick={() => navigate(route.path || '/')}
+          >
+            {route.title}
+          </button>
+        );
+      }}
       actionsRender={() => [
-        <ThemeSwitch key="theme-switch" />,
+        <div key="search-bar" style={{ minWidth: 300, marginRight: 16 }}>
+          <GlobalSearchBar size="small" placeholder="Search..." />
+        </div>,
+        <ThemeToggle key="theme-toggle" size="large" />,
+        <LanguageSwitcher key="language-switcher" size="middle" />,
         <Dropdown key="user-dropdown" menu={userDropdownMenuProps} placement="bottomRight" arrow>
           <span style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}>
             <Avatar src={currentUser.photoURL} icon={!currentUser.photoURL && <UserOutlined />} size="small" />
@@ -215,16 +392,13 @@ const App: React.FC = () => {
 
 const AppWithTheme: React.FC = () => {
   const { isDarkMode } = useTheme();
-  const { defaultAlgorithm, darkAlgorithm } = theme;
+  const themeConfig = getThemeConfig(isDarkMode);
+  const { i18n } = useTranslation();
 
   return (
     <ConfigProvider
-      theme={{
-        algorithm: isDarkMode ? darkAlgorithm : defaultAlgorithm,
-        token: {
-          colorPrimary: '#1890ff',
-        },
-      }}
+      theme={themeConfig}
+      direction={i18n.language === 'ar' ? 'rtl' : 'ltr'}
     >
       <AuthProvider>
         <Router>
@@ -276,7 +450,6 @@ const AppWithTheme: React.FC = () => {
                       </RequireRole>
                     } />
 
-                    {/* Tenants - super_admin only */}
                     {/* Admin Dashboard - super_admin only */}
                     <Route path="/admin/dashboard" element={
                       <RequireRole allowedRoles={['super_admin']}>
@@ -291,9 +464,110 @@ const AppWithTheme: React.FC = () => {
                       </RequireRole>
                     } />
 
-                    {/* Profile - super_admin only */}
-                    <Route path="/profile" element={
+                    {/* Activity Logs - tenant_admin and super_admin only */}
+                    <Route path="/admin/activity-logs" element={
+                      <RequireRole allowedRoles={['tenant_admin', 'super_admin']}>
+                        <ActivityLogsPage />
+                      </RequireRole>
+                    } />
+
+                    {/* Users Management Routes - tenant_admin and above */}
+                    <Route path="/tenant-management/users" element={
+                      <RequireRole allowedRoles={['tenant_admin', 'super_admin']}>
+                        <UsersListPage />
+                      </RequireRole>
+                    } />
+                    <Route path="/tenant-management/create-user" element={
+                      <RequireRole allowedRoles={['tenant_admin', 'super_admin']}>
+                        <CreateUserPage />
+                      </RequireRole>
+                    } />
+                    <Route path="/tenant-management/permissions" element={
+                      <RequireRole allowedRoles={['tenant_admin', 'super_admin']}>
+                        <UserPermissionsPage />
+                      </RequireRole>
+                    } />
+
+                    {/* Tenant Management Routes - super_admin only */}
+                    <Route path="/tenant-management-new/list" element={
                       <RequireRole allowedRoles={['super_admin']}>
+                        <TenantListPage />
+                      </RequireRole>
+                    } />
+                    <Route path="/tenant-management-new/create" element={
+                      <RequireRole allowedRoles={['super_admin']}>
+                        <CreateTenantPage />
+                      </RequireRole>
+                    } />
+                    <Route path="/tenant-management-new/permissions" element={
+                      <RequireRole allowedRoles={['super_admin']}>
+                        <TenantPermissionsPage />
+                      </RequireRole>
+                    } />
+
+                    {/* API Integrations Routes - project_manager and above */}
+                    <Route path="/api-integrations/ai-providers/*" element={
+                      <RequireRole allowedRoles={['project_manager', 'tenant_admin', 'super_admin']}>
+                        <AIProvidersPage />
+                      </RequireRole>
+                    } />
+                    <Route path="/api-integrations/dev-tools/*" element={
+                      <RequireRole allowedRoles={['project_manager', 'tenant_admin', 'super_admin']}>
+                        <DevToolsPage />
+                      </RequireRole>
+                    } />
+
+                    {/* Settings Routes - separated sub-pages */}
+                    <Route path="/settings" element={
+                      <RequireRole allowedRoles={['viewer', 'qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
+                        <SettingsPage />
+                      </RequireRole>
+                    } />
+                    <Route path="/settings/general" element={
+                      <RequireRole allowedRoles={['viewer', 'qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
+                        <GeneralSettingsPage />
+                      </RequireRole>
+                    } />
+                    <Route path="/settings/ai-models" element={
+                      <RequireRole allowedRoles={['viewer', 'qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
+                        <AIModelsSettingsPage />
+                      </RequireRole>
+                    } />
+                    <Route path="/settings/security" element={
+                      <RequireRole allowedRoles={['viewer', 'qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
+                        <SecuritySettingsPage />
+                      </RequireRole>
+                    } />
+                    <Route path="/settings/system" element={
+                      <RequireRole allowedRoles={['viewer', 'qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
+                        <SystemSettingsPage />
+                      </RequireRole>
+                    } />
+
+                    {/* Reports & Analytics - project_manager and above */}
+                    <Route path="/reports" element={
+                      <RequireRole allowedRoles={['project_manager', 'tenant_admin', 'super_admin']}>
+                        <ReportsPage />
+                      </RequireRole>
+                    } />
+
+                    {/* Support - all authenticated users */}
+                    <Route path="/support" element={
+                      <RequireRole allowedRoles={['viewer', 'qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
+                        <SupportPage />
+                      </RequireRole>
+                    } />
+
+                    {/* Search Results - all authenticated users */}
+                    <Route path="/search" element={
+                      <RequireRole allowedRoles={['viewer', 'qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
+                        <SearchResultsPage />
+                      </RequireRole>
+                    } />
+
+                    {/* Profile - all authenticated users */}
+                    <Route path="/profile" element={
+                      <RequireRole allowedRoles={['viewer', 'qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
                         <ProfilePage />
                       </RequireRole>
                     } />

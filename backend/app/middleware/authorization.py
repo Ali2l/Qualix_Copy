@@ -29,11 +29,11 @@ class RoleHierarchy:
     """
     
     ROLES = {
-        "viewer": 0,
-        "qa_engineer": 1,
-        "project_manager": 2,
-        "tenant_admin": 3,
-        "super_admin": 4
+        "viewer": 1,
+        "qa_engineer": 2,
+        "project_manager": 3,
+        "tenant_admin": 4,
+        "super_admin": 5
     }
     
     @classmethod
@@ -60,42 +60,95 @@ class RoleHierarchy:
         return user_role in ["tenant_admin", "super_admin"]
 
 
-class ProjectPermissions:
+class PermissionMatrix:
     """
-    Defines specific permissions for project operations.
+    Define the permission matrix for role-based access control.
+    Each permission maps to a list of roles that have that permission.
     """
     
-    # Roles that can read projects
-    READ_ROLES = ["viewer", "qa_engineer", "project_manager", "tenant_admin", "super_admin"]
+    # Test Case Operations
+    TESTCASE_READ = ["viewer", "qa_engineer", "project_manager", "tenant_admin", "super_admin"]
+    TESTCASE_CREATE = ["qa_engineer", "project_manager", "tenant_admin", "super_admin"]
+    TESTCASE_EDIT = ["qa_engineer", "project_manager", "tenant_admin", "super_admin"]
+    TESTCASE_DELETE = ["project_manager", "tenant_admin", "super_admin"]
+    TESTCASE_GENERATE = ["qa_engineer", "project_manager", "tenant_admin", "super_admin"]
+    TESTCASE_APPROVE = ["qa_engineer", "project_manager", "tenant_admin", "super_admin"]
+    TESTCASE_REJECT = ["qa_engineer", "project_manager", "tenant_admin", "super_admin"]
     
-    # Roles that can create projects
-    CREATE_ROLES = ["project_manager", "tenant_admin", "super_admin"]
+    # User Story Operations
+    USERSTORY_READ = ["viewer", "qa_engineer", "project_manager", "tenant_admin", "super_admin"]
+    USERSTORY_CREATE = ["project_manager", "tenant_admin", "super_admin"]
+    USERSTORY_EDIT = ["project_manager", "tenant_admin", "super_admin"]
+    USERSTORY_DELETE = ["project_manager", "tenant_admin", "super_admin"]
     
-    # Roles that can update projects
-    UPDATE_ROLES = ["project_manager", "tenant_admin", "super_admin"]
+    # Project Operations
+    PROJECT_READ = ["viewer", "qa_engineer", "project_manager", "tenant_admin", "super_admin"]
+    PROJECT_CREATE = ["project_manager", "tenant_admin", "super_admin"]
+    PROJECT_EDIT = ["project_manager", "tenant_admin", "super_admin"]
+    PROJECT_DELETE = ["project_manager", "tenant_admin", "super_admin"]
     
-    # Roles that can archive/delete projects
-    DELETE_ROLES = ["tenant_admin", "super_admin"]
+    # User Management Operations
+    USER_READ = ["tenant_admin", "super_admin"]
+    USER_CREATE = ["tenant_admin", "super_admin"]
+    USER_EDIT = ["tenant_admin", "super_admin"]
+    USER_DELETE = ["tenant_admin", "super_admin"]
+    USER_INVITE = ["tenant_admin", "super_admin"]
+    
+    # Integration Operations
+    INTEGRATION_READ = ["tenant_admin", "super_admin"]
+    INTEGRATION_CREATE = ["tenant_admin", "super_admin"]
+    INTEGRATION_EDIT = ["tenant_admin", "super_admin"]
+    INTEGRATION_DELETE = ["tenant_admin", "super_admin"]
+    
+    # Settings Operations
+    SETTINGS_READ = ["tenant_admin", "super_admin"]
+    SETTINGS_EDIT = ["tenant_admin", "super_admin"]
+    
+    # Tenant Operations (super_admin only)
+    TENANT_READ = ["super_admin"]
+    TENANT_CREATE = ["super_admin"]
+    TENANT_EDIT = ["super_admin"]
+    TENANT_DELETE = ["super_admin"]
+    
+    # System Operations (super_admin only)
+    SYSTEM_SETTINGS = ["super_admin"]
+    SYSTEM_BACKUP = ["super_admin"]
+    SYSTEM_RESTORE = ["super_admin"]
+    AUDIT_LOGS = ["tenant_admin", "super_admin"]
     
     @classmethod
-    def can_read(cls, user_role: str) -> bool:
-        """Check if user can read projects."""
-        return user_role in cls.READ_ROLES
+    def has_permission(cls, user_role: str, permission: str) -> bool:
+        """
+        Check if user role has specific permission.
+        
+        Args:
+            user_role: User's role
+            permission: Permission name (e.g., 'TESTCASE_CREATE')
+            
+        Returns:
+            True if user has permission, False otherwise
+        """
+        permission_roles = getattr(cls, permission, [])
+        return user_role in permission_roles
     
     @classmethod
-    def can_create(cls, user_role: str) -> bool:
-        """Check if user can create projects."""
-        return user_role in cls.CREATE_ROLES
-    
-    @classmethod
-    def can_update(cls, user_role: str) -> bool:
-        """Check if user can update projects."""
-        return user_role in cls.UPDATE_ROLES
-    
-    @classmethod
-    def can_delete(cls, user_role: str) -> bool:
-        """Check if user can delete/archive projects."""
-        return user_role in cls.DELETE_ROLES
+    def get_user_permissions(cls, user_role: str) -> List[str]:
+        """
+        Get all permissions for a specific role.
+        
+        Args:
+            user_role: User's role
+            
+        Returns:
+            List of permission names the user has
+        """
+        permissions = []
+        for attr_name in dir(cls):
+            if attr_name.isupper() and not attr_name.startswith('_'):
+                permission_roles = getattr(cls, attr_name, [])
+                if user_role in permission_roles:
+                    permissions.append(attr_name)
+        return permissions
 
 
 def get_user_context(request: Request) -> dict:
@@ -239,20 +292,20 @@ def require_any_role(allowed_roles: List[str]):
     return decorator
 
 
-def require_project_permission(permission: str):
+def require_permission(permission: str):
     """
-    Decorator to require specific project permissions.
+    Decorator to require specific permission based on the PermissionMatrix.
     
     Args:
-        permission: Required permission (read, create, update, delete)
+        permission: Required permission (e.g., 'TESTCASE_CREATE', 'PROJECT_READ')
         
     Returns:
         Decorator function
         
     Example:
-        @require_project_permission("create")
-        async def create_project(request: Request):
-            # Only roles with project creation permission can access
+        @require_permission("TESTCASE_GENERATE")
+        async def generate_test_cases(request: Request):
+            # Only qa_engineer+ can access
             pass
     """
     def decorator(func: Callable) -> Callable:
@@ -262,36 +315,30 @@ def require_project_permission(permission: str):
                 user_context = get_user_context(request)
                 user_role = user_context["user_role"]
                 
-                # Check permission based on type
-                has_permission = False
-                if permission == "read":
-                    has_permission = ProjectPermissions.can_read(user_role)
-                elif permission == "create":
-                    has_permission = ProjectPermissions.can_create(user_role)
-                elif permission == "update":
-                    has_permission = ProjectPermissions.can_update(user_role)
-                elif permission == "delete":
-                    has_permission = ProjectPermissions.can_delete(user_role)
-                else:
-                    logger.error(f"Invalid permission type: {permission}")
-                    raise HTTPException(
-                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                        detail="Invalid permission configuration"
+                # Check permission using PermissionMatrix
+                if not PermissionMatrix.has_permission(user_role, permission):
+                    log_authorization_event(
+                        user_id=user_context['user_id'],
+                        user_role=user_role,
+                        action=permission,
+                        resource_type="endpoint", 
+                        tenant_id=user_context.get('tenant_id'),
+                        success=False,
+                        reason=f"Insufficient permissions for {permission}"
                     )
-                
-                if not has_permission:
-                    logger.warning(
-                        f"Access denied: user {user_context['user_id']} with role {user_role} "
-                        f"attempted to perform {permission} operation on projects"
-                    )
+                    
                     raise HTTPException(
                         status_code=status.HTTP_403_FORBIDDEN,
-                        detail=f"Insufficient permissions for {permission} operation on projects"
+                        detail=f"Insufficient permissions. Required: {permission}"
                     )
                 
-                logger.debug(
-                    f"Permission check passed: user {user_context['user_id']} with role {user_role} "
-                    f"performing {permission} operation on projects"
+                log_authorization_event(
+                    user_id=user_context['user_id'],
+                    user_role=user_role,
+                    action=permission,
+                    resource_type="endpoint",
+                    tenant_id=user_context.get('tenant_id'), 
+                    success=True
                 )
                 
                 return await func(request, *args, **kwargs)
@@ -299,7 +346,7 @@ def require_project_permission(permission: str):
             except HTTPException:
                 raise
             except Exception as e:
-                logger.error(f"Project permission authorization error: {str(e)}")
+                logger.error(f"Permission authorization error: {str(e)}")
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     detail="Authorization check failed"
@@ -307,6 +354,24 @@ def require_project_permission(permission: str):
         
         return wrapper
     return decorator
+
+
+def require_project_permission(permission: str):
+    """
+    Legacy decorator for backward compatibility. Maps to new permission system.
+    """
+    permission_map = {
+        "read": "PROJECT_READ",
+        "create": "PROJECT_CREATE", 
+        "update": "PROJECT_EDIT",
+        "delete": "PROJECT_DELETE"
+    }
+    
+    mapped_permission = permission_map.get(permission)
+    if not mapped_permission:
+        raise ValueError(f"Invalid project permission: {permission}")
+    
+    return require_permission(mapped_permission)
 
 
 def require_tenant_admin():
@@ -352,7 +417,7 @@ def validate_resource_access(
     Args:
         request: FastAPI request object
         resource_tenant_id: Tenant ID of the resource being accessed
-        required_permission: Optional specific permission to check
+        required_permission: Optional specific permission to check (from PermissionMatrix)
         
     Returns:
         User context if access is allowed
@@ -368,36 +433,35 @@ def validate_resource_access(
         # Super admins can access any tenant's resources
         if user_role == "super_admin":
             logger.debug(f"Super admin {user_context['user_id']} accessing resource from tenant {resource_tenant_id}")
-            return user_context
-        
-        # Regular users can only access their own tenant's resources
-        if user_tenant_id != resource_tenant_id:
-            logger.warning(
-                f"Cross-tenant access denied: user {user_context['user_id']} from tenant {user_tenant_id} "
-                f"attempted to access resource from tenant {resource_tenant_id}"
-            )
-            # Return 404 instead of 403 to prevent information disclosure
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Resource not found"
-            )
+        else:
+            # Regular users can only access their own tenant's resources
+            if user_tenant_id != resource_tenant_id:
+                log_authorization_event(
+                    user_id=user_context['user_id'],
+                    user_role=user_role,
+                    action="cross_tenant_access",
+                    resource_type="resource",
+                    tenant_id=user_tenant_id,
+                    success=False,
+                    reason=f"Attempted access to tenant {resource_tenant_id}"
+                )
+                # Return 404 instead of 403 to prevent information disclosure
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Resource not found"
+                )
         
         # Check specific permission if provided
         if required_permission:
-            has_permission = False
-            if required_permission == "read":
-                has_permission = ProjectPermissions.can_read(user_role)
-            elif required_permission == "create":
-                has_permission = ProjectPermissions.can_create(user_role)
-            elif required_permission == "update":
-                has_permission = ProjectPermissions.can_update(user_role)
-            elif required_permission == "delete":
-                has_permission = ProjectPermissions.can_delete(user_role)
-            
-            if not has_permission:
-                logger.warning(
-                    f"Permission denied: user {user_context['user_id']} with role {user_role} "
-                    f"attempted {required_permission} operation"
+            if not PermissionMatrix.has_permission(user_role, required_permission):
+                log_authorization_event(
+                    user_id=user_context['user_id'],
+                    user_role=user_role,
+                    action=required_permission,
+                    resource_type="resource",
+                    tenant_id=user_context.get('tenant_id'),
+                    success=False,
+                    reason=f"Insufficient permissions for {required_permission}"
                 )
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
@@ -415,6 +479,78 @@ def validate_resource_access(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Access validation failed"
         )
+
+
+def require_tenant_context(func: Callable) -> Callable:
+    """
+    Decorator to ensure user is operating within their tenant context.
+    Validates tenant isolation for non-super_admin users.
+    """
+    @wraps(func)
+    async def wrapper(request: Request, *args, **kwargs):
+        try:
+            user_context = get_user_context(request)
+            tenant_context = get_tenant_context(request)
+            
+            # Validate tenant context matches user for non-super admins
+            if user_context["user_role"] != "super_admin":
+                if user_context["tenant_id"] != tenant_context["tenant_id"]:
+                    log_authorization_event(
+                        user_id=user_context['user_id'],
+                        user_role=user_context["user_role"],
+                        action="tenant_context_mismatch",
+                        resource_type="tenant",
+                        tenant_id=user_context["tenant_id"],
+                        success=False,
+                        reason=f"Attempted access to tenant {tenant_context['tenant_id']}"
+                    )
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail="Resource not found"
+                    )
+            
+            return await func(request, *args, **kwargs)
+            
+        except HTTPException:
+            raise
+        except Exception as e:
+            logger.error(f"Tenant context validation error: {str(e)}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Tenant validation failed"
+            )
+    
+    return wrapper
+
+
+def check_user_permissions(user_role: str) -> dict:
+    """
+    Get comprehensive permission report for a user role.
+    
+    Args:
+        user_role: User's role
+        
+    Returns:
+        Dictionary with permission categories and allowed actions
+    """
+    permissions = PermissionMatrix.get_user_permissions(user_role)
+    
+    return {
+        "role": user_role,
+        "role_level": RoleHierarchy.get_role_level(user_role),
+        "permissions": permissions,
+        "capabilities": {
+            "can_generate_testcases": PermissionMatrix.has_permission(user_role, "TESTCASE_GENERATE"),
+            "can_approve_testcases": PermissionMatrix.has_permission(user_role, "TESTCASE_APPROVE"),
+            "can_manage_projects": PermissionMatrix.has_permission(user_role, "PROJECT_CREATE"),
+            "can_manage_users": PermissionMatrix.has_permission(user_role, "USER_CREATE"),
+            "can_manage_integrations": PermissionMatrix.has_permission(user_role, "INTEGRATION_CREATE"),
+            "can_access_settings": PermissionMatrix.has_permission(user_role, "SETTINGS_READ"),
+            "can_manage_tenants": PermissionMatrix.has_permission(user_role, "TENANT_READ"),
+            "can_view_audit_logs": PermissionMatrix.has_permission(user_role, "AUDIT_LOGS"),
+            "is_read_only": user_role == "viewer"
+        }
+    }
 
 
 def log_authorization_event(
