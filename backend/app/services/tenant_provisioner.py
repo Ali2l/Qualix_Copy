@@ -17,8 +17,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from pymongo.errors import DuplicateKeyError
 from pymongo import ASCENDING, DESCENDING
 
-from app.db.tenant_router import tenant_router
-from app.seed.indexes import INDEXES
+from ..db.tenant_router import tenant_router
 
 logger = logging.getLogger(__name__)
 

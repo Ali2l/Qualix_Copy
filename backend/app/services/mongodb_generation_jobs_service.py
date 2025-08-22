@@ -9,7 +9,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from bson import ObjectId
 import logging
 import asyncio
-from app.db.tenant_router import tenant_router
+from ..db.tenant_router import tenant_router
 
 logger = logging.getLogger(__name__)
 

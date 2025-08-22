@@ -1,20 +1,34 @@
 import React, { useState } from 'react';
-import { Form, Input, Select, Button, Card, message, Space, Typography, Alert, Switch } from 'antd';
-import { TeamOutlined, GlobalOutlined, MailOutlined, UserOutlined } from '@ant-design/icons';
+import { Form, Input, Select, Button, Card, Space, Typography, Alert, Switch, InputNumber } from 'antd';
+import { ArrowLeftOutlined, PlusOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 
-const { Title, Text } = Typography;
+const { Title } = Typography;
+const { Option } = Select;
+const { TextArea } = Input;
 
 interface CreateTenantForm {
-  name: string;
+  // Tenant Information
+  tenantName: string;
   subdomain: string;
-  adminEmail: string;
+  description?: string;
+  
+  // Admin User Information
   adminName: string;
+  adminEmail: string;
+  
+  // Plan Selection
   plan: 'basic' | 'pro' | 'enterprise';
   maxUsers: number;
-  features: string[];
+  
+  // Options
   sendWelcomeEmail: boolean;
-  status: 'active' | 'inactive';
+  enableAnalytics: boolean;
+  customDomain?: string;
+  
+  // Resource Allocation
+  maxStorageGB: number;
+  maxAPICallsPerMonth: number;
 }
 
 const CreateTenantPage: React.FC = () => {
@@ -25,266 +39,248 @@ const CreateTenantPage: React.FC = () => {
   const handleSubmit = async (values: CreateTenantForm) => {
     setLoading(true);
     try {
-      // Mock API call - replace with actual API
-      console.log('Creating tenant:', values);
+      // TODO: Replace with actual API call to /api/admin/tenants
       await new Promise(resolve => setTimeout(resolve, 2000));
       
-      message.success(`Tenant "${values.name}" created successfully! ${values.sendWelcomeEmail ? 'Welcome email sent to admin.' : ''}`);
+      console.log('Creating tenant with values:', values);
       
-      // Navigate to tenant list
+      // Show success message and navigate back
       navigate('/tenant-management-new/list');
     } catch (error) {
-      message.error('Failed to create tenant');
+      console.error('Error creating tenant:', error);
     } finally {
       setLoading(false);
     }
   };
 
-  const validateSubdomain = (rule: any, value: string) => {
-    if (value && !/^[a-z0-9-]+$/.test(value)) {
-      return Promise.reject('Subdomain can only contain lowercase letters, numbers, and hyphens');
+  const planOptions = [
+    {
+      value: 'basic',
+      label: 'Basic Plan',
+      description: 'Up to 25 users, 10GB storage',
+      maxUsers: 25,
+      maxStorage: 10,
+      maxAPICalls: 10000
+    },
+    {
+      value: 'pro',
+      label: 'Pro Plan',
+      description: 'Up to 100 users, 50GB storage',
+      maxUsers: 100,
+      maxStorage: 50,
+      maxAPICalls: 50000
+    },
+    {
+      value: 'enterprise',
+      label: 'Enterprise Plan',
+      description: 'Unlimited users, 500GB storage',
+      maxUsers: -1,
+      maxStorage: 500,
+      maxAPICalls: 200000
     }
-    if (value && (value.startsWith('-') || value.endsWith('-'))) {
-      return Promise.reject('Subdomain cannot start or end with a hyphen');
+  ];
+
+  const handlePlanChange = (planValue: string) => {
+    const selectedPlan = planOptions.find(p => p.value === planValue);
+    if (selectedPlan) {
+      form.setFieldsValue({
+        maxUsers: selectedPlan.maxUsers === -1 ? 1000 : selectedPlan.maxUsers,
+        maxStorageGB: selectedPlan.maxStorage,
+        maxAPICallsPerMonth: selectedPlan.maxAPICalls
+      });
     }
-    return Promise.resolve();
-  };
-
-  const planFeatures = {
-    basic: ['Up to 10 users', 'Basic test generation', 'Email support', 'Standard storage'],
-    pro: ['Up to 50 users', 'Advanced AI models', 'Priority support', 'Enhanced storage', 'API access'],
-    enterprise: ['Unlimited users', 'Custom AI models', '24/7 support', 'Unlimited storage', 'Advanced API', 'Custom integrations', 'White-label options']
-  };
-
-  const maxUsersLimits = {
-    basic: 10,
-    pro: 50,
-    enterprise: 1000
   };
 
   return (
-    <div style={{ padding: '24px', maxWidth: '800px', margin: '0 auto' }}>
-      <Card>
-        <div style={{ marginBottom: '24px' }}>
-          <Title level={2} style={{ margin: 0 }}>
-            <TeamOutlined style={{ marginRight: '8px', color: '#1890ff' }} />
-            Create New Tenant
-          </Title>
-          <p style={{ margin: '8px 0 0 0', color: '#666' }}>
-            Set up a new tenant organization with admin user and configuration
+    <div style={{ padding: '24px' }}>
+      <div style={{ marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <Button 
+          icon={<ArrowLeftOutlined />} 
+          onClick={() => navigate('/tenant-management-new/list')}
+        >
+          Back to Tenants
+        </Button>
+        <div>
+          <Title level={2} style={{ margin: 0 }}>Create New Tenant</Title>
+          <p style={{ margin: '4px 0 0 0', color: '#666' }}>
+            Set up a new tenant with organization details and admin user
           </p>
         </div>
+      </div>
 
-        <Form
-          form={form}
-          layout="vertical"
-          onFinish={handleSubmit}
-          autoComplete="off"
-          requiredMark={false}
-          initialValues={{
-            status: 'active',
-            sendWelcomeEmail: true,
-            plan: 'basic',
-            maxUsers: 10,
-            features: []
-          }}
-        >
-          <Alert
-            message="Tenant Setup"
-            description="A tenant represents an organization with its own isolated environment. Each tenant will have its own subdomain and admin user."
-            type="info"
-            showIcon
-            style={{ marginBottom: '24px' }}
-          />
+      <Alert
+        message="Tenant Creation"
+        description="Creating a new tenant will set up a separate organization space with its own users, data, and settings. The admin user will have full access to manage the tenant."
+        type="info"
+        showIcon
+        style={{ marginBottom: '24px' }}
+      />
 
-          {/* Tenant Basic Info */}
-          <div style={{ marginBottom: '32px' }}>
-            <Title level={4} style={{ marginBottom: '16px', color: '#1f1f1f' }}>
-              Tenant Information
-            </Title>
-            
-            <Form.Item
-              label="Organization Name"
-              name="name"
-              rules={[
-                { required: true, message: 'Please enter the organization name' },
-                { min: 2, message: 'Name must be at least 2 characters' }
-              ]}
-            >
-              <Input
-                prefix={<TeamOutlined />}
-                placeholder="e.g., Acme Corporation"
-                size="large"
-              />
-            </Form.Item>
-
-            <Form.Item
-              label="Subdomain"
-              name="subdomain"
-              rules={[
-                { required: true, message: 'Please enter a subdomain' },
-                { min: 3, message: 'Subdomain must be at least 3 characters' },
-                { validator: validateSubdomain }
-              ]}
-              help="This will be used as: subdomain.qualix.com"
-            >
-              <Input
-                prefix={<GlobalOutlined />}
-                placeholder="e.g., acme"
-                size="large"
-                addonAfter=".qualix.com"
-              />
-            </Form.Item>
-          </div>
-
-          {/* Admin User Info */}
-          <div style={{ marginBottom: '32px' }}>
-            <Title level={4} style={{ marginBottom: '16px', color: '#1f1f1f' }}>
-              Tenant Administrator
-            </Title>
-            
-            <Form.Item
-              label="Admin Full Name"
-              name="adminName"
-              rules={[
-                { required: true, message: 'Please enter the admin\'s full name' },
-                { min: 2, message: 'Name must be at least 2 characters' }
-              ]}
-            >
-              <Input
-                prefix={<UserOutlined />}
-                placeholder="Enter admin's full name"
-                size="large"
-              />
-            </Form.Item>
-
-            <Form.Item
-              label="Admin Email"
-              name="adminEmail"
-              rules={[
-                { required: true, message: 'Please enter the admin email address' },
-                { type: 'email', message: 'Please enter a valid email address' }
-              ]}
-            >
-              <Input
-                prefix={<MailOutlined />}
-                placeholder="Enter admin email address"
-                size="large"
-              />
-            </Form.Item>
-          </div>
-
-          {/* Plan & Configuration */}
-          <div style={{ marginBottom: '32px' }}>
-            <Title level={4} style={{ marginBottom: '16px', color: '#1f1f1f' }}>
-              Plan & Configuration
-            </Title>
-            
-            <Form.Item
-              label="Subscription Plan"
-              name="plan"
-              rules={[{ required: true, message: 'Please select a plan' }]}
-            >
-              <Select 
-                placeholder="Select subscription plan" 
-                size="large"
-                onChange={(value) => {
-                  form.setFieldsValue({ maxUsers: maxUsersLimits[value as keyof typeof maxUsersLimits] });
-                }}
-              >
-                <Select.Option value="basic">
-                  <div>
-                    <strong>Basic Plan</strong>
-                    <div style={{ fontSize: '12px', color: '#666' }}>Perfect for small teams</div>
-                  </div>
-                </Select.Option>
-                <Select.Option value="pro">
-                  <div>
-                    <strong>Pro Plan</strong>
-                    <div style={{ fontSize: '12px', color: '#666' }}>Advanced features for growing teams</div>
-                  </div>
-                </Select.Option>
-                <Select.Option value="enterprise">
-                  <div>
-                    <strong>Enterprise Plan</strong>
-                    <div style={{ fontSize: '12px', color: '#666' }}>Full features for large organizations</div>
-                  </div>
-                </Select.Option>
-              </Select>
-            </Form.Item>
-
-            <Form.Item
-              label="Maximum Users"
-              name="maxUsers"
-              rules={[{ required: true, message: 'Please set maximum users' }]}
-            >
-              <Select placeholder="Select max users" size="large">
-                <Select.Option value={10}>10 users</Select.Option>
-                <Select.Option value={25}>25 users</Select.Option>
-                <Select.Option value={50}>50 users</Select.Option>
-                <Select.Option value={100}>100 users</Select.Option>
-                <Select.Option value={500}>500 users</Select.Option>
-                <Select.Option value={1000}>1000 users</Select.Option>
-              </Select>
-            </Form.Item>
-
-            <Form.Item
-              label="Initial Status"
-              name="status"
-              rules={[{ required: true, message: 'Please select initial status' }]}
-            >
-              <Select placeholder="Select initial status" size="large">
-                <Select.Option value="active">Active (Ready to use)</Select.Option>
-                <Select.Option value="inactive">Inactive (Setup required)</Select.Option>
-              </Select>
-            </Form.Item>
-          </div>
-
-          {/* Additional Options */}
-          <div style={{ marginBottom: '32px' }}>
-            <Title level={4} style={{ marginBottom: '16px', color: '#1f1f1f' }}>
-              Additional Options
-            </Title>
-            
-            <Form.Item
-              name="sendWelcomeEmail"
-              valuePropName="checked"
-            >
-              <Space>
-                <Switch />
-                <Text>Send welcome email with setup instructions to admin</Text>
-              </Space>
-            </Form.Item>
-          </div>
-
-          <Alert
-            message="Security Notice"
-            description="The tenant admin will receive an email to set up their password after creation. The tenant environment will be isolated and secure."
-            type="success"
-            showIcon
-            style={{ marginBottom: '24px' }}
-          />
-
-          <Form.Item style={{ marginTop: '32px' }}>
-            <Space>
-              <Button
-                type="primary"
-                htmlType="submit"
-                loading={loading}
-                size="large"
-              >
-                Create Tenant
-              </Button>
-              <Button
-                onClick={() => navigate('/tenant-management-new/list')}
-                size="large"
-              >
-                Cancel
-              </Button>
-            </Space>
+      <Form
+        form={form}
+        layout="vertical"
+        onFinish={handleSubmit}
+        initialValues={{
+          plan: 'pro',
+          maxUsers: 100,
+          maxStorageGB: 50,
+          maxAPICallsPerMonth: 50000,
+          sendWelcomeEmail: true,
+          enableAnalytics: true
+        }}
+      >
+        <Card title="Tenant Information" style={{ marginBottom: '16px' }}>
+          <Form.Item
+            name="tenantName"
+            label="Organization Name"
+            rules={[{ required: true, message: 'Please enter the organization name' }]}
+          >
+            <Input placeholder="e.g. Acme Corporation" />
           </Form.Item>
-        </Form>
-      </Card>
+
+          <Form.Item
+            name="subdomain"
+            label="Subdomain"
+            rules={[
+              { required: true, message: 'Please enter a subdomain' },
+              { pattern: /^[a-z0-9-]+$/, message: 'Subdomain can only contain lowercase letters, numbers, and hyphens' }
+            ]}
+          >
+            <Input 
+              placeholder="acme" 
+              addonAfter=".qualix.com"
+            />
+          </Form.Item>
+
+          <Form.Item
+            name="description"
+            label="Description (Optional)"
+          >
+            <TextArea 
+              placeholder="Brief description of the organization"
+              rows={3}
+            />
+          </Form.Item>
+
+          <Form.Item
+            name="customDomain"
+            label="Custom Domain (Optional)"
+          >
+            <Input placeholder="e.g. app.acme.com" />
+          </Form.Item>
+        </Card>
+
+        <Card title="Admin User Information" style={{ marginBottom: '16px' }}>
+          <Form.Item
+            name="adminName"
+            label="Admin Name"
+            rules={[{ required: true, message: 'Please enter the admin name' }]}
+          >
+            <Input placeholder="John Doe" />
+          </Form.Item>
+
+          <Form.Item
+            name="adminEmail"
+            label="Admin Email"
+            rules={[
+              { required: true, message: 'Please enter the admin email' },
+              { type: 'email', message: 'Please enter a valid email address' }
+            ]}
+          >
+            <Input placeholder="admin@acme.com" />
+          </Form.Item>
+        </Card>
+
+        <Card title="Plan Selection" style={{ marginBottom: '16px' }}>
+          <Form.Item
+            name="plan"
+            label="Subscription Plan"
+            rules={[{ required: true, message: 'Please select a plan' }]}
+          >
+            <Select onChange={handlePlanChange}>
+              {planOptions.map(option => (
+                <Option key={option.value} value={option.value}>
+                  <div>
+                    <div style={{ fontWeight: 500 }}>{option.label}</div>
+                    <div style={{ fontSize: '12px', color: '#666' }}>{option.description}</div>
+                  </div>
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
+
+          <div style={{ display: 'flex', gap: '16px' }}>
+            <Form.Item
+              name="maxUsers"
+              label="Max Users"
+              style={{ flex: 1 }}
+            >
+              <InputNumber
+                min={1}
+                max={10000}
+                style={{ width: '100%' }}
+              />
+            </Form.Item>
+
+            <Form.Item
+              name="maxStorageGB"
+              label="Storage Limit (GB)"
+              style={{ flex: 1 }}
+            >
+              <InputNumber
+                min={1}
+                max={1000}
+                style={{ width: '100%' }}
+              />
+            </Form.Item>
+
+            <Form.Item
+              name="maxAPICallsPerMonth"
+              label="API Calls/Month"
+              style={{ flex: 1 }}
+            >
+              <InputNumber
+                min={1000}
+                max={1000000}
+                step={1000}
+                style={{ width: '100%' }}
+              />
+            </Form.Item>
+          </div>
+        </Card>
+
+        <Card title="Options" style={{ marginBottom: '24px' }}>
+          <Form.Item
+            name="sendWelcomeEmail"
+            label="Send Welcome Email"
+            valuePropName="checked"
+          >
+            <Switch />
+          </Form.Item>
+
+          <Form.Item
+            name="enableAnalytics"
+            label="Enable Analytics"
+            valuePropName="checked"
+          >
+            <Switch />
+          </Form.Item>
+        </Card>
+
+        <Space>
+          <Button 
+            type="primary" 
+            htmlType="submit" 
+            loading={loading}
+            icon={<PlusOutlined />}
+          >
+            Create Tenant
+          </Button>
+          <Button onClick={() => navigate('/tenant-management-new/list')}>
+            Cancel
+          </Button>
+        </Space>
+      </Form>
     </div>
   );
 };

@@ -4,7 +4,7 @@ from typing import Dict, Any, List, Optional
 from datetime import datetime
 from fastapi import HTTPException, status, Request
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from app.db.tenant_router import tenant_router
+from ..db.tenant_router import tenant_router
 import logging
 
 logger = logging.getLogger(__name__)

@@ -318,7 +318,7 @@ const UsersListPage: React.FC = () => {
             <Button 
               type="primary" 
               icon={<PlusOutlined />}
-              onClick={() => navigate('/tenant-management/create-user')}
+              onClick={() => navigate('/users-management/create-user')}
             >
               Add New User
             </Button>

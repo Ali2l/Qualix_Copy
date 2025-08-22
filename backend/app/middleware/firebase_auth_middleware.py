@@ -9,7 +9,7 @@ from fastapi import Request, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import logging
 
-from app.utils.firebase_auth import verify_id_token
+from ..utils.firebase_auth import verify_id_token
 
 logger = logging.getLogger(__name__)
 

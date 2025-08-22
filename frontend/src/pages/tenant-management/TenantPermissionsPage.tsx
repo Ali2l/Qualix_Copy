@@ -1,65 +1,73 @@
 import React, { useState, useEffect } from 'react';
-import { Card, Table, Button, Space, Select, message, Modal, Form, Switch, Typography, Tag } from 'antd';
-import { 
-  SafetyOutlined, 
-  EditOutlined,
-  ReloadOutlined,
-  TeamOutlined
-} from '@ant-design/icons';
+import { Table, Card, Button, Space, Typography, Modal, Form, Switch, InputNumber, message, Tag } from 'antd';
+import { EditOutlined, SecurityScanOutlined } from '@ant-design/icons';
 
-const { Title, Text } = Typography;
+const { Title } = Typography;
 
 interface TenantPermission {
   id: string;
   tenantName: string;
   subdomain: string;
+  plan: 'basic' | 'pro' | 'enterprise';
   permissions: {
+    // User Management
     canCreateUsers: boolean;
     canDeleteUsers: boolean;
     canManageRoles: boolean;
+    
+    // Data Access
     canAccessAnalytics: boolean;
-    canManageIntegrations: boolean;
     canExportData: boolean;
+    canViewAuditLogs: boolean;
+    
+    // System Access
+    canManageIntegrations: boolean;
     canManageProjects: boolean;
-    canAccessAuditLogs: boolean;
+    canConfigureSettings: boolean;
+    
+    // Resource Limits
     maxStorageGB: number;
     maxAPICallsPerMonth: number;
+    maxConcurrentUsers: number;
   };
-  plan: 'basic' | 'pro' | 'enterprise';
-  status: 'active' | 'inactive' | 'suspended';
 }
 
 const TenantPermissionsPage: React.FC = () => {
-  const [tenants, setTenants] = useState<TenantPermission[]>([]);
   const [loading, setLoading] = useState(false);
+  const [permissions, setPermissions] = useState<TenantPermission[]>([]);
   const [editModalVisible, setEditModalVisible] = useState(false);
-  const [editingTenant, setEditingTenant] = useState<TenantPermission | null>(null);
+  const [editingPermission, setEditingPermission] = useState<TenantPermission | null>(null);
   const [form] = Form.useForm();
 
-  const loadTenants = async () => {
+  useEffect(() => {
+    loadPermissions();
+  }, []);
+
+  const loadPermissions = async () => {
     setLoading(true);
     try {
-      // Mock API call - replace with actual API
+      // TODO: Replace with actual API call to /api/admin/tenant-permissions
       await new Promise(resolve => setTimeout(resolve, 1000));
       
-      const mockTenants: TenantPermission[] = [
+      const mockPermissions: TenantPermission[] = [
         {
           id: '1',
           tenantName: 'Acme Corporation',
           subdomain: 'acme',
           plan: 'enterprise',
-          status: 'active',
           permissions: {
             canCreateUsers: true,
             canDeleteUsers: true,
             canManageRoles: true,
             canAccessAnalytics: true,
-            canManageIntegrations: true,
             canExportData: true,
+            canViewAuditLogs: true,
+            canManageIntegrations: true,
             canManageProjects: true,
-            canAccessAuditLogs: true,
-            maxStorageGB: 100,
-            maxAPICallsPerMonth: 50000
+            canConfigureSettings: true,
+            maxStorageGB: 500,
+            maxAPICallsPerMonth: 200000,
+            maxConcurrentUsers: 1000
           }
         },
         {
@@ -67,18 +75,19 @@ const TenantPermissionsPage: React.FC = () => {
           tenantName: 'Beta Industries',
           subdomain: 'beta',
           plan: 'pro',
-          status: 'active',
           permissions: {
             canCreateUsers: true,
             canDeleteUsers: false,
             canManageRoles: true,
             canAccessAnalytics: true,
-            canManageIntegrations: true,
             canExportData: true,
+            canViewAuditLogs: false,
+            canManageIntegrations: true,
             canManageProjects: true,
-            canAccessAuditLogs: false,
+            canConfigureSettings: false,
             maxStorageGB: 50,
-            maxAPICallsPerMonth: 10000
+            maxAPICallsPerMonth: 50000,
+            maxConcurrentUsers: 100
           }
         },
         {
@@ -86,57 +95,55 @@ const TenantPermissionsPage: React.FC = () => {
           tenantName: 'Gamma LLC',
           subdomain: 'gamma',
           plan: 'basic',
-          status: 'active',
           permissions: {
             canCreateUsers: true,
             canDeleteUsers: false,
             canManageRoles: false,
             canAccessAnalytics: false,
-            canManageIntegrations: false,
             canExportData: false,
+            canViewAuditLogs: false,
+            canManageIntegrations: false,
             canManageProjects: true,
-            canAccessAuditLogs: false,
+            canConfigureSettings: false,
             maxStorageGB: 10,
-            maxAPICallsPerMonth: 1000
+            maxAPICallsPerMonth: 10000,
+            maxConcurrentUsers: 25
           }
         }
       ];
       
-      setTenants(mockTenants);
+      setPermissions(mockPermissions);
     } catch (error) {
+      console.error('Error loading permissions:', error);
       message.error('Failed to load tenant permissions');
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    loadTenants();
-  }, []);
-
-  const handleEditPermissions = (tenant: TenantPermission) => {
-    setEditingTenant(tenant);
-    form.setFieldsValue(tenant.permissions);
+  const handleEditPermissions = (permission: TenantPermission) => {
+    setEditingPermission(permission);
+    form.setFieldsValue(permission.permissions);
     setEditModalVisible(true);
   };
 
-  const handleSavePermissions = async () => {
+  const handleSavePermissions = async (values: any) => {
     try {
-      const values = await form.validateFields();
-      
-      // Mock API call
+      // TODO: Replace with actual API call
       await new Promise(resolve => setTimeout(resolve, 500));
       
-      setTenants(prev => prev.map(tenant => 
-        tenant.id === editingTenant?.id 
-          ? { ...tenant, permissions: values }
-          : tenant
+      setPermissions(prev => prev.map(p => 
+        p.id === editingPermission?.id 
+          ? { ...p, permissions: values }
+          : p
       ));
       
-      message.success('Tenant permissions updated successfully');
       setEditModalVisible(false);
-      setEditingTenant(null);
+      setEditingPermission(null);
+      form.resetFields();
+      message.success('Permissions updated successfully');
     } catch (error) {
+      console.error('Error updating permissions:', error);
       message.error('Failed to update permissions');
     }
   };
@@ -146,15 +153,6 @@ const TenantPermissionsPage: React.FC = () => {
       case 'enterprise': return 'purple';
       case 'pro': return 'blue';
       case 'basic': return 'default';
-      default: return 'default';
-    }
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'active': return 'green';
-      case 'inactive': return 'orange';
-      case 'suspended': return 'red';
       default: return 'default';
     }
   };
@@ -176,18 +174,15 @@ const TenantPermissionsPage: React.FC = () => {
       key: 'plan',
       render: (plan: string) => (
         <Tag color={getPlanColor(plan)}>
-          {plan.toUpperCase()}
+          {plan.charAt(0).toUpperCase() + plan.slice(1)}
         </Tag>
       )
     },
     {
-      title: 'Status',
-      dataIndex: 'status',
-      key: 'status',
-      render: (status: string) => (
-        <Tag color={getStatusColor(status)}>
-          {status.toUpperCase()}
-        </Tag>
+      title: 'Max Users',
+      key: 'maxUsers',
+      render: (_: any, record: TenantPermission) => (
+        <span>{record.permissions.maxConcurrentUsers}</span>
       )
     },
     {
@@ -211,13 +206,17 @@ const TenantPermissionsPage: React.FC = () => {
         const enabledPermissions = Object.entries(record.permissions)
           .filter(([key, value]) => typeof value === 'boolean' && value)
           .length;
-        const totalBooleanPermissions = Object.entries(record.permissions)
-          .filter(([key, value]) => typeof value === 'boolean').length;
         
         return (
-          <span>
-            {enabledPermissions}/{totalBooleanPermissions} enabled
-          </span>
+          <div>
+            <div style={{ fontWeight: 500 }}>{enabledPermissions} enabled</div>
+            <div style={{ fontSize: '12px', color: '#666' }}>
+              {record.permissions.canCreateUsers && 'User Mgmt, '}
+              {record.permissions.canAccessAnalytics && 'Analytics, '}
+              {record.permissions.canManageIntegrations && 'Integrations, '}
+              {record.permissions.canConfigureSettings && 'Settings'}
+            </div>
+          </div>
         );
       }
     },
@@ -238,148 +237,114 @@ const TenantPermissionsPage: React.FC = () => {
 
   return (
     <div style={{ padding: '24px' }}>
+      <div style={{ marginBottom: '24px' }}>
+        <Title level={2} style={{ margin: 0 }}>Tenant Permissions</Title>
+        <p style={{ margin: '4px 0 0 0', color: '#666' }}>
+          Manage permissions and resource limits for each tenant
+        </p>
+      </div>
+
       <Card>
-        <div style={{ marginBottom: '24px' }}>
-          <Title level={2} style={{ margin: 0 }}>
-            <SafetyOutlined style={{ marginRight: '8px', color: '#1890ff' }} />
-            Tenant Permissions
-          </Title>
-          <p style={{ margin: '8px 0 0 0', color: '#666' }}>
-            Manage tenant-level permissions, resource limits, and access controls
-          </p>
-        </div>
-
-        <div style={{ marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div>
-            <Text type="secondary">
-              Configure permissions for each tenant organization • {tenants.length} total tenants
-            </Text>
-          </div>
-          <Button icon={<ReloadOutlined />} onClick={loadTenants} loading={loading}>
-            Refresh
-          </Button>
-        </div>
-
         <Table
           columns={columns}
-          dataSource={tenants}
+          dataSource={permissions}
           rowKey="id"
           loading={loading}
           pagination={{
             pageSize: 10,
-            showTotal: (total) => `Total ${total} tenants`
+            showSizeChanger: true,
+            showTotal: (total, range) => 
+              `${range[0]}-${range[1]} of ${total} tenants`
           }}
         />
       </Card>
 
-      {/* Edit Permissions Modal */}
       <Modal
         title={
           <Space>
-            <SafetyOutlined />
-            Edit Permissions: {editingTenant?.tenantName}
+            <SecurityScanOutlined />
+            Edit Permissions - {editingPermission?.tenantName}
           </Space>
         }
         open={editModalVisible}
-        onOk={handleSavePermissions}
         onCancel={() => {
           setEditModalVisible(false);
-          setEditingTenant(null);
+          setEditingPermission(null);
+          form.resetFields();
         }}
-        width={600}
-        okText="Save Permissions"
+        width={800}
+        footer={null}
       >
-        <Form form={form} layout="vertical">
-          <Title level={4}>User Management Permissions</Title>
-          <Space direction="vertical" style={{ width: '100%' }}>
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={handleSavePermissions}
+        >
+          <Card title="User Management" size="small" style={{ marginBottom: '16px' }}>
             <Form.Item name="canCreateUsers" valuePropName="checked">
-              <Space>
-                <Switch />
-                <Text>Can create new users</Text>
-              </Space>
+              <Switch /> Can Create Users
             </Form.Item>
             <Form.Item name="canDeleteUsers" valuePropName="checked">
-              <Space>
-                <Switch />
-                <Text>Can delete users</Text>
-              </Space>
+              <Switch /> Can Delete Users
             </Form.Item>
             <Form.Item name="canManageRoles" valuePropName="checked">
-              <Space>
-                <Switch />
-                <Text>Can manage user roles and permissions</Text>
-              </Space>
+              <Switch /> Can Manage Roles
             </Form.Item>
-          </Space>
+          </Card>
 
-          <Title level={4} style={{ marginTop: '24px' }}>Data & Analytics</Title>
-          <Space direction="vertical" style={{ width: '100%' }}>
+          <Card title="Data Access" size="small" style={{ marginBottom: '16px' }}>
             <Form.Item name="canAccessAnalytics" valuePropName="checked">
-              <Space>
-                <Switch />
-                <Text>Can access analytics and reports</Text>
-              </Space>
+              <Switch /> Access Analytics
             </Form.Item>
             <Form.Item name="canExportData" valuePropName="checked">
-              <Space>
-                <Switch />
-                <Text>Can export data and reports</Text>
-              </Space>
+              <Switch /> Export Data
             </Form.Item>
-            <Form.Item name="canAccessAuditLogs" valuePropName="checked">
-              <Space>
-                <Switch />
-                <Text>Can access audit logs</Text>
-              </Space>
+            <Form.Item name="canViewAuditLogs" valuePropName="checked">
+              <Switch /> View Audit Logs
             </Form.Item>
-          </Space>
+          </Card>
 
-          <Title level={4} style={{ marginTop: '24px' }}>System Access</Title>
-          <Space direction="vertical" style={{ width: '100%' }}>
+          <Card title="System Access" size="small" style={{ marginBottom: '16px' }}>
             <Form.Item name="canManageIntegrations" valuePropName="checked">
-              <Space>
-                <Switch />
-                <Text>Can manage API integrations</Text>
-              </Space>
+              <Switch /> Manage Integrations
             </Form.Item>
             <Form.Item name="canManageProjects" valuePropName="checked">
-              <Space>
-                <Switch />
-                <Text>Can create and manage projects</Text>
-              </Space>
+              <Switch /> Manage Projects
             </Form.Item>
-          </Space>
+            <Form.Item name="canConfigureSettings" valuePropName="checked">
+              <Switch /> Configure Settings
+            </Form.Item>
+          </Card>
 
-          <Title level={4} style={{ marginTop: '24px' }}>Resource Limits</Title>
-          <Form.Item 
-            name="maxStorageGB" 
-            label="Maximum Storage (GB)"
-            rules={[{ required: true, type: 'number', min: 1 }]}
-          >
-            <Select>
-              <Select.Option value={10}>10 GB</Select.Option>
-              <Select.Option value={25}>25 GB</Select.Option>
-              <Select.Option value={50}>50 GB</Select.Option>
-              <Select.Option value={100}>100 GB</Select.Option>
-              <Select.Option value={500}>500 GB</Select.Option>
-              <Select.Option value={1000}>1 TB</Select.Option>
-            </Select>
-          </Form.Item>
-          
-          <Form.Item 
-            name="maxAPICallsPerMonth" 
-            label="API Calls per Month"
-            rules={[{ required: true, type: 'number', min: 100 }]}
-          >
-            <Select>
-              <Select.Option value={1000}>1,000</Select.Option>
-              <Select.Option value={5000}>5,000</Select.Option>
-              <Select.Option value={10000}>10,000</Select.Option>
-              <Select.Option value={25000}>25,000</Select.Option>
-              <Select.Option value={50000}>50,000</Select.Option>
-              <Select.Option value={100000}>100,000</Select.Option>
-            </Select>
-          </Form.Item>
+          <Card title="Resource Limits" size="small" style={{ marginBottom: '16px' }}>
+            <Form.Item
+              name="maxConcurrentUsers"
+              label="Max Concurrent Users"
+            >
+              <InputNumber min={1} max={10000} style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item
+              name="maxStorageGB"
+              label="Storage Limit (GB)"
+            >
+              <InputNumber min={1} max={1000} style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item
+              name="maxAPICallsPerMonth"
+              label="API Calls per Month"
+            >
+              <InputNumber min={1000} max={1000000} step={1000} style={{ width: '100%' }} />
+            </Form.Item>
+          </Card>
+
+          <Space style={{ width: '100%', justifyContent: 'flex-end' }}>
+            <Button onClick={() => setEditModalVisible(false)}>
+              Cancel
+            </Button>
+            <Button type="primary" htmlType="submit">
+              Save Changes
+            </Button>
+          </Space>
         </Form>
       </Modal>
     </div>

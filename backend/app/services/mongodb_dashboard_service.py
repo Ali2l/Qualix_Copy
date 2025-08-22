@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from fastapi import HTTPException, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 import logging
-from app.db.tenant_router import tenant_router
+from ..db.tenant_router import tenant_router
 
 logger = logging.getLogger(__name__)
 

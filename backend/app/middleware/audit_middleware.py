@@ -10,8 +10,8 @@ from typing import Callable, Dict, Any, Optional
 import time
 import json
 import logging
-from app.services.mongodb_activity_log_service import MongoDBActivityLogService
-from app.db.tenant_router import get_tenant_db_from_request
+from ..services.mongodb_activity_log_service import MongoDBActivityLogService
+from ..db.tenant_router import get_tenant_db_from_request
 
 logger = logging.getLogger(__name__)
 

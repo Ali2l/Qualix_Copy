@@ -75,7 +75,7 @@ const CreateUserPage: React.FC = () => {
       message.success(`User ${values.name} created successfully! ${values.sendWelcomeEmail ? 'Welcome email sent.' : ''}`);
       
       // Navigate to users list
-      navigate('/tenant-management/users');
+      navigate('/users-management/users');
     } catch (error) {
       message.error('Failed to create user');
     } finally {
@@ -237,7 +237,7 @@ const CreateUserPage: React.FC = () => {
                 Create User
               </Button>
               <Button
-                onClick={() => navigate('/tenant-management/users')}
+                onClick={() => navigate('/users-management/users')}
                 size="large"
               >
                 Cancel

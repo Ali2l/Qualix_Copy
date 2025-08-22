@@ -8,7 +8,7 @@ from datetime import datetime
 import logging
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from ..middleware.auth_middleware import require_role
-from app.db.tenant_router import tenant_router
+from ..db.tenant_router import tenant_router
 
 router = APIRouter(prefix="/api/v1", tags=["access"])
 

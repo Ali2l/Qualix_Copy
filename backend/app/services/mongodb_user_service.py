@@ -4,7 +4,7 @@ from typing import Dict, Any, Optional, List
 from datetime import datetime
 from fastapi import HTTPException, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from app.db.tenant_router import tenant_router
+from ..db.tenant_router import tenant_router
 from firebase_admin import auth
 import logging
 

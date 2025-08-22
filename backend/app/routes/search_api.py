@@ -189,7 +189,7 @@ async def search_tenants(
     - List of matching tenants with basic information
     """
     try:
-        from app.database.mongodb import get_tenant_db_manager
+        from ..database.mongodb import get_tenant_db_manager
         
         db_manager = get_tenant_db_manager()
         master_db = db_manager.get_master_db()

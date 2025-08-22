@@ -11,11 +11,11 @@ import LanguageSwitcher from './components/common/LanguageSwitcher';
 import { getThemeConfig } from './styles/theme';
 import './styles/rtl.css';
 import './i18n';
-import { 
-  DashboardOutlined, 
-  RobotOutlined, 
-  FileTextOutlined, 
-  UserOutlined, 
+import {
+  DashboardOutlined,
+  RobotOutlined,
+  FileTextOutlined,
+  UserOutlined,
   LogoutOutlined,
   TeamOutlined,
   UserAddOutlined,
@@ -40,8 +40,8 @@ import UnauthorizedPage from './pages/error/UnauthorizedPage';
 import { AccessPendingPage } from './pages/access-pending';
 
 // Import new page components
-import { UsersListPage, CreateUserPage, UserPermissionsPage } from './pages/tenant-management';
-import { TenantListPage, CreateTenantPage, TenantPermissionsPage } from './pages/tenant-management-new';
+import { UsersListPage, CreateUserPage, UserPermissionsPage } from './pages/users-management';
+import { TenantListPage, CreateTenantPage, TenantPermissionsPage } from './pages/tenant-management';
 import { AIProvidersPage, DevToolsPage } from './pages/api-integrations';
 import SettingsPage from './pages/settings/SettingsPage';
 import GeneralSettingsPage from './pages/settings/GeneralSettingsPage';
@@ -134,22 +134,22 @@ const getMenuData = (userRole?: string): MenuDataItem[] => {
   // Users Management - tenant_admin and above
   if (hasAccess(role, ['tenant_admin', 'super_admin'])) {
     menu.push({
-      path: '/tenant-management',
+      path: '/users-management',
       name: 'Users Management',
       icon: <TeamOutlined />,
       children: [
         {
-          path: '/tenant-management/users',
+          path: '/users-management/users',
           name: 'Users List',
           icon: <UserOutlined />,
         },
         {
-          path: '/tenant-management/create-user',
+          path: '/users-management/create-user',
           name: 'Create User',
           icon: <UserAddOutlined />,
         },
         {
-          path: '/tenant-management/permissions',
+          path: '/users-management/permissions',
           name: 'User Permissions',
           icon: <SafetyOutlined />,
         },
@@ -160,22 +160,22 @@ const getMenuData = (userRole?: string): MenuDataItem[] => {
   // Tenant Management - super_admin only
   if (hasAccess(role, ['super_admin'])) {
     menu.push({
-      path: '/tenant-management-new',
+      path: '/tenant-management',
       name: 'Tenant Management',
       icon: <BranchesOutlined />,
       children: [
         {
-          path: '/tenant-management-new/list',
+          path: '/tenant-management/list',
           name: 'Tenant List',
           icon: <TeamOutlined />,
         },
         {
-          path: '/tenant-management-new/create',
+          path: '/tenant-management/create',
           name: 'Create Tenant',
           icon: <UserAddOutlined />,
         },
         {
-          path: '/tenant-management-new/permissions',
+          path: '/tenant-management/permissions',
           name: 'Tenant Permissions',
           icon: <SafetyOutlined />,
         },
@@ -295,7 +295,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       onClick: () => logout()
     },
   ];
-  
+
   const userDropdownMenuProps: MenuProps = {
     items: userMenuItems,
     onClick: ({ key }) => {
@@ -305,7 +305,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       if (key === 'logout') logout();
     },
   };
-  
+
   return (
     <ProLayout
       title="Qualix"
@@ -344,12 +344,12 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
         return isLast ? (
           <span>{route.title}</span>
         ) : (
-          <button 
-            type="button" 
-            style={{ 
-              background: 'none', 
-              border: 'none', 
-              color: '#1890ff', 
+          <button
+            type="button"
+            style={{
+              background: 'none',
+              border: 'none',
+              color: '#1890ff',
               cursor: 'pointer',
               padding: 0
             }}
@@ -472,34 +472,34 @@ const AppWithTheme: React.FC = () => {
                     } />
 
                     {/* Users Management Routes - tenant_admin and above */}
-                    <Route path="/tenant-management/users" element={
+                    <Route path="/users-management/users" element={
                       <RequireRole allowedRoles={['tenant_admin', 'super_admin']}>
                         <UsersListPage />
                       </RequireRole>
                     } />
-                    <Route path="/tenant-management/create-user" element={
+                    <Route path="/users-management/create-user" element={
                       <RequireRole allowedRoles={['tenant_admin', 'super_admin']}>
                         <CreateUserPage />
                       </RequireRole>
                     } />
-                    <Route path="/tenant-management/permissions" element={
+                    <Route path="/users-management/permissions" element={
                       <RequireRole allowedRoles={['tenant_admin', 'super_admin']}>
                         <UserPermissionsPage />
                       </RequireRole>
                     } />
 
                     {/* Tenant Management Routes - super_admin only */}
-                    <Route path="/tenant-management-new/list" element={
+                    <Route path="/tenant-management/list" element={
                       <RequireRole allowedRoles={['super_admin']}>
                         <TenantListPage />
                       </RequireRole>
                     } />
-                    <Route path="/tenant-management-new/create" element={
+                    <Route path="/tenant-management/create" element={
                       <RequireRole allowedRoles={['super_admin']}>
                         <CreateTenantPage />
                       </RequireRole>
                     } />
-                    <Route path="/tenant-management-new/permissions" element={
+                    <Route path="/tenant-management/permissions" element={
                       <RequireRole allowedRoles={['super_admin']}>
                         <TenantPermissionsPage />
                       </RequireRole>

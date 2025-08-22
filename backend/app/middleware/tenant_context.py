@@ -14,7 +14,7 @@ from typing import Callable, Optional
 from fastapi import Request, Response, HTTPException, status
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.db.tenant_router import tenant_router
+from ..db.tenant_router import tenant_router
 from dotenv import load_dotenv
 
 # Load environment variables

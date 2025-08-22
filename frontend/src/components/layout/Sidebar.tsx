@@ -79,7 +79,7 @@ const createMenuItems = (t: any, userRole?: string): MenuItem[] => {
           key: 'create-user',
           icon: <UserOutlined />,
           label: t('navigation.createUser'),
-          path: '/tenant-management/create-user'
+          path: '/users-management/create-user'
         },
       ]
     },
