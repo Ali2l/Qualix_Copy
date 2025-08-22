@@ -22,7 +22,8 @@ from . import (
     settings_api,
     generation_jobs_api,
     search_api,
-    audit_api
+    audit_api,
+    projects_simple
 )
 
 
@@ -52,6 +53,7 @@ def register_routes(app) -> None:
     app.include_router(generation_jobs_api.router)
     app.include_router(search_api.router)
     app.include_router(audit_api.router)
+    app.include_router(projects_simple.router)
     
     # Include the main API router in the app
     app.include_router(api_router)
