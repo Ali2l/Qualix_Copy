@@ -6,9 +6,9 @@ Provides endpoints for retrieving and exporting audit/activity logs.
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta
-from app.auth.dependencies import require_auth, require_roles
-from app.services.mongodb_activity_log_service import MongoDBActivityLogService
-from app.db.tenant_router import get_tenant_db_from_request
+from ..middleware.authorization import require_role, require_any_role
+from ..services.mongodb_activity_log_service import MongoDBActivityLogService
+from ..db.tenant_router import get_tenant_db_from_request
 import csv
 import io
 
@@ -25,7 +25,6 @@ async def get_activity_logs(
     entity_type: Optional[str] = Query(None, description="Filter by entity type"),
     start_date: Optional[datetime] = Query(None, description="Filter by start date (ISO format)"),
     end_date: Optional[datetime] = Query(None, description="Filter by end date (ISO format)"),
-    current_user: dict = Depends(require_roles(["tenant_admin", "super_admin"]))
 ) -> Dict[str, Any]:
     """
     Retrieve activity logs with filtering and pagination.
@@ -74,7 +73,6 @@ async def get_activity_stats(
     request: Request,
     start_date: Optional[datetime] = Query(None, description="Start date for statistics"),
     end_date: Optional[datetime] = Query(None, description="End date for statistics"),
-    current_user: dict = Depends(require_roles(["tenant_admin", "super_admin"]))
 ) -> Dict[str, Any]:
     """
     Get activity statistics for dashboard display.
@@ -117,7 +115,6 @@ async def export_activity_logs(
     entity_type: Optional[str] = Query(None, description="Filter by entity type"),
     start_date: Optional[datetime] = Query(None, description="Filter by start date"),
     end_date: Optional[datetime] = Query(None, description="Filter by end date"),
-    current_user: dict = Depends(require_roles(["tenant_admin", "super_admin"]))
 ):
     """
     Export activity logs to CSV format.
@@ -163,7 +160,6 @@ async def export_activity_logs(
 
 @router.get("/actions")
 async def get_available_actions(
-    current_user: dict = Depends(require_roles(["tenant_admin", "super_admin"]))
 ) -> List[str]:
     """
     Get list of available action types for filtering.
@@ -204,7 +200,6 @@ async def get_available_actions(
 
 @router.get("/entity-types")
 async def get_available_entity_types(
-    current_user: dict = Depends(require_roles(["tenant_admin", "super_admin"]))
 ) -> List[str]:
     """
     Get list of available entity types for filtering.

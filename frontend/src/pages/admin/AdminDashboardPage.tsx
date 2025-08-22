@@ -6,7 +6,7 @@ import { useSearchParams } from 'react-router-dom';
 import TenantSelect from '../../components/admin/TenantSelect';
 import ProjectSelect from '../../components/admin/ProjectSelect';
 import ReleaseSelect from '../../components/admin/ReleaseSelect';
-import { useDashboardMetrics } from '../../hooks/queries/useDashboard';
+import { useAdminDashboardMetrics } from '../../hooks/queries/useAdminDashboard';
 import {
   ResponsiveContainer,
   BarChart,
@@ -40,7 +40,7 @@ const AdminDashboardPage: React.FC = () => {
     setSearchParams(newParams);
   };
 
-  const { data, isLoading } = useDashboardMetrics({ tenantSlug: tenant, projectId: project, releaseId: release });
+  const { data, isLoading } = useAdminDashboardMetrics({ tenantSlug: tenant, projectId: project, releaseId: release });
   const stats = data?.stats || {
     totalProjects: 0,
     rawUserStories: 0,
@@ -90,13 +90,8 @@ const AdminDashboardPage: React.FC = () => {
           />
         </Card>
 
-        {/* Empty state if no tenant selected */}
-        {!tenant ? (
-          <Card>
-            <Empty description="Select a tenant to view metrics" />
-          </Card>
-        ) : (
-          <>
+        {/* Display metrics - shows aggregated data when no tenant selected, or tenant-specific data when selected */}
+        <>
             {/* KPI Cards */}
             <Row gutter={[16, 16]}>
               <Col xs={12} sm={8} md={6} lg={6}>
@@ -214,8 +209,7 @@ const AdminDashboardPage: React.FC = () => {
                 </Card>
               </Col>
             </Row>
-          </>
-        )}
+        </>
       </Space>
     </PageContainer>
   );

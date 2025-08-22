@@ -5,9 +5,9 @@ Provides universal search endpoints across multiple collections.
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from typing import List, Dict, Any, Optional
-from app.auth.dependencies import require_auth, require_roles
-from app.services.mongodb_search_service import MongoDBSearchService
-from app.db.tenant_router import get_tenant_db_from_request
+from ..middleware.authorization import require_role, require_any_role, get_user_context
+from ..services.mongodb_search_service import MongoDBSearchService
+from ..db.tenant_router import get_tenant_db_from_request
 
 router = APIRouter(prefix="/api/v1/search", tags=["search"])
 
@@ -18,7 +18,6 @@ async def global_search(
     q: str = Query(..., min_length=2, max_length=100, description="Search query"),
     collections: Optional[str] = Query(None, description="Comma-separated list of collections to search"),
     limit: int = Query(50, ge=1, le=100, description="Maximum results per collection"),
-    current_user: dict = Depends(require_auth)
 ) -> Dict[str, Any]:
     """
     Perform global search across multiple collections.
@@ -35,7 +34,7 @@ async def global_search(
         # Get tenant database
         tenant_db = await get_tenant_db_from_request(request)
         tenant_id = request.state.tenant_info["tenant_id"]
-        user_role = current_user.get("role", "viewer")
+        user_role = get_user_context(request).get("user", {}).get("role", "viewer")
         
         # Parse collections filter
         collections_list = None
@@ -76,7 +75,6 @@ async def search_suggestions(
     request: Request,
     q: str = Query(..., min_length=2, max_length=100, description="Search query for suggestions"),
     limit: int = Query(10, ge=1, le=20, description="Maximum number of suggestions"),
-    current_user: dict = Depends(require_auth)
 ) -> List[Dict[str, Any]]:
     """
     Get search suggestions for autocomplete functionality.
@@ -93,7 +91,7 @@ async def search_suggestions(
         # Get tenant database
         tenant_db = await get_tenant_db_from_request(request)
         tenant_id = request.state.tenant_info["tenant_id"]
-        user_role = current_user.get("role", "viewer")
+        user_role = get_user_context(request).get("user", {}).get("role", "viewer")
         
         # Initialize search service
         search_service = MongoDBSearchService(tenant_db)
@@ -116,7 +114,7 @@ async def search_suggestions(
 
 @router.get("/collections")
 async def get_searchable_collections(
-    current_user: dict = Depends(require_auth)
+    request: Request
 ) -> Dict[str, Any]:
     """
     Get list of searchable collections based on user role.
@@ -125,7 +123,7 @@ async def get_searchable_collections(
     - Available collections and their metadata for the current user
     """
     try:
-        user_role = current_user.get("role", "viewer")
+        user_role = get_user_context(request).get("user", {}).get("role", "viewer")
         
         collections = {
             "user_stories": {
@@ -173,11 +171,11 @@ async def get_searchable_collections(
 
 
 @router.get("/tenants")
-@require_roles(["super_admin"])
+@require_any_role(["super_admin"])
 async def search_tenants(
+    request: Request,
     q: str = Query(..., min_length=2, max_length=100, description="Search query for tenants"),
     limit: int = Query(20, ge=1, le=50, description="Maximum number of results"),
-    current_user: dict = Depends(require_auth)
 ) -> List[Dict[str, Any]]:
     """
     Search tenants across the master database.

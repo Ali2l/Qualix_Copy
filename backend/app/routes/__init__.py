@@ -17,14 +17,13 @@ from . import (
     access_requests_api,
     admin_system,
     admin_tenants,
+    admin_dashboard,
     tenant_users_api,
     settings_api,
     generation_jobs_api,
     search_api,
-    integrations_api,
     audit_api
 )
-from ..api import integrations_api
 
 
 def register_routes(app) -> None:
@@ -46,12 +45,12 @@ def register_routes(app) -> None:
     app.include_router(access_requests_api.router)
     app.include_router(admin_system.router)
     app.include_router(admin_tenants.router)
+    app.include_router(admin_dashboard.router)
     app.include_router(auth_api.router)
     app.include_router(tenant_users_api.router)
     app.include_router(settings_api.router)
     app.include_router(generation_jobs_api.router)
     app.include_router(search_api.router)
-    app.include_router(integrations_api.router)
     app.include_router(audit_api.router)
     
     # Include the main API router in the app

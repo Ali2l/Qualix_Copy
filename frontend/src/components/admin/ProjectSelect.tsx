@@ -1,7 +1,6 @@
 import React from 'react';
 import { Select } from 'antd';
-import { useProjectsQuery } from '../../hooks/queries/useProjects';
-import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { useAdminDashboardProjects } from '../../hooks/queries/useAdminDashboard';
 
 export interface ProjectSelectProps {
   tenantSlug?: string;
@@ -13,34 +12,19 @@ export interface ProjectSelectProps {
 }
 
 const ProjectSelect: React.FC<ProjectSelectProps> = ({ tenantSlug, value, onChange, allowAll = true, style, disabled }) => {
-  const [search, setSearch] = React.useState<string>('');
-  const debouncedSearch = useDebouncedValue(search, 400);
+  const { data: projects = [], isLoading } = useAdminDashboardProjects(tenantSlug);
 
-  const { data: projects = [], isLoading } = useProjectsQuery({
-    tenantSlug,
-    search: debouncedSearch || undefined,
-    status: 'active',
-    limit: 100,
-    offset: 0,
-  });
-
-  const options = [
-    ...(allowAll ? [{ label: 'All Projects', value: 'all' }] : []),
-    ...projects.map((p) => ({ label: p.name, value: p.id })),
-  ];
+  const options = projects.map((p) => ({ label: p.name, value: p.id }));
 
   return (
     <Select
-      showSearch
       placeholder="Select project"
       value={value}
       onChange={(v) => onChange?.(v)}
-      onSearch={(val) => setSearch(val)}
-      filterOption={false}
       allowClear={false}
       style={{ minWidth: 220, ...style }}
       loading={isLoading}
-      disabled={disabled || !tenantSlug}
+      disabled={disabled}
       options={options}
     />
   );

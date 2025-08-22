@@ -1,6 +1,6 @@
 import React from 'react';
 import { Select } from 'antd';
-import { useTenantsQuery } from '../../hooks/queries/useTenants';
+import { useAdminTenants } from '../../hooks/queries/useAdminDashboard';
 
 export interface TenantSelectProps {
   value?: string;
@@ -10,7 +10,7 @@ export interface TenantSelectProps {
 }
 
 const TenantSelect: React.FC<TenantSelectProps> = ({ value, onChange, allowClear = true, style }) => {
-  const { data: tenants = [], isLoading } = useTenantsQuery();
+  const { data: tenants = [], isLoading } = useAdminTenants();
 
   return (
     <Select
@@ -26,7 +26,7 @@ const TenantSelect: React.FC<TenantSelectProps> = ({ value, onChange, allowClear
         const label = (option?.label as string) || '';
         return label.toLowerCase().includes(input.toLowerCase());
       }}
-      options={tenants.map((t) => ({
+      options={tenants.map((t: any) => ({
         label: `${t.name} (${t.slug})`,
         value: t.slug,
       }))}
