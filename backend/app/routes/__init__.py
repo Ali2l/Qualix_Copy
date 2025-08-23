@@ -10,7 +10,9 @@ from . import (
     dashboard,
     projects_simple,
     user_stories_api,
-    admin_dashboard
+    admin_dashboard,
+    admin_tenants,
+    auth_api
     # Other routes temporarily disabled to fix import issues
 )
 
@@ -30,6 +32,8 @@ def register_routes(app) -> None:
     app.include_router(projects_simple.router)
     app.include_router(user_stories_api.router)
     app.include_router(admin_dashboard.router)
+    app.include_router(admin_tenants.router)
+    app.include_router(auth_api.router)
     
     # Include the main API router in the app
     app.include_router(api_router)

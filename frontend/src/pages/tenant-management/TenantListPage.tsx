@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Table, Card, Input, Select, Button, Space, Tag, Typography, Popconfirm, message } from 'antd';
-import { PlusOutlined, SearchOutlined, EditOutlined, DeleteOutlined, EyeOutlined } from '@ant-design/icons';
+import { PlusOutlined, SearchOutlined, EditOutlined, DeleteOutlined, EyeOutlined, SettingOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
+import { apiClient } from '../../services/api';
 
 const { Title } = Typography;
 const { Option } = Select;
@@ -9,12 +10,15 @@ const { Option } = Select;
 interface Tenant {
   id: string;
   name: string;
-  subdomain: string;
+  slug: string;
+  db_name: string;
   status: 'active' | 'inactive' | 'suspended';
-  plan: 'basic' | 'pro' | 'enterprise';
-  userCount: number;
-  createdAt: string;
-  adminEmail: string;
+  created_at: string;
+  updated_at: string;
+  onboarding_url: string;
+  onboarding_url_local: string;
+  has_logo?: boolean;
+  logo_url?: string;
 }
 
 const TenantListPage: React.FC = () => {
@@ -23,7 +27,6 @@ const TenantListPage: React.FC = () => {
   const [filteredTenants, setFilteredTenants] = useState<Tenant[]>([]);
   const [searchText, setSearchText] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [planFilter, setPlanFilter] = useState<string>('all');
   const navigate = useNavigate();
 
   // Load tenants
@@ -34,54 +37,11 @@ const TenantListPage: React.FC = () => {
   const loadTenants = async () => {
     setLoading(true);
     try {
-      // TODO: Replace with actual API call to /api/admin/tenants
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      const response = await apiClient.get<{tenants: Tenant[]}>('/api/v1/admin/tenants/');
+      const tenants = response.data.tenants || [];
       
-      const mockTenants: Tenant[] = [
-        {
-          id: '1',
-          name: 'Acme Corporation',
-          subdomain: 'acme',
-          status: 'active',
-          plan: 'enterprise',
-          userCount: 125,
-          createdAt: '2024-01-15',
-          adminEmail: 'admin@acme.com'
-        },
-        {
-          id: '2',
-          name: 'Beta Industries',
-          subdomain: 'beta',
-          status: 'active',
-          plan: 'pro',
-          userCount: 45,
-          createdAt: '2024-02-03',
-          adminEmail: 'admin@beta.com'
-        },
-        {
-          id: '3',
-          name: 'Gamma LLC',
-          subdomain: 'gamma',
-          status: 'inactive',
-          plan: 'basic',
-          userCount: 12,
-          createdAt: '2024-01-28',
-          adminEmail: 'admin@gamma.com'
-        },
-        {
-          id: '4',
-          name: 'Delta Systems',
-          subdomain: 'delta',
-          status: 'suspended',
-          plan: 'pro',
-          userCount: 78,
-          createdAt: '2024-03-10',
-          adminEmail: 'admin@delta.com'
-        }
-      ];
-      
-      setTenants(mockTenants);
-      setFilteredTenants(mockTenants);
+      setTenants(tenants);
+      setFilteredTenants(tenants);
     } catch (error) {
       console.error('Error loading tenants:', error);
       message.error('Failed to load tenants');
@@ -98,8 +58,7 @@ const TenantListPage: React.FC = () => {
     if (searchText) {
       filtered = filtered.filter(tenant =>
         tenant.name.toLowerCase().includes(searchText.toLowerCase()) ||
-        tenant.subdomain.toLowerCase().includes(searchText.toLowerCase()) ||
-        tenant.adminEmail.toLowerCase().includes(searchText.toLowerCase())
+        tenant.slug.toLowerCase().includes(searchText.toLowerCase())
       );
     }
 
@@ -108,19 +67,14 @@ const TenantListPage: React.FC = () => {
       filtered = filtered.filter(tenant => tenant.status === statusFilter);
     }
 
-    // Apply plan filter
-    if (planFilter !== 'all') {
-      filtered = filtered.filter(tenant => tenant.plan === planFilter);
-    }
+    // Apply status filter can be extended later if needed
 
     setFilteredTenants(filtered);
-  }, [tenants, searchText, statusFilter, planFilter]);
+  }, [tenants, searchText, statusFilter]);
 
   const handleDeleteTenant = async (tenantId: string) => {
     try {
-      // TODO: Replace with actual API call
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
+      await apiClient.delete(`/api/v1/admin/tenants/${tenantId}`);
       setTenants(prev => prev.filter(tenant => tenant.id !== tenantId));
       message.success('Tenant deleted successfully');
     } catch (error) {
@@ -138,13 +92,9 @@ const TenantListPage: React.FC = () => {
     }
   };
 
-  const getPlanColor = (plan: string) => {
-    switch (plan) {
-      case 'enterprise': return 'purple';
-      case 'pro': return 'blue';
-      case 'basic': return 'default';
-      default: return 'default';
-    }
+  const formatDate = (dateString: string) => {
+    if (!dateString) return '-';
+    return new Date(dateString).toLocaleDateString();
   };
 
   const columns = [
@@ -155,7 +105,7 @@ const TenantListPage: React.FC = () => {
         <div>
           <div style={{ fontWeight: 500 }}>{record.name}</div>
           <div style={{ fontSize: '12px', color: '#666' }}>
-            {record.subdomain}.qualix.com
+            {record.slug}.qualix.com
           </div>
         </div>
       )
@@ -171,31 +121,29 @@ const TenantListPage: React.FC = () => {
       )
     },
     {
-      title: 'Plan',
-      dataIndex: 'plan',
-      key: 'plan',
-      render: (plan: string) => (
-        <Tag color={getPlanColor(plan)}>
-          {plan.charAt(0).toUpperCase() + plan.slice(1)}
-        </Tag>
+      title: 'Local URL',
+      key: 'local_url',
+      render: (_: any, record: Tenant) => (
+        <a href={record.onboarding_url_local} target="_blank" rel="noopener noreferrer" style={{ fontSize: '12px' }}>
+          {record.onboarding_url_local}
+        </a>
       )
     },
     {
-      title: 'Users',
-      dataIndex: 'userCount',
-      key: 'userCount',
-      sorter: (a: Tenant, b: Tenant) => a.userCount - b.userCount
-    },
-    {
-      title: 'Admin Email',
-      dataIndex: 'adminEmail',
-      key: 'adminEmail'
+      title: 'Production URL',
+      key: 'prod_url',
+      render: (_: any, record: Tenant) => (
+        <a href={record.onboarding_url} target="_blank" rel="noopener noreferrer" style={{ fontSize: '12px' }}>
+          {record.onboarding_url}
+        </a>
+      )
     },
     {
       title: 'Created',
-      dataIndex: 'createdAt',
-      key: 'createdAt',
-      sorter: (a: Tenant, b: Tenant) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+      dataIndex: 'created_at',
+      key: 'created_at',
+      render: (date: string) => formatDate(date),
+      sorter: (a: Tenant, b: Tenant) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
     },
     {
       title: 'Actions',
@@ -205,16 +153,23 @@ const TenantListPage: React.FC = () => {
           <Button 
             type="link" 
             icon={<EyeOutlined />}
-            onClick={() => navigate(`/tenant-management-new/view/${record.id}`)}
+            onClick={() => navigate(`/tenant-management/view/${record.id}`)}
           >
             View
           </Button>
           <Button 
             type="link" 
             icon={<EditOutlined />}
-            onClick={() => navigate(`/tenant-management-new/edit/${record.id}`)}
+            onClick={() => navigate(`/tenant-management/edit/${record.id}`)}
           >
             Edit
+          </Button>
+          <Button 
+            type="link" 
+            icon={<SettingOutlined />}
+            onClick={() => navigate(`/tenant-management/permissions`)}
+          >
+            Permissions
           </Button>
           <Popconfirm
             title="Delete Tenant"
@@ -249,7 +204,7 @@ const TenantListPage: React.FC = () => {
         <Button 
           type="primary" 
           icon={<PlusOutlined />}
-          onClick={() => navigate('/tenant-management-new/create')}
+          onClick={() => navigate('/tenant-management/create')}
         >
           Add New Tenant
         </Button>
@@ -273,16 +228,6 @@ const TenantListPage: React.FC = () => {
             <Option value="active">Active</Option>
             <Option value="inactive">Inactive</Option>
             <Option value="suspended">Suspended</Option>
-          </Select>
-          <Select
-            value={planFilter}
-            onChange={setPlanFilter}
-            style={{ width: '120px' }}
-          >
-            <Option value="all">All Plans</Option>
-            <Option value="basic">Basic</Option>
-            <Option value="pro">Pro</Option>
-            <Option value="enterprise">Enterprise</Option>
           </Select>
         </div>
 

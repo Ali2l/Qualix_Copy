@@ -35,6 +35,30 @@ TEMPLATE_COLLECTIONS: List[str] = [
     "ai_jobs",
 ]
 
+# Index specifications for tenant collections
+INDEXES: Dict[str, List[Dict[str, Any]]] = {
+    "users": [
+        {"keys": [("email", ASCENDING)], "unique": True, "name": "email_unique"},
+        {"keys": [("uid", ASCENDING)], "name": "uid_index"},
+    ],
+    "projects": [
+        {"keys": [("name", ASCENDING)], "name": "name_index"},
+        {"keys": [("created_at", DESCENDING)], "name": "created_at_desc"},
+    ],
+    "user_stories": [
+        {"keys": [("project_id", ASCENDING)], "name": "project_id_index"},
+        {"keys": [("created_at", DESCENDING)], "name": "created_at_desc"},
+    ],
+    "generated_testcases": [
+        {"keys": [("user_story_id", ASCENDING)], "name": "user_story_id_index"},
+        {"keys": [("created_at", DESCENDING)], "name": "created_at_desc"},
+    ],
+    "audit_logs": [
+        {"keys": [("timestamp", DESCENDING)], "name": "timestamp_desc"},
+        {"keys": [("user_id", ASCENDING)], "name": "user_id_index"},
+    ],
+}
+
 
 async def apply_indexes(tenant_db: AsyncIOMotorDatabase) -> Dict[str, List[str]]:
     """Create indexes for tenant collections.

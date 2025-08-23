@@ -68,11 +68,11 @@ def create_app() -> FastAPI:
     if "127.0.0.1.nip.io" not in base_domains:
         base_domains.append("127.0.0.1.nip.io")
 
-    # Add audit logging middleware (should be before tenant context)
-    app.add_middleware(
-        AuditLoggingMiddleware,
-        enable_audit=True
-    )
+    # Add audit logging middleware (should be before tenant context) - DISABLED FOR NOW
+    # app.add_middleware(
+    #     AuditLoggingMiddleware,
+    #     enable_audit=True
+    # )
     
     # Add tenant context middleware (should be inside CORS)
     app.add_middleware(

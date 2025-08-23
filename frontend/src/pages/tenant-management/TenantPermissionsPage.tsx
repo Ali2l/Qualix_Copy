@@ -1,14 +1,26 @@
 import React, { useState, useEffect } from 'react';
 import { Table, Card, Button, Space, Typography, Modal, Form, Switch, InputNumber, message, Tag } from 'antd';
 import { EditOutlined, SecurityScanOutlined } from '@ant-design/icons';
+import { apiClient } from '../../services/api';
 
 const { Title } = Typography;
 
-interface TenantPermission {
+interface Tenant {
   id: string;
-  tenantName: string;
-  subdomain: string;
-  plan: 'basic' | 'pro' | 'enterprise';
+  name: string;
+  slug: string;
+  db_name: string;
+  status: 'active' | 'inactive' | 'suspended';
+  created_at: string;
+  updated_at: string;
+  onboarding_url: string;
+  onboarding_url_local: string;
+  has_logo?: boolean;
+  logo_url?: string;
+}
+
+interface TenantPermission {
+  tenant: Tenant;
   permissions: {
     // User Management
     canCreateUsers: boolean;
@@ -46,73 +58,30 @@ const TenantPermissionsPage: React.FC = () => {
   const loadPermissions = async () => {
     setLoading(true);
     try {
-      // TODO: Replace with actual API call to /api/admin/tenant-permissions
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      const response = await apiClient.get<{tenants: Tenant[]}>('/api/v1/admin/tenants/');
+      const tenants = response.data.tenants || [];
       
-      const mockPermissions: TenantPermission[] = [
-        {
-          id: '1',
-          tenantName: 'Acme Corporation',
-          subdomain: 'acme',
-          plan: 'enterprise',
-          permissions: {
-            canCreateUsers: true,
-            canDeleteUsers: true,
-            canManageRoles: true,
-            canAccessAnalytics: true,
-            canExportData: true,
-            canViewAuditLogs: true,
-            canManageIntegrations: true,
-            canManageProjects: true,
-            canConfigureSettings: true,
-            maxStorageGB: 500,
-            maxAPICallsPerMonth: 200000,
-            maxConcurrentUsers: 1000
-          }
-        },
-        {
-          id: '2',
-          tenantName: 'Beta Industries',
-          subdomain: 'beta',
-          plan: 'pro',
-          permissions: {
-            canCreateUsers: true,
-            canDeleteUsers: false,
-            canManageRoles: true,
-            canAccessAnalytics: true,
-            canExportData: true,
-            canViewAuditLogs: false,
-            canManageIntegrations: true,
-            canManageProjects: true,
-            canConfigureSettings: false,
-            maxStorageGB: 50,
-            maxAPICallsPerMonth: 50000,
-            maxConcurrentUsers: 100
-          }
-        },
-        {
-          id: '3',
-          tenantName: 'Gamma LLC',
-          subdomain: 'gamma',
-          plan: 'basic',
-          permissions: {
-            canCreateUsers: true,
-            canDeleteUsers: false,
-            canManageRoles: false,
-            canAccessAnalytics: false,
-            canExportData: false,
-            canViewAuditLogs: false,
-            canManageIntegrations: false,
-            canManageProjects: true,
-            canConfigureSettings: false,
-            maxStorageGB: 10,
-            maxAPICallsPerMonth: 10000,
-            maxConcurrentUsers: 25
-          }
+      // Create permissions objects for each tenant with default values
+      const tenantPermissions: TenantPermission[] = tenants.map(tenant => ({
+        tenant,
+        permissions: {
+          // Default permissions - these would typically come from a separate permissions service
+          canCreateUsers: true,
+          canDeleteUsers: tenant.status === 'active',
+          canManageRoles: true,
+          canAccessAnalytics: tenant.status === 'active',
+          canExportData: tenant.status === 'active',
+          canViewAuditLogs: tenant.status === 'active',
+          canManageIntegrations: tenant.status === 'active',
+          canManageProjects: true,
+          canConfigureSettings: tenant.status === 'active',
+          maxStorageGB: 100,
+          maxAPICallsPerMonth: 50000,
+          maxConcurrentUsers: 100
         }
-      ];
+      }));
       
-      setPermissions(mockPermissions);
+      setPermissions(tenantPermissions);
     } catch (error) {
       console.error('Error loading permissions:', error);
       message.error('Failed to load tenant permissions');
@@ -129,11 +98,11 @@ const TenantPermissionsPage: React.FC = () => {
 
   const handleSavePermissions = async (values: any) => {
     try {
-      // TODO: Replace with actual API call
-      await new Promise(resolve => setTimeout(resolve, 500));
+      // TODO: Implement actual permissions update API call
+      // await apiClient.put(`/api/v1/admin/tenants/${editingPermission?.tenant.id}/permissions/`, values);
       
       setPermissions(prev => prev.map(p => 
-        p.id === editingPermission?.id 
+        p.tenant.id === editingPermission?.tenant.id 
           ? { ...p, permissions: values }
           : p
       ));
@@ -148,11 +117,11 @@ const TenantPermissionsPage: React.FC = () => {
     }
   };
 
-  const getPlanColor = (plan: string) => {
-    switch (plan) {
-      case 'enterprise': return 'purple';
-      case 'pro': return 'blue';
-      case 'basic': return 'default';
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'active': return 'green';
+      case 'inactive': return 'orange';
+      case 'suspended': return 'red';
       default: return 'default';
     }
   };
@@ -163,18 +132,17 @@ const TenantPermissionsPage: React.FC = () => {
       key: 'tenant',
       render: (_: any, record: TenantPermission) => (
         <div>
-          <div style={{ fontWeight: 500 }}>{record.tenantName}</div>
-          <div style={{ fontSize: '12px', color: '#666' }}>{record.subdomain}.qualix.com</div>
+          <div style={{ fontWeight: 500 }}>{record.tenant.name}</div>
+          <div style={{ fontSize: '12px', color: '#666' }}>{record.tenant.slug}.qualix.com</div>
         </div>
       )
     },
     {
-      title: 'Plan',
-      dataIndex: 'plan',
-      key: 'plan',
-      render: (plan: string) => (
-        <Tag color={getPlanColor(plan)}>
-          {plan.charAt(0).toUpperCase() + plan.slice(1)}
+      title: 'Status',
+      key: 'status',
+      render: (_: any, record: TenantPermission) => (
+        <Tag color={getStatusColor(record.tenant.status)}>
+          {record.tenant.status.charAt(0).toUpperCase() + record.tenant.status.slice(1)}
         </Tag>
       )
     },
@@ -248,7 +216,7 @@ const TenantPermissionsPage: React.FC = () => {
         <Table
           columns={columns}
           dataSource={permissions}
-          rowKey="id"
+          rowKey={(record) => record.tenant.id}
           loading={loading}
           pagination={{
             pageSize: 10,
@@ -263,7 +231,7 @@ const TenantPermissionsPage: React.FC = () => {
         title={
           <Space>
             <SecurityScanOutlined />
-            Edit Permissions - {editingPermission?.tenantName}
+            Edit Permissions - {editingPermission?.tenant.name}
           </Space>
         }
         open={editModalVisible}
