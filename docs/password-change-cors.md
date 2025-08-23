@@ -90,8 +90,8 @@ This document captures the end‑to‑end changes and configuration for moving t
 ### Authentication
 - File: `backend/app/middleware/auth_middleware.py` (used by `app.main`)
 - Behavior:
-  - If `SKIP_AUTH=true`, sets a dummy user context for testing.
-  - Otherwise verifies Firebase ID token and populates `request.state.user` with claims.
+  - Always verifies Firebase ID token and populates `request.state.user` with claims.
+  - No authentication skipping is supported for security compliance.
 
 ### Password Change Completion Endpoint
 - File: `backend/app/routes/auth_api.py`
@@ -109,8 +109,7 @@ This document captures the end‑to‑end changes and configuration for moving t
   - `CORS_ALLOW_ALL` (true/false): allow any origin (credentials disabled). For troubleshooting only.
   - `LOCAL_BASE_DOMAINS`, `PROD_BASE_DOMAINS`: comma‑separated base domains for subdomain matching.
   - `DEV_DEFAULT_TENANT_SLUG`: optional fallback in dev.
-  - `SKIP_AUTH` (true/false): bypass auth for testing only.
-  - Firebase Admin for real users (Option B):
+  - Firebase Admin for real users:
     - `GOOGLE_APPLICATION_CREDENTIALS` points to service account.
     - `FIREBASE_PROJECT_ID` must match frontend project.
     - Do not set `FIREBASE_AUTH_EMULATOR_HOST` when using real Firebase.
@@ -189,7 +188,7 @@ This document captures the end‑to‑end changes and configuration for moving t
 - Backend
   - `backend/app/main.py` — App factory, CORS config, middleware ordering, logging.
   - `backend/app/middleware/tenant_context.py` — Tenant extraction, DB routing, localhost fallbacks.
-  - `backend/app/middleware/auth_middleware.py` — Firebase token verification (or SKIP_AUTH for tests).
+  - `backend/app/middleware/auth_middleware.py` — Firebase token verification with strict authentication.
   - `backend/app/routes/__init__.py` — Registers routers including `auth_api`.
   - `backend/app/routes/auth_api.py` — Password change completion endpoint.
 - Frontend

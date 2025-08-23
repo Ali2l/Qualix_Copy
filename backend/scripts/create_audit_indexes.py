@@ -137,13 +137,5 @@ async def main():
 
 
 if __name__ == "__main__":
-    # Check if we're in development mode
-    dev_mode = os.getenv("DEVELOPMENT_MODE", "false").lower() == "true"
-    
-    if dev_mode:
-        logger.info("Running in development mode")
-        # In development, you might want to create indexes for a default tenant
-        dev_tenant = os.getenv("DEV_DEFAULT_TENANT_SLUG", "dev-tenant")
-        asyncio.run(create_audit_indexes_for_single_tenant(dev_tenant))
-    else:
-        asyncio.run(main())
+    # Always run the main function which handles both single tenant and all tenants
+    asyncio.run(main())

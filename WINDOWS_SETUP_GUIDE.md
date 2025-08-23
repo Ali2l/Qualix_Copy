@@ -166,7 +166,6 @@ MONGODB_URI=mongodb://localhost:27017
 DEVELOPMENT_MODE=true
 DEV_DEFAULT_TENANT_SLUG=demo
 LOG_LEVEL=INFO
-SKIP_AUTH=false
 
 # Ollama Configuration (for AI test generation)
 OLLAMA_BASE_URL=http://localhost:11434

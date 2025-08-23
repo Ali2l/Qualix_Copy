@@ -5,8 +5,7 @@ import pytest
 import sys
 import types
 
-# Ensure auth is bypassed and app treats caller as super_admin
-os.environ["SKIP_AUTH"] = "true"
+# Test setup - Firebase will be mocked via fixtures
 
 
 class StubTenantsCollection:
@@ -212,14 +211,17 @@ def test_create_tenant_idempotent_update_name(app_client):
                         assert master_db.tenants.updated["name"] == "Acme Corp QA"
 
 def test_create_tenant_requires_super_admin(app_client):
-    # Disable SKIP_AUTH to engage real auth middleware
-    import os as _os
-    from contextlib import ExitStack
-    with ExitStack() as stack:
-        stack.enter_context(patch.dict(_os.environ, {"SKIP_AUTH": "false"}, clear=False))
-
-        # Attempt to call without super_admin role using mock-dev-token (role=project_manager)
-        headers = {"Authorization": "Bearer mock-dev-token"}
+    # Test that admin endpoints require proper authentication
+    # This will now use the mocked Firebase auth from fixtures
+    with patch("app.middleware.auth_middleware.auth.verify_id_token") as mock_verify:
+        # Mock a user with insufficient permissions (project_manager instead of super_admin)
+        mock_verify.return_value = {
+            "uid": "test-user-001",
+            "email": "test@example.com",
+            "role": "project_manager"
+        }
+        
+        headers = {"Authorization": "Bearer valid-test-token"}
         payload = {
             "name": "Acme Corp QA",
             "slug": "acme",

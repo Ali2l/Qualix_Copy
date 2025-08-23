@@ -118,9 +118,7 @@ FIREBASE_CLIENT_EMAIL=your-service-account@your-project.iam.gserviceaccount.com
 # MongoDB Configuration
 MONGODB_URI=mongodb://localhost:27017
 
-# Development Mode
-DEVELOPMENT_MODE=true
-SKIP_AUTH=true
+# Development Configuration
 DEV_DEFAULT_TENANT_SLUG=demo
 ```
 

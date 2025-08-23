@@ -18,7 +18,6 @@ load_dotenv()
 
 # Initialize Firebase Admin SDK if not already initialized
 FIREBASE_INITIALIZED = False
-DEVELOPMENT_MODE = os.getenv("DEVELOPMENT_MODE", "true").lower() == "true"
 
 def initialize_firebase():
     """Initialize Firebase Admin SDK with proper configuration."""
@@ -89,19 +88,7 @@ class AuthMiddleware:
         token = authorization.credentials
         
         try:
-            # Handle mock token for development
-            if DEVELOPMENT_MODE and token == "mock-dev-token":
-                logger.info("Using mock authentication for development")
-                user_context = {
-                    "uid": "dev-user-001",
-                    "email": "dev@example.com",
-                    "email_verified": True,
-                    "tenant_id": "tenant-001",
-                    "role": "project_manager",
-                    "custom_claims": {},
-                    "token": token
-                }
-            elif FIREBASE_INITIALIZED:
+            if FIREBASE_INITIALIZED:
                 # Verify the token with Firebase
                 decoded_token = auth.verify_id_token(token)
                 
@@ -167,7 +154,9 @@ class AuthMiddleware:
             "/favicon.ico"
         ]
         
-        return path in public_paths or path.startswith("/docs") or path.startswith("/openapi")
+        return (path in public_paths or 
+                path.startswith("/docs") or 
+                path.startswith("/openapi"))
 
 
 def get_current_user(request: Request) -> dict:

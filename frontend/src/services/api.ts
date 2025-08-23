@@ -52,28 +52,24 @@ class ApiClient {
     // Request interceptor to add auth token
     this.client.interceptors.request.use(
       async (config) => {
-        // Add mock auth token for development
-        if (process.env.NODE_ENV === 'development') {
-          config.headers.Authorization = 'Bearer mock-dev-token';
-        } else {
-          try {
-            const user = auth.currentUser;
-            if (user) {
-              const token = await user.getIdToken();
-              config.headers.Authorization = `Bearer ${token}`;
-            } else {
-              // Fallback to localStorage token if Firebase user is not available
-              const storedToken = localStorage.getItem('firebase_token');
-              if (storedToken) {
-                config.headers.Authorization = `Bearer ${storedToken}`;
-              }
-            }
-          } catch (error) {
-            console.error('Error getting auth token:', error);
+        // Always use real Firebase authentication - no mock tokens
+        try {
+          const user = auth.currentUser;
+          if (user) {
+            const token = await user.getIdToken();
+            config.headers.Authorization = `Bearer ${token}`;
+          } else {
+            // Fallback to localStorage token if Firebase user is not available
             const storedToken = localStorage.getItem('firebase_token');
             if (storedToken) {
               config.headers.Authorization = `Bearer ${storedToken}`;
             }
+          }
+        } catch (error) {
+          console.error('Error getting auth token:', error);
+          const storedToken = localStorage.getItem('firebase_token');
+          if (storedToken) {
+            config.headers.Authorization = `Bearer ${storedToken}`;
           }
         }
 

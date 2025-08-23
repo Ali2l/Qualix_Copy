@@ -14,7 +14,8 @@ def test_user_stories_by_project():
     print("=" * 40)
     
     base_url = "http://localhost:8000"
-    headers = {"Authorization": "Bearer mock-dev-token"}
+    # NOTE: This test script requires a valid Firebase token to work with production auth
+    headers = {"Authorization": "Bearer YOUR_FIREBASE_TOKEN_HERE"}
     
     try:
         # First, get all projects
@@ -107,7 +108,8 @@ def test_all_user_stories():
     print("=" * 30)
     
     base_url = "http://localhost:8000"
-    headers = {"Authorization": "Bearer mock-dev-token"}
+    # NOTE: This test script requires a valid Firebase token to work with production auth
+    headers = {"Authorization": "Bearer YOUR_FIREBASE_TOKEN_HERE"}
     
     try:
         response = requests.get(f"{base_url}/api/v1/user-stories/", headers=headers, timeout=10)

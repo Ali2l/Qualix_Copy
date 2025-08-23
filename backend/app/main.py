@@ -84,13 +84,11 @@ def create_app() -> FastAPI:
     escaped_domains = [d.replace(".", r"\.") for d in base_domains]
     domains_pattern = "(" + "|".join(escaped_domains) + ")"
     origin_regex_str = rf"^https?://(?:[a-zA-Z0-9-]+\.)*{domains_pattern}(?::\d+)?$"
-    dev_mode = os.getenv("DEVELOPMENT_MODE", "false").lower() == "true"
     allow_all = os.getenv("CORS_ALLOW_ALL", "false").lower() == "true"
     if allow_all:
         origin_regex_str = r"^https?://.*$"
         logger.warning("CORS: Using permissive allow-all origins (CORS_ALLOW_ALL=true)")
-    elif dev_mode:
-        logger.info("CORS: Development mode active (restricted by regex)")
+    
     logger.info(f"CORS base domains: {base_domains}")
     logger.info(f"CORS allow_origin_regex: {origin_regex_str}")
     allow_credentials = not allow_all
@@ -109,20 +107,9 @@ def create_app() -> FastAPI:
             if request.method == "OPTIONS":
                 return await call_next(request)
             
-            # Skip auth for development testing
-            import os
-            if os.getenv("SKIP_AUTH", "false").lower() == "true":
-                # Set dummy user context for testing
-                request.state.user = {
-                    "uid": "test-user-001",
-                    "email": "test@example.com",
-                    "tenant_id": "tenant-001",
-                    "role": "super_admin"
-                }
-            else:
-                # Authentication middleware
-                await auth_middleware(request)
-                # Note: Tenant context is now handled by TenantContextMiddleware
+            # Authentication middleware - always use real Firebase auth
+            await auth_middleware(request)
+            # Note: Tenant context is now handled by TenantContextMiddleware
             
             # Process the request
             response = await call_next(request)

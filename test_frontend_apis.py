@@ -7,7 +7,8 @@ import requests
 import json
 
 BASE_URL = "http://localhost:8000"
-HEADERS = {"Authorization": "Bearer mock-dev-token"}
+# NOTE: This test script requires a valid Firebase token to work with production auth
+HEADERS = {"Authorization": "Bearer YOUR_FIREBASE_TOKEN_HERE"}
 
 def test_dashboard_data():
     """Test dashboard data loading"""

@@ -18,7 +18,6 @@ from .test_helpers import (
 )
 
 # Set environment variables for testing
-os.environ["DEVELOPMENT_MODE"] = "true"
 os.environ["FIREBASE_PROJECT_ID"] = "test-project"
 os.environ["FIREBASE_AUTH_EMULATOR_HOST"] = "localhost:9099"
 os.environ["FIRESTORE_EMULATOR_HOST"] = "localhost:8080"

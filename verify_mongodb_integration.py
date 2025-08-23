@@ -10,7 +10,8 @@ import sys
 from typing import Dict, Any
 
 BASE_URL = "http://localhost:8000"
-HEADERS = {"Authorization": "Bearer mock-dev-token"}
+# NOTE: This test script requires a valid Firebase token to work with production auth
+HEADERS = {"Authorization": "Bearer YOUR_FIREBASE_TOKEN_HERE"}
 
 def test_endpoint(endpoint: str, expected_keys: list = None) -> Dict[str, Any]:
     """Test an API endpoint and return the result."""

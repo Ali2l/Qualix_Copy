@@ -128,7 +128,8 @@ def test_api_endpoints():
         "/api/v1/dashboard/stats"
     ]
     
-    headers = {"Authorization": "Bearer mock-dev-token"}
+    # NOTE: This test script requires a valid Firebase token to work with production auth
+    headers = {"Authorization": "Bearer YOUR_FIREBASE_TOKEN_HERE"}
     success = True
     
     for endpoint in endpoints:

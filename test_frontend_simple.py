@@ -46,7 +46,8 @@ def test_backend_apis():
     """Test backend API endpoints."""
     
     base_url = "http://localhost:8000"
-    headers = {"Authorization": "Bearer mock-dev-token"}
+    # NOTE: This test script requires a valid Firebase token to work with production auth
+    headers = {"Authorization": "Bearer YOUR_FIREBASE_TOKEN_HERE"}
     
     endpoints = [
         {
@@ -131,7 +132,8 @@ def show_data_summary():
     print("-" * 30)
     
     base_url = "http://localhost:8000"
-    headers = {"Authorization": "Bearer mock-dev-token"}
+    # NOTE: This test script requires a valid Firebase token to work with production auth
+    headers = {"Authorization": "Bearer YOUR_FIREBASE_TOKEN_HERE"}
     
     try:
         # Get dashboard stats

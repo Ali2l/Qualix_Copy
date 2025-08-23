@@ -5,7 +5,7 @@ async function testApiResponses() {
     const client = axios.create({
         baseURL: 'http://localhost:8000',
         headers: {
-            'Authorization': 'Bearer mock-dev-token'
+            'Authorization': 'Bearer YOUR_FIREBASE_TOKEN_HERE'
         }
     });
 

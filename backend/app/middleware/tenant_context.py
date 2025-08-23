@@ -85,7 +85,7 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
         host_header = request.headers.get("host", "")
         tenant_slug = self._extract_tenant_slug(host_header)
 
-        # Localhost fallback: allow header/query override even if not in DEVELOPMENT_MODE
+        # Localhost fallback: allow header/query override for local development
         if not tenant_slug:
             base_host = host_header.split(":")[0] if host_header else ""
             if base_host in ("localhost", "127.0.0.1"):
@@ -97,14 +97,9 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
                 if header_slug:
                     tenant_slug = header_slug
 
-        # As a last resort in development mode, allow DEV_DEFAULT_TENANT_SLUG
+        # As a last resort for localhost testing, allow DEV_DEFAULT_TENANT_SLUG
         if not tenant_slug:
-            try:
-                development_mode = os.getenv("DEVELOPMENT_MODE", "true").lower() == "true"
-            except Exception:
-                development_mode = True
-            if development_mode:
-                tenant_slug = os.getenv("DEV_DEFAULT_TENANT_SLUG")
+            tenant_slug = os.getenv("DEV_DEFAULT_TENANT_SLUG")
         
         if not tenant_slug:
             return Response(
