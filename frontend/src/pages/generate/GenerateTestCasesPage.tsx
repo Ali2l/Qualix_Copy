@@ -164,18 +164,18 @@ const GenerateTestCasesPage: React.FC = () => {
   
   // AI Model and Job Management
   const [availableModels, setAvailableModels] = useState<AIModel[]>([]);
-  const [selectedModel, setSelectedModel] = useState<string>('default');
+  const [selectedModel, setSelectedModel] = useState<string>('');
   const [currentJob, setCurrentJob] = useState<GenerationJob | null>(null);
   const [generatedTestCases, setGeneratedTestCases] = useState<TestCase[]>([]);
   const [selectedTestCases, setSelectedTestCases] = useState<Set<string>>(new Set());
 
   // Generate test cases using AI model
-  const generateTestCases = async (storyIds: string[], modelId: string, tenantSlug?: string): Promise<void> => {
+  const generateTestCases = async (storyIds: string[], modelId: string, tenantSlug?: string) => {
     try {
       const job = await generationJobsService.createJob(
         {
-          modelId,
-          storyIds,
+          storyIds: storyIds,
+          modelId: modelId,
           params: {
             temperature: 0.7,
             maxTokens: 2000
@@ -183,30 +183,56 @@ const GenerateTestCasesPage: React.FC = () => {
         },
         tenantSlug ? { tenantSlug } : undefined
       );
-      setCurrentJob(job);
-      message.success(`AI test generation job started with ${storyIds.length} user stories`);
+      
+      message.success(`Generation job created with ID: ${job.id}`);
+      
+      // Job will be processed in background
+      console.log('Job created successfully:', job.id);
+      
+      return job;
+      
     } catch (error) {
       console.error('Error creating generation job:', error);
-      message.error('Failed to start AI test generation job');
+      message.error('Failed to create generation job');
       throw error;
     }
   };
 
-  // Load available AI models
+  // Load available AI models dynamically from Ollama
   useEffect(() => {
     const loadModels = async () => {
       try {
+        console.log('Loading AI models from backend API...');
         const models = await generationJobsService.getAvailableModels(
           selectedTenant ? { tenantSlug: selectedTenant } : undefined
         );
-        setAvailableModels(models.filter((m: any) => m.enabled));
+        
+        console.log('Received models from API:', models);
+        
+        if (models && models.length > 0) {
+          const enabledModels = models.filter((m: any) => m.enabled !== false);
+          setAvailableModels(enabledModels);
+          
+          // Auto-select first available model if none selected
+          if (enabledModels.length > 0 && !selectedModel) {
+            setSelectedModel(enabledModels[0].id);
+            console.log('Auto-selected model:', enabledModels[0].id);
+          }
+          
+          message.success(`Loaded ${enabledModels.length} AI models from Ollama`);
+        } else {
+          setAvailableModels([]);
+          message.error('No AI models available. Please ensure Ollama is running with models installed.');
+        }
       } catch (error) {
-        console.error('Error loading AI models:', error);
+        console.error('Failed to load AI models:', error);
+        setAvailableModels([]);
+        message.error('Failed to connect to AI service. Please check if Ollama is running on localhost:11434');
       }
     };
     
     loadModels();
-  }, [selectedTenant]);
+  }, [selectedTenant, selectedModel]);
 
   // Poll current job status if there's an active job
   useEffect(() => {
@@ -360,7 +386,13 @@ const GenerateTestCasesPage: React.FC = () => {
     
     setGeneratingStories(prev => new Set(prev).add(storyId));
     try {
-      await generateTestCases([storyId], selectedModel, selectedTenant);
+      const job = await generateTestCases([storyId], selectedModel, selectedTenant);
+      message.success('AI generation started! Redirecting to results...');
+      
+      // Navigate to generated test cases page with job ID
+      setTimeout(() => {
+        navigate(`/generated-testcases?job_id=${job.id}&tenant=${selectedTenant}`);
+      }, 1000);
     } catch (error) {
       message.error(`Failed to generate test cases for ${storyId}`);
     } finally {
@@ -387,8 +419,14 @@ const GenerateTestCasesPage: React.FC = () => {
     
     setGeneratingFromModal(true);
     try {
-      await generateTestCases([selectedStory.id], selectedModel, selectedTenant);
+      const job = await generateTestCases([selectedStory.id], selectedModel, selectedTenant);
+      message.success('AI generation started! Redirecting to results...');
       setModalVisible(false);
+      
+      // Navigate to generated test cases page with job ID
+      setTimeout(() => {
+        navigate(`/generated-testcases?job_id=${job.id}&tenant=${selectedTenant}`);
+      }, 1000);
     } catch (error) {
       message.error(`Failed to generate test cases for ${selectedStory.id}`);
     } finally {
@@ -411,7 +449,13 @@ const GenerateTestCasesPage: React.FC = () => {
     setGeneratingAll(true);
     try {
       const storyIds = userStories.map(s => s.id);
-      await generateTestCases(storyIds, selectedModel, selectedTenant);
+      const job = await generateTestCases(storyIds, selectedModel, selectedTenant);
+      message.success(`AI generation started for ${storyIds.length} stories! Redirecting to results...`);
+      
+      // Navigate to generated test cases page with job ID
+      setTimeout(() => {
+        navigate(`/generated-testcases?job_id=${job.id}&tenant=${selectedTenant}`);
+      }, 1000);
     } catch (error) {
       message.error('Failed to generate test cases for stories');
     } finally {
@@ -788,6 +832,7 @@ const GenerateTestCasesPage: React.FC = () => {
                 icon={<RocketOutlined />}
                 onClick={handleGenerateAll}
                 loading={generatingAll}
+                disabled={!selectedModel}
               >
                 Generate All with AI
               </Button>
@@ -853,6 +898,7 @@ const GenerateTestCasesPage: React.FC = () => {
                         size="middle"
                         icon={<ExperimentOutlined />}
                         loading={generatingStories.has(story.id)}
+                        disabled={!selectedModel || availableModels.length === 0}
                         onClick={() => handleGenerateForStory(story.id)}
                       >
                         Generate with AI
@@ -998,6 +1044,7 @@ const GenerateTestCasesPage: React.FC = () => {
             type="primary"
             icon={<ExperimentOutlined />}
             loading={generatingFromModal}
+            disabled={!selectedModel}
             onClick={handleGenerateFromModal}
           >
             Generate with AI

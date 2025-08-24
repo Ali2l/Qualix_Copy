@@ -151,7 +151,8 @@ class AuthMiddleware:
             "/docs",
             "/openapi.json",
             "/redoc",
-            "/favicon.ico"
+            "/favicon.ico",
+            "/api/v1/generation/models"
         ]
         
         return (path in public_paths or 

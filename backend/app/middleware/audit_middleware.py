@@ -172,7 +172,7 @@ class AuditLoggingMiddleware(BaseHTTPMiddleware):
         """
         try:
             # Extract user information from request state
-            user_info = getattr(request.state, 'user_info', {})
+            user_info = getattr(request.state, 'user', {})
             tenant_info = getattr(request.state, 'tenant_info', {})
             
             if not user_info:

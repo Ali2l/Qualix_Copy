@@ -10,6 +10,8 @@ from bson import ObjectId
 import logging
 import asyncio
 from ..db.tenant_router import tenant_router
+from .ollama_service import ollama_service
+from .mongodb_data_service import MongoDBDataService
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +21,7 @@ class MongoDBGenerationJobsService:
     def __init__(self):
         """Initialize the generation jobs service."""
         self._db: Optional[AsyncIOMotorDatabase] = None
+        self.data_service = MongoDBDataService()
     
     async def _get_db_from_request(self, request: Request) -> AsyncIOMotorDatabase:
         """Get tenant database instance from request."""
@@ -46,7 +49,7 @@ class MongoDBGenerationJobsService:
         try:
             db = await self._get_db_from_request(request)
             tenant_id = request.state.tenant_info["tenant_id"]
-            user_id = request.state.user_info["user_id"]
+            user_id = request.state.user.get("user_id") or request.state.user.get("uid")
             
             # Get model name
             model_name = self._get_model_name(model_id)
@@ -70,13 +73,17 @@ class MongoDBGenerationJobsService:
             
             # Insert job
             await db.generation_jobs.insert_one(job_doc)
-            
-            # Start background job processing (async worker would handle this)
-            asyncio.create_task(self._process_job_async(request, job_doc["_id"]))
-            
             logger.info(f"Created generation job {job_doc['_id']} for {len(story_ids)} stories")
             
-            return self._format_job_response(job_doc)
+            # Process job immediately instead of queueing
+            await self._process_job_immediately(
+                db=db,
+                job_id=job_doc["_id"]
+            )
+            
+            # Get updated job status after processing
+            updated_job = await db.generation_jobs.find_one({"_id": job_doc["_id"]})
+            return self._format_job_response(updated_job)
             
         except Exception as e:
             logger.error(f"Failed to create generation job: {e}")
@@ -214,46 +221,83 @@ class MongoDBGenerationJobsService:
                 detail=f"Failed to bulk update test case approval: {str(e)}"
             )
     
-    async def _process_job_async(self, request: Request, job_id: str):
-        """Process generation job asynchronously (simplified mock implementation)."""
+    async def _process_job_immediately(self, db: AsyncIOMotorDatabase, job_id: str):
+        """Process generation job immediately using Ollama AI."""
         try:
-            db = await self._get_db_from_request(request)
+            logger.info(f"Starting immediate processing for job {job_id}")
+            logger.info(f"Using provided database connection")
             
             # Update job status to running
             await db.generation_jobs.update_one(
                 {"_id": job_id},
                 {"$set": {"status": "running", "started_at": datetime.utcnow().isoformat()}}
             )
+            logger.info(f"Updated job {job_id} status to running")
             
             # Get job details
             job = await db.generation_jobs.find_one({"_id": job_id})
             if not job:
+                logger.error(f"Job {job_id} not found in database")
                 return
             
-            # Mock processing with delay
-            await asyncio.sleep(2)  # Simulate AI processing time
+            logger.info(f"Processing job {job_id} with model {job['model_id']} for {len(job['story_ids'])} stories")
             
             success_count = 0
             error_count = 0
             
-            # Generate mock test cases for each story
+            # Generate AI test cases for each story
             for i, story_id in enumerate(job["story_ids"]):
                 try:
+                    logger.info(f"Processing story {i+1}/{len(job['story_ids'])}: {story_id}")
+                    
                     # Update progress
                     await db.generation_jobs.update_one(
                         {"_id": job_id},
                         {"$set": {"processed_stories": i + 1}}
                     )
+                    logger.info(f"Processing story {i+1}/{len(job['story_ids'])}: {story_id}")
                     
-                    # Mock test case generation
-                    test_cases = self._generate_mock_test_cases(job_id, story_id)
+                    # Get user story details from database
+                    user_story = await self._get_user_story_details(db, story_id)
+                    if not user_story:
+                        logger.error(f"Could not retrieve user story {story_id}")
+                        error_count += 1
+                        continue
                     
-                    # Insert test cases
-                    for test_case in test_cases:
+                    logger.info(f"Retrieved user story: {user_story['title'][:50]}...")
+                    logger.info(f"Story description: {user_story['description'][:100]}...")
+                    logger.info(f"Acceptance criteria count: {len(user_story.get('acceptance_criteria', []))}")
+                    logger.info(f"Calling Ollama with model {job['model_id']}")
+                    
+                    # Generate test cases using Ollama
+                    test_cases_data = await ollama_service.generate_test_cases(
+                        user_story=user_story,
+                        model=job["model_id"],
+                        temperature=job["params"].get("temperature", 0.7),
+                        max_tokens=job["params"].get("maxTokens", 2000)
+                    )
+                    
+                    logger.info(f"Ollama returned {len(test_cases_data)} test cases")
+                    
+                    # Format and insert test cases
+                    for tc_data in test_cases_data:
+                        test_case = {
+                            "_id": str(ObjectId()),
+                            "job_id": job_id,
+                            "story_id": story_id,
+                            "title": tc_data["title"],
+                            "steps": tc_data["steps"],
+                            "expected": tc_data["expected"],
+                            "priority": tc_data.get("priority", "medium"),
+                            "type": tc_data.get("type", "functional"),
+                            "approved": False,
+                            "created_at": datetime.utcnow().isoformat(),
+                            "tenant_id": job["tenant_id"]
+                        }
                         await db.generated_test_cases.insert_one(test_case)
                     
                     success_count += 1
-                    await asyncio.sleep(0.5)  # Simulate processing time per story
+                    logger.info(f"Generated {len(test_cases_data)} test cases for story {story_id}")
                     
                 except Exception as e:
                     logger.error(f"Error processing story {story_id}: {e}")
@@ -288,29 +332,35 @@ class MongoDBGenerationJobsService:
                 }
             )
     
-    def _generate_mock_test_cases(self, job_id: str, story_id: str) -> List[Dict[str, Any]]:
-        """Generate mock test cases for demonstration."""
-        test_cases = []
-        
-        for i in range(3):  # Generate 3 test cases per story
-            test_case = {
-                "_id": str(ObjectId()),
-                "job_id": job_id,
-                "story_id": story_id,
-                "title": f"Test Case {i+1} for Story {story_id[:8]}",
-                "steps": [
-                    f"Step 1: Navigate to the application",
-                    f"Step 2: Perform action related to story {story_id[:8]}",
-                    f"Step 3: Verify expected behavior"
-                ],
-                "expected": f"Expected result for test case {i+1}",
-                "approved": False,
-                "priority": ["low", "medium", "high"][i % 3],
-                "created_at": datetime.utcnow().isoformat()
+    async def _get_user_story_details(self, db: AsyncIOMotorDatabase, story_id: str) -> Optional[Dict[str, Any]]:
+        """Get user story details for AI generation."""
+        try:
+            # Try to get user story directly from database
+            user_story = await db.user_stories.find_one({"_id": story_id})
+            if user_story:
+                return {
+                    "id": user_story.get("_id", story_id),
+                    "title": user_story.get("title", ""),
+                    "description": user_story.get("description", ""),
+                    "acceptance_criteria": user_story.get("acceptance_criteria", []),
+                    "priority": user_story.get("priority", "medium"),
+                    "status": user_story.get("status", "todo")
+                }
+            
+            # Fallback to minimal story data
+            logger.warning(f"User story {story_id} not found in database, using fallback")
+            return {
+                "id": story_id,
+                "title": f"User Story {story_id[:8]}",
+                "description": "User story description not available",
+                "acceptance_criteria": ["Acceptance criteria will be defined"],
+                "priority": "medium",
+                "status": "todo"
             }
-            test_cases.append(test_case)
-        
-        return test_cases
+            
+        except Exception as e:
+            logger.error(f"Error getting user story details for {story_id}: {e}")
+            return None
     
     def _get_model_name(self, model_id: str) -> str:
         """Get human-readable model name."""
@@ -319,7 +369,11 @@ class MongoDBGenerationJobsService:
             "gpt-4": "GPT-4",
             "gpt-3.5-turbo": "GPT-3.5 Turbo",
             "claude-3": "Claude 3",
-            "local-llama": "Local Llama"
+            "llama3.1": "Llama 3.1",
+            "llama3": "Llama 3",
+            "codellama": "Code Llama",
+            "mistral": "Mistral",
+            "phi3": "Phi-3"
         }
         return model_names.get(model_id, model_id)
     
@@ -351,5 +405,6 @@ class MongoDBGenerationJobsService:
             "approved": test_case["approved"],
             "jobId": test_case["job_id"],
             "priority": test_case.get("priority", "medium"),
+            "type": test_case.get("type", "functional"),
             "createdAt": test_case["created_at"]
         }

@@ -199,7 +199,8 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
             "/health",
             "/docs",
             "/openapi.json",
-            "/redoc"
+            "/redoc",
+            "/api/v1/generation/models"
         ]
         
         return path in public_paths or path.startswith("/docs") or path.startswith("/openapi")

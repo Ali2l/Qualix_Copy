@@ -12,7 +12,8 @@ from . import (
     user_stories_api,
     admin_dashboard,
     admin_tenants,
-    auth_api
+    auth_api,
+    generation_jobs_api
     # Other routes temporarily disabled to fix import issues
 )
 
@@ -34,6 +35,7 @@ def register_routes(app) -> None:
     app.include_router(admin_dashboard.router)
     app.include_router(admin_tenants.router)
     app.include_router(auth_api.router)
+    app.include_router(generation_jobs_api.router)
     
     # Include the main API router in the app
     app.include_router(api_router)

@@ -39,7 +39,7 @@ class ApiClient {
   constructor() {
     this.client = axios.create({
       baseURL: process.env.REACT_APP_API_BASE_URL || 'http://localhost:8000',
-      timeout: 10000,
+      timeout: 60000*5, // Increased to 5 Minutes for AI generation jobs
       headers: {
         'Content-Type': 'application/json',
       },

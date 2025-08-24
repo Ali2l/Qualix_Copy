@@ -6,6 +6,7 @@ from typing import Optional, List
 from fastapi import APIRouter, Request, HTTPException, status
 from pydantic import BaseModel
 from ..services.mongodb_generation_jobs_service import MongoDBGenerationJobsService
+from ..services.ollama_service import ollama_service
 from ..middleware.auth_middleware import get_current_user
 
 router = APIRouter(prefix="/api/v1/generation", tags=["generation"])
@@ -23,52 +24,41 @@ class BulkUpdateApprovalRequest(BaseModel):
     testCaseIds: List[str]
     approved: bool
 
-# Available AI models endpoint
+# Available AI models endpoint  
 @router.get("/models")
 async def get_available_models(request: Request):
     """Get available AI models for test generation."""
-    user = get_current_user(request)
+    # Skip auth for model listing to avoid issues
+    # user = get_current_user(request)
     
-    # Return available models (in real implementation, this would check tenant settings and API keys)
-    models = [
-        {
-            "id": "default",
-            "name": "Default Model",
-            "provider": "default",
-            "description": "Tenant preferred model from settings",
-            "enabled": True
-        },
-        {
-            "id": "gpt-4",
-            "name": "GPT-4",
-            "provider": "openai", 
-            "description": "OpenAI GPT-4 - Most capable model",
-            "enabled": True
-        },
-        {
-            "id": "gpt-3.5-turbo",
-            "name": "GPT-3.5 Turbo",
-            "provider": "openai",
-            "description": "OpenAI GPT-3.5 Turbo - Fast and efficient",
-            "enabled": True
-        },
-        {
-            "id": "claude-3",
-            "name": "Claude 3",
-            "provider": "anthropic",
-            "description": "Anthropic Claude 3 - Excellent reasoning",
-            "enabled": True
-        },
-        {
-            "id": "local-llama",
-            "name": "Local Llama",
-            "provider": "local",
-            "description": "Self-hosted Llama model",
-            "enabled": False  # Disabled by default
-        }
-    ]
-    
-    return models
+    try:
+        # Get models from Ollama service
+        models = await ollama_service.get_available_models()
+        print(f"Ollama models received: {models}")  # Debug log
+        return models
+    except Exception as e:
+        print(f"Error getting Ollama models: {e}")  # Debug log
+        # Check Ollama health first
+        health = await ollama_service.check_ollama_health()
+        if health.get('status') == 'healthy':
+            # Return available models from health check
+            available_models = health.get('available_models', [])
+            return [
+                {
+                    "id": model,
+                    "name": model,
+                    "provider": "local", 
+                    "description": f"Ollama model: {model}",
+                    "enabled": True
+                }
+                for model in available_models
+            ]
+        else:
+            # Return empty list if Ollama is not available
+            raise HTTPException(
+                status_code=503,
+                detail="Ollama service is not available. Please ensure Ollama is running."
+            )
 
 # Create generation job
 @router.post("/jobs")
@@ -170,3 +160,10 @@ async def bulk_update_test_case_approval(
     return await service.bulk_update_test_case_approval(
         request, bulk_request.testCaseIds, bulk_request.approved
     )
+
+# Ollama health check endpoint
+@router.get("/ollama/health")
+async def check_ollama_health(request: Request):
+    """Check Ollama service health and available models."""
+    user = get_current_user(request)
+    return await ollama_service.check_ollama_health()

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PageContainer } from '@ant-design/pro-components';
 import { 
   Card, 
@@ -29,14 +29,37 @@ import {
   FileTextOutlined
 } from '@ant-design/icons';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { testCasesService, TestCase } from '../../services/testcases';
-import { userStoriesService, UserStory } from '../../services/userStories';
+import { generationJobsService } from '../../services/generationJobs';
+import { userStoriesService } from '../../services/userStories';
 
 const { Text, Paragraph, Title } = Typography;
 const { TextArea } = Input;
 const { Panel } = Collapse;
 
-interface TestCaseWithStory extends TestCase {
+interface GeneratedTestCase {
+  id: string;
+  storyId: string;
+  title: string;
+  steps: string[];
+  expected: string;
+  approved: boolean;
+  jobId: string;
+  priority: string;
+  type: string;
+  createdAt: string;
+}
+
+interface UserStory {
+  id: string;
+  title: string;
+  description: string;
+  status: string;
+  sprint: string;
+  release: string;
+  priority: string;
+}
+
+interface TestCaseWithStory extends GeneratedTestCase {
   userStory?: UserStory;
   isEdited?: boolean;
 }
@@ -51,71 +74,83 @@ const GeneratedTestCasesPage: React.FC = () => {
   const [userStories, setUserStories] = useState<UserStory[]>([]);
   const [editingTestCase, setEditingTestCase] = useState<string | null>(null);
   const [processingActions, setProcessingActions] = useState<Set<string>>(new Set());
+  const [jobInfo, setJobInfo] = useState<any>(null);
   
   // Get parameters from URL
-  const storyId = searchParams.get('story_id');
-  const storyIdsParam = searchParams.get('story_ids') || '';
-  const storyIds = useMemo(() => (
-    storyIdsParam ? storyIdsParam.split(',').filter(Boolean) : []
-  ), [storyIdsParam]);
-  const isMultipleStories = storyIds.length > 0;
-  const targetStoryIds = useMemo(
-    () => (isMultipleStories ? storyIds : (storyId ? [storyId] : [])),
-    [isMultipleStories, storyIds, storyId]
-  );
+  const jobId = searchParams.get('job_id');
+  const tenantSlug = searchParams.get('tenant');
 
   // Load test cases and user stories
   useEffect(() => {
     const loadData = async () => {
-      if (targetStoryIds.length === 0) {
-        message.error('No user story specified');
+      if (!jobId) {
+        message.error('No generation job specified');
         navigate('/generate-testcases');
         return;
       }
 
       setLoading(true);
       try {
-        // Load user stories
-        const storiesPromises = targetStoryIds.map(id => userStoriesService.getUserStory(id));
-        const stories = await Promise.all(storiesPromises);
+        // Load job info
+        const job = await generationJobsService.getJobStatus(
+          jobId,
+          tenantSlug ? { tenantSlug } : undefined
+        );
+        setJobInfo(job);
+
+        // Load generated test cases
+        const testCasesResponse = await generationJobsService.getJobTestCases(
+          jobId,
+          tenantSlug ? { tenantSlug } : undefined
+        );
+        
+        const generatedTestCases = Array.isArray(testCasesResponse) ? testCasesResponse : (testCasesResponse as any)?.testCases || [];
+
+        // Get unique story IDs and load user stories
+        const storyIds: string[] = Array.from(new Set(generatedTestCases.map((tc: any) => String(tc.storyId))));
+        const storiesPromises = storyIds.map((id: string) => 
+          userStoriesService.getUserStories(
+            { project_id: 'temp', search: id, limit: 1 },
+            tenantSlug ? { tenantSlug } : undefined
+          )
+        );
+        const storiesResponses = await Promise.all(storiesPromises);
+        const stories = storiesResponses.map(response => response.data?.[0]).filter(Boolean);
         setUserStories(stories);
 
-        // Load test cases for all stories
-        const testCasesPromises = targetStoryIds.map(id => 
-          testCasesService.getTestCasesByUserStory(id)
-        );
-        const testCasesResponses = await Promise.all(testCasesPromises);
-        
-        // Flatten and combine test cases with user story info
-        const allTestCases: TestCaseWithStory[] = [];
-        testCasesResponses.forEach((response, index) => {
-          const storyTestCases = response.data.testCases.map(tc => ({
+        // Map test cases with user story info
+        const allTestCases: TestCaseWithStory[] = generatedTestCases.map((tc: any) => {
+          const userStory = stories.find(s => s.id === tc.storyId);
+          return {
             ...tc,
-            userStory: stories[index],
+            userStory,
             isEdited: false
-          }));
-          allTestCases.push(...storyTestCases);
+          };
         });
 
         setTestCases(allTestCases);
       } catch (error) {
         console.error('Error loading test cases:', error);
-        message.error('Failed to load test cases');
+        message.error('Failed to load generated test cases');
       } finally {
         setLoading(false);
       }
     };
 
     loadData();
-  }, [navigate, targetStoryIds]);
+  }, [navigate, jobId, tenantSlug]);
 
   // Handle test case approval
   const handleApprove = async (testCaseId: string) => {
     setProcessingActions(prev => new Set(prev).add(testCaseId));
     try {
-      await testCasesService.updateTestCaseStatus(testCaseId, 'approved');
+      await generationJobsService.updateTestCaseApproval(
+        testCaseId,
+        true,
+        tenantSlug ? { tenantSlug } : undefined
+      );
       setTestCases(prev => prev.map(tc => 
-        tc.id === testCaseId ? { ...tc, status: 'approved' } : tc
+        tc.id === testCaseId ? { ...tc, approved: true } : tc
       ));
       message.success('Test case approved');
     } catch (error) {
@@ -133,9 +168,13 @@ const GeneratedTestCasesPage: React.FC = () => {
   const handleReject = async (testCaseId: string) => {
     setProcessingActions(prev => new Set(prev).add(testCaseId));
     try {
-      await testCasesService.updateTestCaseStatus(testCaseId, 'rejected');
+      await generationJobsService.updateTestCaseApproval(
+        testCaseId,
+        false,
+        tenantSlug ? { tenantSlug } : undefined
+      );
       setTestCases(prev => prev.map(tc => 
-        tc.id === testCaseId ? { ...tc, status: 'rejected' } : tc
+        tc.id === testCaseId ? { ...tc, approved: false } : tc
       ));
       message.success('Test case rejected');
     } catch (error) {
@@ -155,9 +194,9 @@ const GeneratedTestCasesPage: React.FC = () => {
     if (testCase) {
       form.setFieldsValue({
         title: testCase.title,
-        description: testCase.description,
+        description: testCase.title, // Use title as description for now
         steps: testCase.steps.join('\n'),
-        expectedResult: testCase.expectedResult
+        expectedResult: testCase.expected
       });
       setEditingTestCase(testCaseId);
     }
@@ -171,20 +210,15 @@ const GeneratedTestCasesPage: React.FC = () => {
       const values = await form.validateFields();
       const steps = values.steps.split('\n').filter((step: string) => step.trim());
       
-      await testCasesService.updateTestCase(editingTestCase, {
-        title: values.title,
-        description: values.description,
-        steps,
-        expectedResult: values.expectedResult
-      });
+      // For generated test cases, we'll just update locally for now
+      // In a full implementation, this would call an update API
 
       setTestCases(prev => prev.map(tc => 
         tc.id === editingTestCase ? {
           ...tc,
           title: values.title,
-          description: values.description,
           steps,
-          expectedResult: values.expectedResult,
+          expected: values.expectedResult,
           isEdited: true
         } : tc
       ));
@@ -204,7 +238,7 @@ const GeneratedTestCasesPage: React.FC = () => {
 
   // Handle approve all
   const handleApproveAll = async () => {
-    const unapprovedTestCases = testCases.filter(tc => tc.status !== 'approved');
+    const unapprovedTestCases = testCases.filter(tc => !tc.approved);
     if (unapprovedTestCases.length === 0) {
       message.info('All test cases are already approved');
       return;
@@ -216,9 +250,13 @@ const GeneratedTestCasesPage: React.FC = () => {
       onOk: async () => {
         try {
           const testCaseIds = unapprovedTestCases.map(tc => tc.id);
-          await testCasesService.bulkUpdateTestCases(testCaseIds, { status: 'approved' });
+          await generationJobsService.bulkUpdateTestCaseApproval(
+            testCaseIds,
+            true,
+            tenantSlug ? { tenantSlug } : undefined
+          );
           
-          setTestCases(prev => prev.map(tc => ({ ...tc, status: 'approved' })));
+          setTestCases(prev => prev.map(tc => ({ ...tc, approved: true })));
           message.success(`Approved ${unapprovedTestCases.length} test cases`);
         } catch (error) {
           message.error('Failed to approve all test cases');
@@ -229,7 +267,7 @@ const GeneratedTestCasesPage: React.FC = () => {
 
   // Handle push to Zephyr (placeholder)
   const handlePushToZephyr = () => {
-    const approvedTestCases = testCases.filter(tc => tc.status === 'approved');
+    const approvedTestCases = testCases.filter(tc => tc.approved);
     if (approvedTestCases.length === 0) {
       message.warning('No approved test cases to push to Zephyr');
       return;
@@ -246,14 +284,11 @@ const GeneratedTestCasesPage: React.FC = () => {
   };
 
   // Get status badge
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'approved':
-        return <Badge status="success" text="Approved" />;
-      case 'rejected':
-        return <Badge status="error" text="Rejected" />;
-      default:
-        return <Badge status="warning" text="Not Validated" />;
+  const getStatusBadge = (approved: boolean) => {
+    if (approved) {
+      return <Badge status="success" text="Approved" />;
+    } else {
+      return <Badge status="warning" text="Not Approved" />;
     }
   };
 
@@ -280,7 +315,11 @@ const GeneratedTestCasesPage: React.FC = () => {
         }
         extra={
           <Space>
-            {getStatusBadge(testCase.status)}
+            {getStatusBadge(testCase.approved)}
+            <Tag color={testCase.priority === 'high' ? 'red' : testCase.priority === 'medium' ? 'orange' : 'blue'}>
+              {testCase.priority}
+            </Tag>
+            <Tag color="purple">{testCase.type}</Tag>
             {getEditStatusBadge(testCase.isEdited || false)}
           </Space>
         }
@@ -318,7 +357,7 @@ const GeneratedTestCasesPage: React.FC = () => {
               size="small"
               icon={<CheckOutlined />}
               loading={isProcessing}
-              disabled={testCase.status === 'approved'}
+              disabled={testCase.approved}
               onClick={() => handleApprove(testCase.id)}
             >
               Approve
@@ -329,7 +368,7 @@ const GeneratedTestCasesPage: React.FC = () => {
               size="small"
               icon={<CloseOutlined />}
               loading={isProcessing}
-              disabled={testCase.status === 'rejected'}
+              disabled={!testCase.approved && testCase.approved !== undefined}
               onClick={() => handleReject(testCase.id)}
             >
               Reject
@@ -372,8 +411,8 @@ const GeneratedTestCasesPage: React.FC = () => {
         ) : (
           <Space direction="vertical" size="small" style={{ width: '100%' }}>
             <div>
-              <Text strong>Description:</Text>
-              <Paragraph style={{ marginBottom: 8 }}>{testCase.description}</Paragraph>
+              <Text strong>Test Case:</Text>
+              <Paragraph style={{ marginBottom: 8 }}>{testCase.title}</Paragraph>
             </div>
             
             <div>
@@ -389,7 +428,7 @@ const GeneratedTestCasesPage: React.FC = () => {
             
             <div>
               <Text strong>Expected Result:</Text>
-              <Paragraph style={{ marginBottom: 0 }}>{testCase.expectedResult}</Paragraph>
+              <Paragraph style={{ marginBottom: 0 }}>{testCase.expected}</Paragraph>
             </div>
           </Space>
         )}
@@ -400,7 +439,7 @@ const GeneratedTestCasesPage: React.FC = () => {
   // Group test cases by user story
   const groupedTestCases = userStories.map(story => ({
     story,
-    testCases: testCases.filter(tc => tc.userStoryId === story.id)
+    testCases: testCases.filter(tc => tc.storyId === story.id)
   }));
 
   if (loading) {
@@ -431,7 +470,21 @@ const GeneratedTestCasesPage: React.FC = () => {
   return (
     <PageContainer
       title="Generated Test Cases"
-      subTitle={`${testCases.length} test cases from ${userStories.length} user ${userStories.length === 1 ? 'story' : 'stories'}`}
+      subTitle={
+        <Space>
+          <span>{`${testCases.length} test cases from ${userStories.length} user ${userStories.length === 1 ? 'story' : 'stories'}`}</span>
+          {jobInfo && (
+            <Tag color="blue">
+              Job: {jobInfo.id} ({jobInfo.status})
+            </Tag>
+          )}
+          {jobInfo && (
+            <Tag color="green">
+              Model: {jobInfo.modelName}
+            </Tag>
+          )}
+        </Space>
+      }
       extra={[
         <Button
           key="approve-all"
@@ -450,7 +503,7 @@ const GeneratedTestCasesPage: React.FC = () => {
         </Button>
       ]}
     >
-      {isMultipleStories ? (
+      {userStories.length > 1 ? (
         // Grouped view for multiple stories
         <Collapse defaultActiveKey={userStories.map(s => s.id)}>
           {groupedTestCases.map(({ story, testCases: storyTestCases }) => (
@@ -461,14 +514,14 @@ const GeneratedTestCasesPage: React.FC = () => {
                   <FileTextOutlined />
                   <Text strong>{story.title}</Text>
                   <Tag color="blue">{storyTestCases.length} test cases</Tag>
-                  <Tag color={storyTestCases.filter(tc => tc.status === 'approved').length === storyTestCases.length ? 'green' : 'orange'}>
-                    {storyTestCases.filter(tc => tc.status === 'approved').length}/{storyTestCases.length} approved
+                  <Tag color={storyTestCases.filter((tc: any) => tc.approved).length === storyTestCases.length ? 'green' : 'orange'}>
+                    {storyTestCases.filter((tc: any) => tc.approved).length}/{storyTestCases.length} approved
                   </Tag>
                 </Space>
               }
             >
               <Row gutter={[16, 16]}>
-                {storyTestCases.map(testCase => (
+                {storyTestCases.map((testCase: any) => (
                   <Col xs={24} lg={12} key={testCase.id}>
                     {renderTestCaseCard(testCase)}
                   </Col>
@@ -486,16 +539,18 @@ const GeneratedTestCasesPage: React.FC = () => {
                 <Title level={4}>{userStories[0].title}</Title>
                 <Text type="secondary">{userStories[0].description}</Text>
                 <Space>
-                  <Text strong>Sprint:</Text> <Text>{userStories[0].sprint}</Text>
+                  <Text strong>Sprint:</Text> <Text>{userStories[0].sprint || 'N/A'}</Text>
                   <Divider type="vertical" />
-                  <Text strong>Release:</Text> <Text>{userStories[0].release}</Text>
+                  <Text strong>Release:</Text> <Text>{userStories[0].release || 'N/A'}</Text>
+                  <Divider type="vertical" />
+                  <Text strong>Priority:</Text> <Text>{userStories[0].priority || 'N/A'}</Text>
                 </Space>
               </Space>
             </Card>
           )}
           
           <Row gutter={[16, 16]}>
-            {testCases.map(testCase => (
+            {testCases.map((testCase: any) => (
               <Col xs={24} lg={12} key={testCase.id}>
                 {renderTestCaseCard(testCase)}
               </Col>
