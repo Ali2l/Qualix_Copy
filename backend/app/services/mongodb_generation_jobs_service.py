@@ -34,22 +34,31 @@ class MongoDBGenerationJobsService:
         story_ids: List[str],
         params: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
-        """
-        Create a new AI test generation job.
-        
-        Args:
-            request: Request object for tenant DB access
-            model_id: AI model identifier
-            story_ids: List of user story IDs to generate test cases for
-            params: Optional generation parameters (temperature, max_tokens, etc.)
-            
-        Returns:
-            Dictionary containing job details
-        """
+        """Create a new generation job."""
         try:
             db = await self._get_db_from_request(request)
             tenant_id = request.state.tenant_info["tenant_id"]
             user_id = request.state.user.get("user_id") or request.state.user.get("uid")
+            
+            # Check for existing test cases to avoid duplication
+            existing_test_cases = await self._check_existing_test_cases(db, story_ids)
+            if existing_test_cases:
+                logger.info(f"Found existing test cases for stories: {list(existing_test_cases.keys())}")
+                # Return existing test cases instead of generating new ones
+                return {
+                    "id": None,  # No job created
+                    "status": "existing_found",
+                    "modelId": model_id,
+                    "modelName": self._get_model_name(model_id),
+                    "storyIds": story_ids,
+                    "totalStories": len(story_ids),
+                    "existingTestCases": [
+                        self._format_test_case_response(tc) 
+                        for story_id in story_ids 
+                        for tc in existing_test_cases.get(story_id, [])
+                    ],
+                    "message": f"Found existing test cases for {len(existing_test_cases)} stories. Displaying existing test cases instead of generating new ones."
+                }
             
             # Get model name
             model_name = self._get_model_name(model_id)
@@ -141,7 +150,7 @@ class MongoDBGenerationJobsService:
         try:
             db = await self._get_db_from_request(request)
             
-            cursor = db.generated_test_cases.find({"job_id": job_id})
+            cursor = db.generated_testcases.find({"job_id": job_id})
             test_cases = await cursor.to_list(length=None)
             
             return [self._format_test_case_response(tc) for tc in test_cases]
@@ -163,11 +172,15 @@ class MongoDBGenerationJobsService:
         try:
             db = await self._get_db_from_request(request)
             
-            result = await db.generated_test_cases.update_one(
+            # Set both status and approved fields based on approval
+            status_value = "valid" if approved else "invalid"
+            
+            result = await db.generated_testcases.update_one(
                 {"_id": test_case_id},
                 {
                     "$set": {
                         "approved": approved,
+                        "status": status_value,
                         "updated_at": datetime.utcnow().isoformat()
                     }
                 }
@@ -180,7 +193,7 @@ class MongoDBGenerationJobsService:
                 )
             
             # Get updated test case
-            test_case = await db.generated_test_cases.find_one({"_id": test_case_id})
+            test_case = await db.generated_testcases.find_one({"_id": test_case_id})
             return self._format_test_case_response(test_case)
             
         except HTTPException:
@@ -202,11 +215,15 @@ class MongoDBGenerationJobsService:
         try:
             db = await self._get_db_from_request(request)
             
-            result = await db.generated_test_cases.update_many(
+            # Set both status and approved fields based on approval
+            status_value = "valid" if approved else "invalid"
+            
+            result = await db.generated_testcases.update_many(
                 {"_id": {"$in": test_case_ids}},
                 {
                     "$set": {
                         "approved": approved,
+                        "status": status_value,
                         "updated_at": datetime.utcnow().isoformat()
                     }
                 }
@@ -279,6 +296,9 @@ class MongoDBGenerationJobsService:
                     
                     logger.info(f"Ollama returned {len(test_cases_data)} test cases")
                     
+                    # Get user story details for additional fields
+                    user_story_details = await self._get_user_story_details(db, story_id)
+                    
                     # Format and insert test cases
                     for tc_data in test_cases_data:
                         test_case = {
@@ -290,11 +310,15 @@ class MongoDBGenerationJobsService:
                             "expected": tc_data["expected"],
                             "priority": tc_data.get("priority", "medium"),
                             "type": tc_data.get("type", "functional"),
+                            "status": "not_validated",  # New field: valid/invalid/not_validated
+                            "sprint": user_story_details.get("sprint") if user_story_details else None,
+                            "project_id": user_story_details.get("project_id") if user_story_details else None,
+                            "release": user_story_details.get("release") if user_story_details else None,
                             "approved": False,
                             "created_at": datetime.utcnow().isoformat(),
                             "tenant_id": job["tenant_id"]
                         }
-                        await db.generated_test_cases.insert_one(test_case)
+                        await db.generated_testcases.insert_one(test_case)
                     
                     success_count += 1
                     logger.info(f"Generated {len(test_cases_data)} test cases for story {story_id}")
@@ -344,7 +368,10 @@ class MongoDBGenerationJobsService:
                     "description": user_story.get("description", ""),
                     "acceptance_criteria": user_story.get("acceptance_criteria", []),
                     "priority": user_story.get("priority", "medium"),
-                    "status": user_story.get("status", "todo")
+                    "status": user_story.get("status", "todo"),
+                    "sprint": user_story.get("sprint"),
+                    "project_id": user_story.get("project_id"), 
+                    "release": user_story.get("release")
                 }
             
             # Fallback to minimal story data
@@ -362,18 +389,31 @@ class MongoDBGenerationJobsService:
             logger.error(f"Error getting user story details for {story_id}: {e}")
             return None
     
+    async def _check_existing_test_cases(self, db: AsyncIOMotorDatabase, story_ids: List[str]) -> Dict[str, List[Dict]]:
+        """Check if test cases already exist for given story IDs."""
+        try:
+            existing_cases = {}
+            
+            for story_id in story_ids:
+                cursor = db.generated_testcases.find({"story_id": story_id})
+                test_cases = await cursor.to_list(length=None)
+                
+                if test_cases:
+                    existing_cases[story_id] = test_cases
+                    logger.info(f"Found {len(test_cases)} existing test cases for story {story_id}")
+            
+            return existing_cases
+            
+        except Exception as e:
+            logger.error(f"Error checking existing test cases: {e}")
+            return {}
+    
     def _get_model_name(self, model_id: str) -> str:
         """Get human-readable model name."""
         model_names = {
-            "default": "Default Model",
-            "gpt-4": "GPT-4",
-            "gpt-3.5-turbo": "GPT-3.5 Turbo",
-            "claude-3": "Claude 3",
-            "llama3.1": "Llama 3.1",
-            "llama3": "Llama 3",
-            "codellama": "Code Llama",
-            "mistral": "Mistral",
-            "phi3": "Phi-3"
+            "gemma3:1b": "Gemma 3 1B",
+            "gemma3:4b": "Gemma 3 4B", 
+            "qwen3:4b": "Qwen 3 4B"
         }
         return model_names.get(model_id, model_id)
     
@@ -406,5 +446,9 @@ class MongoDBGenerationJobsService:
             "jobId": test_case["job_id"],
             "priority": test_case.get("priority", "medium"),
             "type": test_case.get("type", "functional"),
+            "status": test_case.get("status", "not_validated"),
+            "sprint": test_case.get("sprint"),
+            "projectId": test_case.get("project_id"),
+            "release": test_case.get("release"),
             "createdAt": test_case["created_at"]
         }

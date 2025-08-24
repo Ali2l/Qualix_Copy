@@ -28,7 +28,7 @@ import {
   UndoOutlined,
   FileTextOutlined
 } from '@ant-design/icons';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { generationJobsService } from '../../services/generationJobs';
 import { userStoriesService } from '../../services/userStories';
 
@@ -66,6 +66,7 @@ interface TestCaseWithStory extends GeneratedTestCase {
 
 const GeneratedTestCasesPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const [form] = Form.useForm();
   
@@ -76,14 +77,16 @@ const GeneratedTestCasesPage: React.FC = () => {
   const [processingActions, setProcessingActions] = useState<Set<string>>(new Set());
   const [jobInfo, setJobInfo] = useState<any>(null);
   
-  // Get parameters from URL
+  // Get parameters from URL and navigation state
   const jobId = searchParams.get('job_id');
   const tenantSlug = searchParams.get('tenant');
+  const isExisting = searchParams.get('existing') === 'true';
+  const navigationState = location.state as any;
 
   // Load test cases and user stories
   useEffect(() => {
     const loadData = async () => {
-      if (!jobId) {
+      if (!jobId && !isExisting) {
         message.error('No generation job specified');
         navigate('/generate-testcases');
         return;
@@ -91,44 +94,51 @@ const GeneratedTestCasesPage: React.FC = () => {
 
       setLoading(true);
       try {
-        // Load job info
-        const job = await generationJobsService.getJobStatus(
-          jobId,
-          tenantSlug ? { tenantSlug } : undefined
-        );
-        setJobInfo(job);
-
-        // Load generated test cases
-        const testCasesResponse = await generationJobsService.getJobTestCases(
-          jobId,
-          tenantSlug ? { tenantSlug } : undefined
-        );
-        
-        const generatedTestCases = Array.isArray(testCasesResponse) ? testCasesResponse : (testCasesResponse as any)?.testCases || [];
-
-        // Get unique story IDs and load user stories
-        const storyIds: string[] = Array.from(new Set(generatedTestCases.map((tc: any) => String(tc.storyId))));
-        const storiesPromises = storyIds.map((id: string) => 
-          userStoriesService.getUserStories(
-            { project_id: 'temp', search: id, limit: 1 },
+        if (isExisting && navigationState?.existingTestCases) {
+          // Use test cases passed from generate page navigation state
+          setTestCases(navigationState.existingTestCases);
+          setJobInfo(navigationState.jobInfo);
+          message.info(`Displaying existing test cases for ${navigationState.storyIds?.length || 1} stories`);
+        } else if (jobId) {
+          // Load job info
+          const job = await generationJobsService.getJobStatus(
+            jobId,
             tenantSlug ? { tenantSlug } : undefined
-          )
-        );
-        const storiesResponses = await Promise.all(storiesPromises);
-        const stories = storiesResponses.map(response => response.data?.[0]).filter(Boolean);
-        setUserStories(stories);
+          );
+          setJobInfo(job);
 
-        // Map test cases with user story info
-        const allTestCases: TestCaseWithStory[] = generatedTestCases.map((tc: any) => {
-          const userStory = stories.find(s => s.id === tc.storyId);
-          return {
-            ...tc,
-            userStory,
-            isEdited: false
-          };
-        });
+          // Load generated test cases
+          const testCasesResponse = await generationJobsService.getJobTestCases(
+            jobId,
+            tenantSlug ? { tenantSlug } : undefined
+          );
+          
+          const generatedTestCases = Array.isArray(testCasesResponse) ? testCasesResponse : (testCasesResponse as any)?.testCases || [];
 
-        setTestCases(allTestCases);
+          // Get unique story IDs and load user stories
+          const storyIdsFromJob: string[] = Array.from(new Set(generatedTestCases.map((tc: any) => String(tc.storyId))));
+          const storiesPromises = storyIdsFromJob.map((id: string) => 
+            userStoriesService.getUserStories(
+              { project_id: 'temp', search: id, limit: 1 },
+              tenantSlug ? { tenantSlug } : undefined
+            )
+          );
+          const storiesResponses = await Promise.all(storiesPromises);
+          const stories = storiesResponses.map(response => response.data?.[0]).filter(Boolean);
+          setUserStories(stories);
+
+          // Map test cases with user story info
+          const allTestCases: TestCaseWithStory[] = generatedTestCases.map((tc: any) => {
+            const userStory = stories.find(s => s.id === tc.storyId);
+            return {
+              ...tc,
+              userStory,
+              isEdited: false
+            };
+          });
+
+          setTestCases(allTestCases);
+        }
       } catch (error) {
         console.error('Error loading test cases:', error);
         message.error('Failed to load generated test cases');

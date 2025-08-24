@@ -9,8 +9,8 @@ export interface AIModel {
 }
 
 export interface GenerationJob {
-  id: string;
-  status: 'queued' | 'running' | 'completed' | 'failed';
+  id: string | null;
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'existing_found';
   modelId: string;
   modelName: string;
   storyIds: string[];
@@ -21,6 +21,8 @@ export interface GenerationJob {
   createdAt: string;
   completedAt?: string;
   error?: string;
+  message?: string;
+  existingTestCases?: TestCase[];
   params?: {
     temperature?: number;
     maxTokens?: number;
@@ -36,9 +38,12 @@ export interface TestCase {
   expected: string;
   approved: boolean;
   jobId: string;
-  projectId: string;
+  priority: 'high' | 'medium' | 'low';
+  type: 'functional' | 'integration' | 'unit' | 'performance' | 'security';
+  status: 'valid' | 'invalid' | 'not_validated';
+  sprint?: string;
+  projectId?: string;
   release?: string;
-  priority: 'low' | 'medium' | 'high' | 'critical';
   createdAt: string;
 }
 

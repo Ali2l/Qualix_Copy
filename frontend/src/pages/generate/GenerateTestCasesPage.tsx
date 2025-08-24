@@ -75,8 +75,8 @@ interface AIModel {
 }
 
 interface GenerationJob {
-  id: string;
-  status: 'queued' | 'running' | 'completed' | 'failed';
+  id: string | null;
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'existing_found';
   modelId: string;
   modelName: string;
   storyIds: string[];
@@ -87,6 +87,8 @@ interface GenerationJob {
   createdAt: string;
   completedAt?: string;
   error?: string;
+  message?: string;
+  existingTestCases?: TestCase[];
 }
 
 interface TestCase {
@@ -184,6 +186,36 @@ const GenerateTestCasesPage: React.FC = () => {
         tenantSlug ? { tenantSlug } : undefined
       );
       
+      // Check if existing test cases were found
+      if (job.status === 'existing_found') {
+        message.info(job.message || 'Found existing test cases for this story. Redirecting to test cases...');
+        console.log('Existing test cases found:', job.existingTestCases);
+        
+        // Set the existing test cases to display them immediately
+        if (job.existingTestCases) {
+          setGeneratedTestCases(job.existingTestCases);
+        }
+        
+        // Navigate to generated test cases page even when existing test cases found
+        setTimeout(() => {
+          navigate(`/generated-testcases?existing=true&tenant=${tenantSlug}`, {
+            state: { 
+              existingTestCases: job.existingTestCases,
+              storyIds: storyIds,
+              jobInfo: {
+                id: null,
+                status: 'existing_found',
+                storyIds: storyIds,
+                totalStories: storyIds.length,
+                message: job.message || `Found existing test cases for ${storyIds.length} stories`
+              }
+            }
+          });
+        }, 1000);
+        
+        return job;
+      }
+      
       message.success(`Generation job created with ID: ${job.id}`);
       
       // Job will be processed in background
@@ -242,6 +274,11 @@ const GenerateTestCasesPage: React.FC = () => {
     
     const pollJob = async () => {
       try {
+        // Skip polling if no job ID (existing test cases case)
+        if (!currentJob.id) {
+          return;
+        }
+        
         const updatedJob = await generationJobsService.getJobStatus(
           currentJob.id,
           selectedTenant ? { tenantSlug: selectedTenant } : undefined
@@ -249,7 +286,7 @@ const GenerateTestCasesPage: React.FC = () => {
         setCurrentJob(updatedJob);
         
         // Load test cases if job completed
-        if (updatedJob.status === 'completed') {
+        if (updatedJob.status === 'completed' && updatedJob.id) {
           const testCases = await generationJobsService.getJobTestCases(
             updatedJob.id,
             selectedTenant ? { tenantSlug: selectedTenant } : undefined
@@ -389,10 +426,12 @@ const GenerateTestCasesPage: React.FC = () => {
       const job = await generateTestCases([storyId], selectedModel, selectedTenant);
       message.success('AI generation started! Redirecting to results...');
       
-      // Navigate to generated test cases page with job ID
-      setTimeout(() => {
-        navigate(`/generated-testcases?job_id=${job.id}&tenant=${selectedTenant}`);
-      }, 1000);
+      // Navigate to generated test cases page with job ID (skip if existing test cases found)
+      if (job.status !== 'existing_found') {
+        setTimeout(() => {
+          navigate(`/generated-testcases?job_id=${job.id}&tenant=${selectedTenant}`);
+        }, 1000);
+      }
     } catch (error) {
       message.error(`Failed to generate test cases for ${storyId}`);
     } finally {
@@ -423,10 +462,12 @@ const GenerateTestCasesPage: React.FC = () => {
       message.success('AI generation started! Redirecting to results...');
       setModalVisible(false);
       
-      // Navigate to generated test cases page with job ID
-      setTimeout(() => {
-        navigate(`/generated-testcases?job_id=${job.id}&tenant=${selectedTenant}`);
-      }, 1000);
+      // Navigate to generated test cases page with job ID (skip if existing test cases found)
+      if (job.status !== 'existing_found') {
+        setTimeout(() => {
+          navigate(`/generated-testcases?job_id=${job.id}&tenant=${selectedTenant}`);
+        }, 1000);
+      }
     } catch (error) {
       message.error(`Failed to generate test cases for ${selectedStory.id}`);
     } finally {
@@ -452,10 +493,12 @@ const GenerateTestCasesPage: React.FC = () => {
       const job = await generateTestCases(storyIds, selectedModel, selectedTenant);
       message.success(`AI generation started for ${storyIds.length} stories! Redirecting to results...`);
       
-      // Navigate to generated test cases page with job ID
-      setTimeout(() => {
-        navigate(`/generated-testcases?job_id=${job.id}&tenant=${selectedTenant}`);
-      }, 1000);
+      // Navigate to generated test cases page with job ID (skip if existing test cases found)
+      if (job.status !== 'existing_found') {
+        setTimeout(() => {
+          navigate(`/generated-testcases?job_id=${job.id}&tenant=${selectedTenant}`);
+        }, 1000);
+      }
     } catch (error) {
       message.error('Failed to generate test cases for stories');
     } finally {
