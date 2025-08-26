@@ -155,7 +155,18 @@ class AuthMiddleware:
             "/api/v1/generation/models"
         ]
         
+        # JIRA integration endpoints require their own authentication
+        jira_paths = [
+            "/api/v1/jira/config/test",
+            "/api/v1/jira/config/save", 
+            "/api/v1/jira/config",
+            "/api/v1/jira/sync/projects",
+            "/api/v1/jira/sync/issues",
+            "/api/v1/jira/sync/all"
+        ]
+        
         return (path in public_paths or 
+                path in jira_paths or
                 path.startswith("/docs") or 
                 path.startswith("/openapi"))
 

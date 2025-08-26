@@ -21,7 +21,7 @@ class MongoDBDataService:
         return await tenant_router.get_tenant_db_from_request(request)
     
     async def get_projects(self, request: Request, limit: int = 50) -> List[Dict[str, Any]]:
-        """Get projects for the current tenant."""
+        """Get projects for the current tenant (supports both legacy and JIRA-synced projects)."""
         try:
             db = await self._get_db_from_request(request)
             tenant_slug = getattr(getattr(request.state, "tenant_info", {}), "get", lambda *_: None)("slug") if hasattr(request.state, "tenant_info") else None
@@ -34,11 +34,29 @@ class MongoDBDataService:
             cursor = db.projects.find(query_filter).limit(limit).sort("created_at", -1)
             projects = await cursor.to_list(length=limit)
             
-            # Convert MongoDB _id to id for compatibility
+            # Normalize project data to handle both legacy and JIRA schemas
+            normalized_projects = []
             for project in projects:
-                project["id"] = str(project.pop("_id", ""))
+                normalized_project = {
+                    "id": str(project.pop("_id", "")),
+                    "name": project.get("name", project.get("title", "Unnamed Project")),
+                    "description": project.get("description", ""),
+                    "created_at": project.get("created_at"),
+                    "updated_at": project.get("updated_at"),
+                    # JIRA-specific fields (if available)
+                    "jira_id": project.get("jira_id"),
+                    "jira_key": project.get("jira_key"),
+                    "project_type": project.get("project_type"),
+                    "lead": project.get("lead"),
+                    "sync_source": project.get("sync_source", "manual"),
+                    "last_synced": project.get("last_synced"),
+                    # Legacy fields (if available)
+                    "tenant_id": project.get("tenant_id"),
+                    "status": project.get("status", "active")
+                }
+                normalized_projects.append(normalized_project)
             
-            return projects
+            return normalized_projects
             
         except Exception as e:
             logger.error(f"Failed to get projects: {e}")
@@ -57,7 +75,7 @@ class MongoDBDataService:
         search: Optional[str] = None,
         limit: int = 50
     ) -> List[Dict[str, Any]]:
-        """Get user stories for the current tenant with optional filters."""
+        """Get user stories for the current tenant (only from raw_all_issues collection, excluding epics)."""
         try:
             db = await self._get_db_from_request(request)
             tenant_slug = getattr(getattr(request.state, "tenant_info", {}), "get", lambda *_: None)("slug") if hasattr(request.state, "tenant_info") else None
@@ -65,53 +83,93 @@ class MongoDBDataService:
                 f"[UserStories] tenant={tenant_slug} db={getattr(db, 'name', '?')} project_id={project_id} status={status} sprint={sprint} release={release} limit={limit}"
             )
             
-            # Build query filter (no tenant_id needed with DB-per-tenant)
-            query_filter = {}
+            # Build base query filter (no tenant_id needed with DB-per-tenant)
+            base_filter = {}
             
-            # Add filters if provided
-            if project_id:
-                query_filter["project_id"] = project_id
-                
+            # Only fetch non-epic issues (user stories, tasks, bugs, etc.)
+            base_filter["jira_issue_type"] = {"$ne": "Epic"}
+            
+            # Add status filter if provided
             if status:
-                query_filter["status"] = status
+                base_filter["status"] = status
                 
             if sprint:
-                query_filter["sprint"] = sprint
+                base_filter["sprint"] = sprint
                 
             if release:
-                query_filter["release"] = release
-                
-            # Add search filter if provided
+                base_filter["release"] = release
+            
+            # Handle search filter
+            search_conditions = []
             if search:
-                # Use $or to search across multiple fields and formats
-                query_filter["$or"] = [
-                    # Exact match on ID field
-                    {"id": search},
-                    # Exact match on MongoDB _id field (if it's a string)
-                    {"_id": search},
-                    # Match on title field (contains the search term)
+                search_conditions = [
                     {"title": {"$regex": search, "$options": "i"}},
-                    # Match in description (contains the search term)
-                    {"description": {"$regex": search, "$options": "i"}}
+                    {"description": {"$regex": search, "$options": "i"}},
+                    {"jira_key": {"$regex": search, "$options": "i"}}
                 ]
+            
+            # Resolve project identifiers if project_id is provided
+            jira_project_id = None
+            jira_project_key = None
+            if project_id:
+                try:
+                    # Try to find the project by MongoDB ObjectId to get JIRA identifiers
+                    from bson import ObjectId
+                    project_doc = await db.projects.find_one({"_id": ObjectId(project_id)})
+                    if project_doc:
+                        jira_project_id = project_doc.get("jira_id")
+                        jira_project_key = project_doc.get("jira_key")
+                        logger.info(f"Mapped project_id {project_id} to jira_id={jira_project_id}, jira_key={jira_project_key}")
+                    else:
+                        # If not found as ObjectId, assume it's already a JIRA identifier
+                        jira_project_id = project_id
+                        jira_project_key = project_id
+                        logger.info(f"Using project_id {project_id} as direct JIRA identifier")
+                except Exception as e:
+                    # If ObjectId conversion fails, treat as direct identifier
+                    jira_project_id = project_id
+                    jira_project_key = project_id
+                    logger.info(f"Failed to parse ObjectId, using {project_id} as direct identifier: {e}")
+            
+            # Get from raw_all_issues collection (excluding epics)
+            raw_filter = base_filter.copy()
+            if project_id and (jira_project_id or jira_project_key):
+                # Use resolved JIRA identifiers for matching
+                raw_or_conditions = []
+                if jira_project_id:
+                    raw_or_conditions.append({"project_jira_id": str(jira_project_id)})
+                if jira_project_key:
+                    raw_or_conditions.append({"project_key": jira_project_key})
+                if raw_or_conditions:
+                    raw_filter["$or"] = raw_or_conditions
+            if search_conditions:
+                if "$or" in raw_filter:
+                    raw_filter["$and"] = [{"$or": raw_filter["$or"]}, {"$or": search_conditions}]
+                    del raw_filter["$or"]
+                else:
+                    raw_filter["$or"] = search_conditions
+                    
+            try:
+                cursor = db.raw_all_issues.find(raw_filter).limit(limit).sort("created_at", -1)
+                raw_issues = await cursor.to_list(length=limit)
                 
-                # Log the search criteria
-                logger.info(f"Searching for user story with search term: {search}")
-                logger.info(f"Using query filter with $or conditions: {query_filter['$or']}")
-
+                for issue in raw_issues:
+                    # Use jira_key as the primary ID for display
+                    issue["id"] = issue.get("jira_key", str(issue.get("_id", "")))
+                    issue["mongo_id"] = str(issue.pop("_id", ""))  # Keep MongoDB ID for internal operations
+                    issue["source"] = "jira"
+                    issue["issue_type"] = issue.get("jira_issue_type", "story").lower()
+                    # Normalize fields for consistency
+                    issue["project_id"] = issue.get("project_key", issue.get("project_jira_id"))
+                
+                logger.info(f"Found {len(raw_issues)} JIRA raw user stories (excluding epics)")
+                return raw_issues
+            except Exception as e:
+                logger.warning(f"Error fetching JIRA raw issues: {e}")
+                return []
             
-            # Log the query filter for debugging
-            logger.info(f"User stories query filter: {query_filter}")
-            
-            # Execute query with limit
-            cursor = db.user_stories.find(query_filter).limit(limit).sort("created_at", -1)
-            stories = await cursor.to_list(length=limit)
-            
-            # Convert MongoDB _id to id for compatibility
-            for story in stories:
-                story["id"] = str(story.pop("_id", ""))
-            
-            return stories
+            logger.info(f"Returning {len(raw_issues)} total user stories from raw_all_issues collection")
+            return raw_issues
             
         except Exception as e:
             logger.error(f"Failed to get user stories: {e}")
@@ -157,15 +215,40 @@ class MongoDBDataService:
             # No need for tenant_id filter with DB-per-tenant
             query_filter = {}
             
-            # Get counts for different collections
+            # Get counts for different collections (support both legacy and JIRA-synced data)
             projects_count = await db.projects.count_documents(query_filter)
-            stories_count = await db.user_stories.count_documents(query_filter)
+            
+            # Count stories from all sources
+            legacy_stories_count = 0
+            epics_count = 0
+            raw_issues_count = 0
+            
+            try:
+                legacy_stories_count = await db.user_stories.count_documents(query_filter)
+            except Exception as e:
+                logger.warning(f"Error counting legacy user stories: {e}")
+                
+            try:
+                epics_count = await db.epics.count_documents(query_filter)
+            except Exception as e:
+                logger.warning(f"Error counting epics: {e}")
+                
+            try:
+                raw_issues_count = await db.raw_all_issues.count_documents(query_filter)
+            except Exception as e:
+                logger.warning(f"Error counting raw issues: {e}")
+            
+            stories_count = legacy_stories_count + epics_count + raw_issues_count
             testcases_count = await db.generated_testcases.count_documents(query_filter)
             sprints_count = await db.sprint_mappings.count_documents(query_filter)
             
-            # Get cleaned stories count
+            # Get cleaned stories count (legacy only)
             cleaned_filter = {**query_filter, "cleaned": True}
-            cleaned_count = await db.user_stories.count_documents(cleaned_filter)
+            cleaned_count = 0
+            try:
+                cleaned_count = await db.user_stories.count_documents(cleaned_filter)
+            except Exception:
+                pass
             
             # Get valid test cases count
             valid_filter = {**query_filter, "status": "valid"}
@@ -191,7 +274,11 @@ class MongoDBDataService:
                 "validTestCases": valid_count,
                 "invalidTestCases": testcases_count - valid_count,
                 "sprintMappings": sprints_count,
-                "approvalRate": round(approval_rate, 2)
+                "approvalRate": round(approval_rate, 2),
+                # Additional JIRA-specific stats
+                "legacyStories": legacy_stories_count,
+                "jiraEpics": epics_count,
+                "jiraIssues": raw_issues_count
             }
             
         except Exception as e:

@@ -21,26 +21,33 @@ async def list_user_stories(
     offset: int = Query(0, ge=0)
 ):
     """List user stories with filtering and pagination."""
-    user = get_current_user(request)
-    service = MongoDBDataService()
-    
-    # Pass all filter parameters to the data service
-    stories = await service.get_user_stories(
-        request=request,
-        project_id=project_id,
-        status=status,
-        sprint=sprint,
-        release=release,
-        search=search,
-        limit=limit
-    )
-    
-    return {
-        "data": stories,
-        "total": len(stories),
-        "limit": limit,
-        "offset": offset
-    }
+    try:
+        user = get_current_user(request)
+        service = MongoDBDataService()
+        
+        # Pass all filter parameters to the data service
+        stories = await service.get_user_stories(
+            request=request,
+            project_id=project_id,
+            status=status,
+            sprint=sprint,
+            release=release,
+            search=search,
+            limit=limit
+        )
+        
+        return {
+            "data": stories,
+            "total": len(stories),
+            "limit": limit,
+            "offset": offset
+        }
+    except Exception as e:
+        import logging
+        logger = logging.getLogger(__name__)
+        logger.error(f"Error in list_user_stories: {e}")
+        from fastapi import HTTPException
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
 
 @router.get("/{story_id}")
@@ -48,11 +55,11 @@ async def get_user_story(
     story_id: str,
     request: Request
 ):
-    """Get a specific user story by ID."""
+    """Get a specific user story by ID (jira_key)."""
     user = get_current_user(request)
     service = MongoDBDataService()
     
-    # Get all stories and find the specific one
+    # Get all stories and find the specific one by jira_key
     stories = await service.get_user_stories(request=request)
     story = next((s for s in stories if s["id"] == story_id), None)
     
@@ -60,7 +67,7 @@ async def get_user_story(
         from fastapi import HTTPException, status
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="User story not found"
+            detail=f"User story with jira_key '{story_id}' not found"
         )
     
     return story

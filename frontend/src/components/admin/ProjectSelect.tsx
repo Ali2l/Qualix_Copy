@@ -9,22 +9,23 @@ export interface ProjectSelectProps {
   allowAll?: boolean;
   style?: React.CSSProperties;
   disabled?: boolean;
+  syncLoading?: boolean; // Additional loading for JIRA sync
 }
 
-const ProjectSelect: React.FC<ProjectSelectProps> = ({ tenantSlug, value, onChange, allowAll = true, style, disabled }) => {
+const ProjectSelect: React.FC<ProjectSelectProps> = ({ tenantSlug, value, onChange, allowAll = true, style, disabled, syncLoading = false }) => {
   const { data: projects = [], isLoading } = useAdminDashboardProjects(tenantSlug);
 
   const options = projects.map((p) => ({ label: p.name, value: p.id }));
 
   return (
     <Select
-      placeholder="Select project"
+      placeholder={syncLoading ? "Syncing JIRA projects..." : "Select project"}
       value={value}
       onChange={(v) => onChange?.(v)}
       allowClear={false}
       style={{ minWidth: 220, ...style }}
-      loading={isLoading}
-      disabled={disabled}
+      loading={isLoading || syncLoading}
+      disabled={disabled || syncLoading}
       options={options}
     />
   );

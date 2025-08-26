@@ -203,4 +203,6 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
             "/api/v1/generation/models"
         ]
         
-        return path in public_paths or path.startswith("/docs") or path.startswith("/openapi")
+        return (path in public_paths or
+                path.startswith("/docs") or 
+                path.startswith("/openapi"))
