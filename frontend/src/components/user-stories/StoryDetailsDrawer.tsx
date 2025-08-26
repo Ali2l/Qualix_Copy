@@ -27,12 +27,29 @@ export interface StoryDetailsDrawerProps {
 }
 
 const getStatusColor = (status: string) => {
-  const colorMap: Record<string, string> = {
-    todo: 'orange',
-    in_progress: 'blue',
-    done: 'green',
-  };
-  return colorMap[status] || 'default';
+  if (!status) return 'default';
+  
+  const statusLower = status.toLowerCase().trim();
+  
+  // Map various JIRA status values to colors
+  if (statusLower.includes('done') || statusLower.includes('closed') || statusLower.includes('resolved') || statusLower.includes('complete')) {
+    return 'green';
+  }
+  if (statusLower.includes('progress') || statusLower.includes('review') || statusLower.includes('testing') || statusLower.includes('development')) {
+    return 'blue';
+  }
+  if (statusLower.includes('todo') || statusLower.includes('to do') || statusLower.includes('open') || statusLower.includes('new') || statusLower.includes('backlog')) {
+    return 'orange';
+  }
+  if (statusLower.includes('blocked') || statusLower.includes('hold') || statusLower.includes('waiting')) {
+    return 'red';
+  }
+  if (statusLower.includes('cancel') || statusLower.includes('reject') || statusLower.includes('invalid')) {
+    return 'volcano';
+  }
+  
+  // Default fallback - use a neutral color
+  return 'geekblue';
 };
 
 const getPriorityColor = (priority: string) => {
