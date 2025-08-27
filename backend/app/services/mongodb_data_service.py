@@ -171,7 +171,29 @@ class MongoDBDataService:
                         issue["collection"] = collection_name  # Track which collection this came from
                         # Normalize fields for consistency
                         issue["project_id"] = issue.get("project_key", issue.get("project_jira_id"))
-                    
+
+                        # Extract sprint and release information from JIRA fields
+                        jira_sprint_names = issue.get("jira_sprint_names", [])
+                        jira_version_names = issue.get("jira_version_names", [])
+                        
+                        # Set sprint information - use the first sprint if multiple exist
+                        if jira_sprint_names and len(jira_sprint_names) > 0:
+                            issue["sprint"] = jira_sprint_names[0] if isinstance(jira_sprint_names, list) else jira_sprint_names
+                        else:
+                            # Fallback to existing sprint field
+                            issue["sprint"] = issue.get("sprint")
+                        
+                        # Set release/version information - use the first version if multiple exist  
+                        if jira_version_names and len(jira_version_names) > 0:
+                            issue["release"] = jira_version_names[0] if isinstance(jira_version_names, list) else jira_version_names
+                        else:
+                            # Fallback to existing release field
+                            issue["release"] = issue.get("release")
+                        
+                        # Keep the original JIRA arrays for reference
+                        issue["sprint_list"] = jira_sprint_names if isinstance(jira_sprint_names, list) else [jira_sprint_names] if jira_sprint_names else []
+                        issue["release_list"] = jira_version_names if isinstance(jira_version_names, list) else [jira_version_names] if jira_version_names else []
+
                     all_issues.extend(collection_issues)
                     logger.debug(f"Found {len(collection_issues)} issues from {collection_name} collection")
                     

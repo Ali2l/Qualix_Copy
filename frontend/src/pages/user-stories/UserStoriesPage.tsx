@@ -36,7 +36,6 @@ import { useRoleAccess } from '../../hooks/useRoleAccess';
 import TenantSelect from '../../components/admin/TenantSelect';
 import ProjectSelect from '../../components/admin/ProjectSelect';
 import StoryDetailsDrawer from '../../components/user-stories/StoryDetailsDrawer';
-import { jiraService } from '../../services/jiraService';
 
 const { Paragraph, Text } = Typography;
 const { confirm } = Modal;
@@ -153,9 +152,6 @@ const UserStoriesPage: React.FC = () => {
   const [generatingFromDrawer, setGeneratingFromDrawer] = useState(false);
   const [form] = Form.useForm();
   
-  // JIRA sync state
-  const [jiraSyncing, setJiraSyncing] = useState(false);
-  const [jiraEnabled, setJiraEnabled] = useState(false);
 
   // Helper to derive tenant slug from location (for non-super admins)
   const getTenantSlugFromLocation = (): string | undefined => {
@@ -183,35 +179,6 @@ const UserStoriesPage: React.FC = () => {
     }
   }, [isSuperAdmin]);
 
-  // Check JIRA configuration and trigger sync on page load
-  useEffect(() => {
-    const checkJiraAndSync = async () => {
-      try {
-        const result = await jiraService.getConfig();
-        if (result.success && result.config?.enabled) {
-          setJiraEnabled(true);
-          
-          // Trigger JIRA sync in the background
-          setJiraSyncing(true);
-          try {
-            await jiraService.syncAll();
-            message.success('JIRA data synced successfully', 2);
-          } catch (error) {
-            message.error('Failed to sync JIRA data', 2);
-          } finally {
-            setJiraSyncing(false);
-          }
-        }
-      } catch (error) {
-        console.error('Error checking JIRA config:', error);
-        setJiraEnabled(false);
-      }
-    };
-    
-    if (selectedTenant) {
-      checkJiraAndSync();
-    }
-  }, [selectedTenant]);
 
   // Get unique sprints and releases from user stories data
   const availableSprints = useMemo(() => {
@@ -539,7 +506,6 @@ const UserStoriesPage: React.FC = () => {
                   onChange={handleProjectChange}
                   allowAll={false}
                   disabled={isSuperAdmin() && !selectedTenant}
-                  syncLoading={jiraSyncing}
                   style={{ width: '100%' }}
                 />
               </Form.Item>

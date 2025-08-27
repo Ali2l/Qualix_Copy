@@ -41,7 +41,6 @@ import { userStoriesService } from '../../services/userStories';
 import TenantSelect from '../../components/admin/TenantSelect';
 import ProjectSelect from '../../components/admin/ProjectSelect';
 import { generationJobsService } from '../../services/generationJobs';
-import { jiraService } from '../../services/jiraService';
 
 const { Text, Paragraph } = Typography;
 const { Option } = Select;
@@ -172,9 +171,6 @@ const GenerateTestCasesPage: React.FC = () => {
   const [generatedTestCases, setGeneratedTestCases] = useState<TestCase[]>([]);
   const [selectedTestCases, setSelectedTestCases] = useState<Set<string>>(new Set());
   
-  // JIRA sync state
-  const [jiraSyncing, setJiraSyncing] = useState(false);
-  const [jiraEnabled, setJiraEnabled] = useState(false);
 
   // Generate test cases using AI model
   const generateTestCases = async (storyIds: string[], modelId: string, tenantSlug?: string) => {
@@ -235,35 +231,6 @@ const GenerateTestCasesPage: React.FC = () => {
     }
   };
 
-  // Check JIRA configuration and trigger sync on page load
-  useEffect(() => {
-    const checkJiraAndSync = async () => {
-      try {
-        const result = await jiraService.getConfig();
-        if (result.success && result.config?.enabled) {
-          setJiraEnabled(true);
-          
-          // Trigger JIRA sync in the background
-          setJiraSyncing(true);
-          try {
-            await jiraService.syncAll();
-            message.success('JIRA data synced successfully', 2);
-          } catch (error) {
-            message.error('Failed to sync JIRA data', 2);
-          } finally {
-            setJiraSyncing(false);
-          }
-        }
-      } catch (error) {
-        console.error('Error checking JIRA config:', error);
-        setJiraEnabled(false);
-      }
-    };
-    
-    if (selectedTenant) {
-      checkJiraAndSync();
-    }
-  }, [selectedTenant]);
 
   // Load available AI models dynamically from Ollama
   useEffect(() => {
@@ -799,7 +766,7 @@ const GenerateTestCasesPage: React.FC = () => {
                 label="Project"
                 rules={[{ required: true, message: 'Please select a project' }]}
               >
-                <ProjectSelect tenantSlug={selectedTenant} value={selectedProject} onChange={handleProjectChange} allowAll={false} disabled={!selectedTenant} syncLoading={jiraSyncing} style={{ width: '100%' }} />
+                <ProjectSelect tenantSlug={selectedTenant} value={selectedProject} onChange={handleProjectChange} allowAll={false} disabled={!selectedTenant} style={{ width: '100%' }} />
               </Form.Item>
             </Col>
 

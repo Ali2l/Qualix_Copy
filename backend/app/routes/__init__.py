@@ -13,7 +13,8 @@ from . import (
     admin_dashboard,
     admin_tenants,
     auth_api,
-    generation_jobs_api
+    generation_jobs_api,
+    dropdown_options_api
     # Other routes temporarily disabled to fix import issues
 )
 from ..api import jira_integration
@@ -37,6 +38,7 @@ def register_routes(app) -> None:
     app.include_router(admin_tenants.router)
     app.include_router(auth_api.router)
     app.include_router(generation_jobs_api.router)
+    app.include_router(dropdown_options_api.router)
     app.include_router(jira_integration.router)
     
     # Include the main API router in the app
