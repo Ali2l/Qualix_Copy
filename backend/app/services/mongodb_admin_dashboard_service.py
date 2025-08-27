@@ -239,16 +239,17 @@ class MongoDBAdminDashboardService:
                 self.logger.warning(f"Error counting projects: {e}")
                 stats["totalProjects"] = 0
             
-            # Get user stories stats
+            # Get JIRA issues stats (excluding epics)
             try:
-                user_stories_col = tenant_db.get_collection("user_stories")
-                stats["rawUserStories"] = await user_stories_col.count_documents(user_story_filter)
+                raw_issues_col = tenant_db.get_collection("raw_all_issues")
+                jira_issues_filter = {**user_story_filter, "jira_issue_type": {"$ne": "Epic"}}
+                stats["rawUserStories"] = await raw_issues_col.count_documents(jira_issues_filter)
                 
                 # Count cleaned user stories (those with cleaned_story field)
-                cleaned_filter = {**user_story_filter, "cleaned_story": {"$exists": True, "$ne": ""}}
-                stats["cleanedUserStories"] = await user_stories_col.count_documents(cleaned_filter)
+                cleaned_filter = {**jira_issues_filter, "cleaned_story": {"$exists": True, "$ne": ""}}
+                stats["cleanedUserStories"] = await raw_issues_col.count_documents(cleaned_filter)
             except Exception as e:
-                self.logger.warning(f"Error counting user stories: {e}")
+                self.logger.warning(f"Error counting JIRA issues: {e}")
                 stats["rawUserStories"] = 0
                 stats["cleanedUserStories"] = 0
             

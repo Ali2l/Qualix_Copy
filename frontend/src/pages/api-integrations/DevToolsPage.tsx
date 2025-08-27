@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Card, Form, Input, Button, Switch, Alert, Space, Typography, Tag, message } from 'antd';
-import { GithubOutlined, BugOutlined, BranchesOutlined, CalendarOutlined, BookOutlined, SettingOutlined } from '@ant-design/icons';
-import { jiraService, JIRAConfigRequest } from '../../services/jiraService';
+import { Card, Form, Input, Button, Switch, Alert, Space, Typography, Tag, message, Modal, Progress, List } from 'antd';
+import { GithubOutlined, BugOutlined, BranchesOutlined, CalendarOutlined, BookOutlined, SettingOutlined, SyncOutlined, CheckCircleOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
+import { jiraService, JIRAConfigRequest, JIRAComprehensiveSyncResults } from '../../services/jiraService';
 
 const { Title, Text } = Typography;
 
@@ -64,6 +64,23 @@ const DevToolsPage: React.FC = () => {
   const [jiraForm] = Form.useForm();
   const [hasExistingJiraToken, setHasExistingJiraToken] = useState(false);
   const [currentJiraToken, setCurrentJiraToken] = useState<string>('');
+  const [syncModalVisible, setSyncModalVisible] = useState(false);
+  const [syncProgress, setSyncProgress] = useState({
+    isRunning: false,
+    currentPhase: '',
+    completedPhases: [] as string[],
+    totalPhases: 5,
+    progress: 0,
+    results: {} as any,
+    errors: [] as string[]
+  });
+
+  // Type guard to check if results are comprehensive sync results
+  const isComprehensiveSyncResults = (results: any): results is JIRAComprehensiveSyncResults => {
+    return results && typeof results === 'object' && 
+           'phases_completed' in results && 
+           'overall_status' in results;
+  };
 
   // Load existing JIRA configuration on component mount
   useEffect(() => {
@@ -262,6 +279,95 @@ const DevToolsPage: React.FC = () => {
     message.info('Configuration saved for ' + tools[toolId].name);
   };
 
+  const handleSyncStart = async () => {
+    setSyncModalVisible(true);
+    
+    // Initialize progress state
+    setSyncProgress({
+      isRunning: true,
+      currentPhase: 'Starting sync...',
+      completedPhases: [],
+      totalPhases: 5,
+      progress: 0,
+      results: {},
+      errors: []
+    });
+
+    try {
+      const result = await jiraService.syncAll();
+      
+      if (result.success && result.results) {
+        if (isComprehensiveSyncResults(result.results)) {
+          const completedPhases = result.results.phases_completed || [];
+          const progress = (completedPhases.length / 5) * 100;
+          
+          setSyncProgress({
+            isRunning: false,
+            currentPhase: `Sync ${result.results.overall_status || 'completed'}`,
+            completedPhases,
+            totalPhases: 5,
+            progress,
+            results: result.results,
+            errors: result.results.phases_failed || []
+          });
+          
+          const phases = result.results.phases_completed || [];
+          const status = result.results.overall_status;
+          
+          if (phases.length > 0) {
+            const failed = result.results.phases_failed || [];
+            if (status === 'completed') {
+              message.success(`JIRA sync completed successfully! Synced: ${phases.join(', ')}`);
+            } else if (status === 'partial_success') {
+              message.warning(`JIRA sync partially completed. Success: ${phases.join(', ')}. Failed: ${failed.join(', ')}`);
+            }
+          }
+        } else {
+          // Handle legacy sync results format
+          setSyncProgress({
+            isRunning: false,
+            currentPhase: 'Sync completed',
+            completedPhases: ['projects', 'issues'],
+            totalPhases: 2,
+            progress: 100,
+            results: result.results || {},
+            errors: []
+          });
+          message.success('JIRA sync completed successfully!');
+        }
+      } else {
+        setSyncProgress(prev => ({
+          ...prev,
+          isRunning: false,
+          currentPhase: 'Sync failed',
+          errors: [result.message || 'Unknown error']
+        }));
+        message.error(result.message || 'Failed to sync JIRA information');
+      }
+    } catch (error: any) {
+      setSyncProgress(prev => ({
+        ...prev,
+        isRunning: false,
+        currentPhase: 'Sync failed',
+        errors: [error.message || 'Network error']
+      }));
+      message.error('Failed to sync JIRA information');
+    }
+  };
+
+  const closeSyncModal = () => {
+    setSyncModalVisible(false);
+    setSyncProgress({
+      isRunning: false,
+      currentPhase: '',
+      completedPhases: [],
+      totalPhases: 5,
+      progress: 0,
+      results: {},
+      errors: []
+    });
+  };
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'connected': return 'success';
@@ -393,6 +499,20 @@ const DevToolsPage: React.FC = () => {
                         >
                           Save Configuration
                         </Button>
+                        {tool.status === 'connected' && tool.enabled && (
+                          <Button
+                            icon={<SyncOutlined />}
+                            onClick={handleSyncStart}
+                            type="default"
+                            style={{ 
+                              backgroundColor: '#f6ffed', 
+                              borderColor: '#b7eb8f',
+                              color: '#52c41a'
+                            }}
+                          >
+                            Sync Information
+                          </Button>
+                        )}
                       </Space>
                     </Form>
                   </div>
@@ -445,6 +565,113 @@ const DevToolsPage: React.FC = () => {
           </Card>
         ))}
       </div>
+
+      {/* JIRA Sync Progress Modal */}
+      <Modal
+        title="JIRA Information Sync"
+        visible={syncModalVisible}
+        onCancel={closeSyncModal}
+        footer={[
+          <Button key="close" onClick={closeSyncModal} disabled={syncProgress.isRunning}>
+            {syncProgress.isRunning ? 'Syncing...' : 'Close'}
+          </Button>
+        ]}
+        width={600}
+        closable={!syncProgress.isRunning}
+        maskClosable={false}
+      >
+        <div style={{ marginBottom: '20px' }}>
+          <Typography.Title level={4} style={{ marginBottom: '8px' }}>
+            {syncProgress.currentPhase}
+          </Typography.Title>
+          
+          <Progress 
+            percent={syncProgress.progress} 
+            status={syncProgress.isRunning ? 'active' : syncProgress.errors.length > 0 ? 'exception' : 'success'}
+            strokeColor={syncProgress.errors.length > 0 ? '#ff4d4f' : '#52c41a'}
+          />
+          
+          <div style={{ marginTop: '12px' }}>
+            <Text type="secondary">
+              {syncProgress.completedPhases.length} of {syncProgress.totalPhases} phases completed
+            </Text>
+          </div>
+        </div>
+
+        {/* Phase Progress */}
+        <div style={{ marginBottom: '20px' }}>
+          <Typography.Title level={5}>Sync Phases:</Typography.Title>
+          <List
+            size="small"
+            dataSource={[
+              { key: 'projects', label: 'Projects' },
+              { key: 'boards', label: 'Boards' },
+              { key: 'sprints', label: 'Sprints' },
+              { key: 'versions', label: 'Versions' },
+              { key: 'issues', label: 'Issues/Stories' }
+            ]}
+            renderItem={(phase) => {
+              const isCompleted = syncProgress.completedPhases.includes(phase.key);
+              const isFailed = syncProgress.errors.includes(phase.key);
+              const isCurrent = syncProgress.currentPhase.toLowerCase().includes(phase.key);
+              
+              return (
+                <List.Item style={{ padding: '4px 0' }}>
+                  <Space>
+                    {isCompleted ? (
+                      <CheckCircleOutlined style={{ color: '#52c41a' }} />
+                    ) : isFailed ? (
+                      <ExclamationCircleOutlined style={{ color: '#ff4d4f' }} />
+                    ) : isCurrent ? (
+                      <SyncOutlined spin style={{ color: '#1890ff' }} />
+                    ) : (
+                      <div style={{ width: '14px', height: '14px', border: '2px solid #d9d9d9', borderRadius: '50%' }} />
+                    )}
+                    <span style={{ 
+                      color: isCompleted ? '#52c41a' : isFailed ? '#ff4d4f' : isCurrent ? '#1890ff' : '#666',
+                      fontWeight: isCurrent ? 'bold' : 'normal'
+                    }}>
+                      {phase.label}
+                    </span>
+                  </Space>
+                </List.Item>
+              );
+            }}
+          />
+        </div>
+
+        {/* Results Summary */}
+        {syncProgress.results?.results && (
+          <div style={{ marginBottom: '20px' }}>
+            <Typography.Title level={5}>Sync Results:</Typography.Title>
+            <div style={{ backgroundColor: '#f6ffed', padding: '12px', borderRadius: '6px', fontSize: '12px' }}>
+              {Object.entries(syncProgress.results.results).map(([phase, result]: [string, any]) => (
+                <div key={phase} style={{ marginBottom: '4px' }}>
+                  <strong style={{ textTransform: 'capitalize' }}>{phase}:</strong> 
+                  {result.new_projects && ` New: ${result.new_projects}, Updated: ${result.updated_projects}`}
+                  {result.new_boards && ` New: ${result.new_boards}, Updated: ${result.updated_boards}`}
+                  {result.new_sprints && ` New: ${result.new_sprints}, Updated: ${result.updated_sprints}`}
+                  {result.new_versions && ` New: ${result.new_versions}, Updated: ${result.updated_versions}`}
+                  {result.new_issues && ` New: ${result.new_issues}, Updated: ${result.updated_issues}`}
+                  {result.errors && result.errors.length > 0 && (
+                    <span style={{ color: '#ff4d4f' }}> (Errors: {result.errors.length})</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Errors */}
+        {syncProgress.errors.length > 0 && (
+          <Alert
+            message="Some phases encountered issues"
+            description={`Failed phases: ${syncProgress.errors.join(', ')}`}
+            type="warning"
+            showIcon
+          />
+        )}
+      </Modal>
     </div>
   );
 };

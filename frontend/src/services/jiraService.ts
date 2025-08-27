@@ -36,16 +36,39 @@ export interface JIRASyncResults {
   total_fetched?: number;
   new_projects?: number;
   updated_projects?: number;
+  new_boards?: number;
+  updated_boards?: number;
+  new_sprints?: number;
+  updated_sprints?: number;
+  new_versions?: number;
+  updated_versions?: number;
+  new_issues?: number;
+  updated_issues?: number;
   epics?: { new: number; updated: number };
   tasks?: { new: number; updated: number };
   raw_all_issues?: { new: number; updated: number };
   errors?: string[];
 }
 
+export interface JIRAComprehensiveSyncResults {
+  sync_started: string;
+  sync_completed?: string;
+  phases_completed: string[];
+  phases_failed: string[];
+  overall_status: 'in_progress' | 'completed' | 'partial_success' | 'failed';
+  results: {
+    projects?: JIRASyncResults;
+    boards?: JIRASyncResults;
+    sprints?: JIRASyncResults;
+    versions?: JIRASyncResults;
+    issues?: JIRASyncResults;
+  };
+}
+
 export interface JIRASyncResponse {
   success: boolean;
   message: string;
-  results?: JIRASyncResults | {
+  results?: JIRASyncResults | JIRAComprehensiveSyncResults | {
     projects?: JIRASyncResults;
     issues?: JIRASyncResults;
   };

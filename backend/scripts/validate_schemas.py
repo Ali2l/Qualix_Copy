@@ -28,12 +28,19 @@ MASTER_DB_NAME = "qualix"
 EXPECTED_COLLECTIONS = [
     "generated_testcases",
     "projects", 
-    "user_stories",
+    "raw_user_stories",
     "users",
     "requests",
     "settings",
     "sprint_mappings",
-    "integrations"
+    "integrations",
+    "epics",
+    "tasks",
+    "bugs",
+    "improvements",
+    "features",
+    "other_issues",
+    "raw_all_issues"
 ]
 
 async def get_tenant_databases(client):

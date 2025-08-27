@@ -63,11 +63,13 @@ class MongoDBDashboardService:
             if release_id and release_id != "all":
                 stories_filter["release"] = release_id
             
-            stats["rawUserStories"] = await db.user_stories.count_documents(stories_filter)
+            # Count raw issues from JIRA (excluding epics)
+            raw_issues_filter = {**stories_filter, "jira_issue_type": {"$ne": "Epic"}}
+            stats["rawUserStories"] = await db.raw_all_issues.count_documents(raw_issues_filter)
             
-            # Count cleaned stories
-            cleaned_filter = {**stories_filter, "cleaned": True}
-            stats["cleanedUserStories"] = await db.user_stories.count_documents(cleaned_filter)
+            # Count cleaned stories (those with cleaned_story field)
+            cleaned_filter = {**raw_issues_filter, "cleaned_story": {"$exists": True, "$ne": ""}}
+            stats["cleanedUserStories"] = await db.raw_all_issues.count_documents(cleaned_filter)
             
             # Get test cases statistics
             testcases_filter = base_filter.copy()
@@ -321,9 +323,10 @@ class MongoDBDashboardService:
                 base_filter["project_id"] = project_id
             logging.info(f"[AvailableReleases] db={getattr(db, 'name', '?')} base_filter={base_filter}")
             
-            # Get releases from user stories
-            stories_cursor = db.user_stories.find(
-                base_filter, 
+            # Get releases from JIRA issues (excluding epics)
+            raw_issues_filter = {**base_filter, "jira_issue_type": {"$ne": "Epic"}}
+            stories_cursor = db.raw_all_issues.find(
+                raw_issues_filter, 
                 {"release": 1}
             )
             

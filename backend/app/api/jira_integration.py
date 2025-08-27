@@ -267,15 +267,16 @@ async def sync_projects(
 async def sync_issues(
     background_tasks: BackgroundTasks,
     project_key: Optional[str] = None,
-    db=Depends(get_tenant_db_from_request)
+    request: Request = None
 ):
     """
-    Sync JIRA issues to database
+    Sync JIRA issues to raw_all_issues collection with comprehensive field mapping
     
     Args:
         project_key: Optional project key to sync issues for specific project only
     """
     try:
+        db = await tenant_router.get_tenant_db_from_request(request)
         sync_service = JIRASyncService(db)
         config = await sync_service.get_jira_config()
         
@@ -292,19 +293,13 @@ async def sync_issues(
             api_token=config["api_token"]
         )
         
-        # Sync issues (all or for specific project)
-        if project_key:
-            logger.info(f"Starting JIRA issues sync for project: {project_key}")
-            results = await sync_service.sync_project_issues(jira_service, project_key)
-            message = f"Issues sync for {project_key} completed"
-        else:
-            logger.info("Starting JIRA issues sync for all projects")
-            results = await sync_service.sync_issues(jira_service)
-            message = "Issues sync completed"
+        # Use comprehensive issues sync for all historical issues
+        logger.info("Starting comprehensive JIRA issues sync")
+        results = await sync_service.sync_comprehensive_issues(jira_service)
         
         return JIRASyncResponse(
             success=True,
-            message=message,
+            message=f"Comprehensive issues sync completed. New: {results['new_issues']}, Updated: {results['updated_issues']}",
             results=results
         )
         
@@ -322,7 +317,7 @@ async def sync_all(
     request: Request
 ):
     """
-    Sync both projects and issues from JIRA
+    Comprehensive JIRA sync using the 5-phase process: Projects → Boards → Sprints → Versions → Issues
     """
     try:
         # Try to get tenant database
@@ -351,40 +346,152 @@ async def sync_all(
             api_token=config["api_token"]
         )
         
-        # Sync projects first
-        logger.info("Starting full JIRA sync (projects + issues)")
-        projects_results = await sync_service.sync_projects(jira_service)
+        # Execute comprehensive 5-phase sync
+        logger.info("Starting comprehensive JIRA sync (all information)")
+        results = await sync_service.sync_all_information(jira_service)
         
-        # Then sync issues
-        issues_results = await sync_service.sync_issues(jira_service)
+        # Determine success based on overall status
+        success = results["overall_status"] in ["completed", "partial_success"]
         
-        # Combine results
-        combined_results = {
-            "projects": projects_results,
-            "issues": issues_results
-        }
-        
-        total_new = (projects_results["new_projects"] + 
-                    issues_results["epics"]["new"] + 
-                    issues_results["tasks"]["new"] + 
-                    issues_results["raw_all_issues"]["new"])
-        
-        total_updated = (projects_results["updated_projects"] + 
-                        issues_results["epics"]["updated"] + 
-                        issues_results["tasks"]["updated"] + 
-                        issues_results["raw_all_issues"]["updated"])
+        # Create summary message
+        phases_completed = len(results["phases_completed"])
+        total_phases = 5
+        message = f"Comprehensive sync {results['overall_status']}: {phases_completed}/{total_phases} phases completed"
         
         return JIRASyncResponse(
-            success=True,
-            message=f"Full sync completed. Total new: {total_new}, Total updated: {total_updated}",
-            results=combined_results
+            success=success,
+            message=message,
+            results=results
         )
         
     except Exception as e:
-        logger.error(f"Error in full sync: {e}")
+        logger.error(f"Error in comprehensive sync: {e}")
         return JIRASyncResponse(
             success=False,
-            message=f"Failed to complete full sync: {str(e)}"
+            message=f"Failed to complete comprehensive sync: {str(e)}"
+        )
+
+
+@router.post("/sync/boards", response_model=JIRASyncResponse)
+async def sync_boards(
+    request: Request
+):
+    """
+    Sync JIRA boards to boards collection
+    """
+    try:
+        db = await tenant_router.get_tenant_db_from_request(request)
+        sync_service = JIRASyncService(db)
+        config = await sync_service.get_jira_config()
+        
+        if not config:
+            return JIRASyncResponse(
+                success=False,
+                message="JIRA not configured. Please configure JIRA integration first."
+            )
+        
+        jira_service = JIRAService(
+            base_url=config["base_url"],
+            email=config["email"],
+            api_token=config["api_token"]
+        )
+        
+        logger.info("Starting JIRA boards sync")
+        results = await sync_service.sync_boards(jira_service)
+        
+        return JIRASyncResponse(
+            success=True,
+            message=f"Boards sync completed. New: {results['new_boards']}, Updated: {results['updated_boards']}",
+            results=results
+        )
+        
+    except Exception as e:
+        logger.error(f"Error syncing boards: {e}")
+        return JIRASyncResponse(
+            success=False,
+            message=f"Failed to sync boards: {str(e)}"
+        )
+
+
+@router.post("/sync/sprints", response_model=JIRASyncResponse)
+async def sync_sprints(
+    request: Request
+):
+    """
+    Sync JIRA sprints to sprints collection
+    """
+    try:
+        db = await tenant_router.get_tenant_db_from_request(request)
+        sync_service = JIRASyncService(db)
+        config = await sync_service.get_jira_config()
+        
+        if not config:
+            return JIRASyncResponse(
+                success=False,
+                message="JIRA not configured. Please configure JIRA integration first."
+            )
+        
+        jira_service = JIRAService(
+            base_url=config["base_url"],
+            email=config["email"],
+            api_token=config["api_token"]
+        )
+        
+        logger.info("Starting JIRA sprints sync")
+        results = await sync_service.sync_sprints(jira_service)
+        
+        return JIRASyncResponse(
+            success=True,
+            message=f"Sprints sync completed. New: {results['new_sprints']}, Updated: {results['updated_sprints']}",
+            results=results
+        )
+        
+    except Exception as e:
+        logger.error(f"Error syncing sprints: {e}")
+        return JIRASyncResponse(
+            success=False,
+            message=f"Failed to sync sprints: {str(e)}"
+        )
+
+
+@router.post("/sync/versions", response_model=JIRASyncResponse)
+async def sync_versions(
+    request: Request
+):
+    """
+    Sync JIRA versions to versions collection
+    """
+    try:
+        db = await tenant_router.get_tenant_db_from_request(request)
+        sync_service = JIRASyncService(db)
+        config = await sync_service.get_jira_config()
+        
+        if not config:
+            return JIRASyncResponse(
+                success=False,
+                message="JIRA not configured. Please configure JIRA integration first."
+            )
+        
+        jira_service = JIRAService(
+            base_url=config["base_url"],
+            email=config["email"],
+            api_token=config["api_token"]
+        )
+        
+        logger.info("Starting JIRA versions sync")
+        results = await sync_service.sync_versions(jira_service)
+        
+        return JIRASyncResponse(
+            success=True,
+            message=f"Versions sync completed. New: {results['new_versions']}, Updated: {results['updated_versions']}",
+            results=results
+        )
+        
+    except Exception as e:
+        logger.error(f"Error syncing versions: {e}")
+        return JIRASyncResponse(
+            success=False,
+            message=f"Failed to sync versions: {str(e)}"
         )
 
 

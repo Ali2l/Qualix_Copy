@@ -360,7 +360,7 @@ class MongoDBGenerationJobsService:
         """Get user story details for AI generation."""
         try:
             # Try to get user story directly from database
-            user_story = await db.user_stories.find_one({"_id": story_id})
+            user_story = await db.raw_all_issues.find_one({"_id": story_id})
             if user_story:
                 return {
                     "id": user_story.get("_id", story_id),

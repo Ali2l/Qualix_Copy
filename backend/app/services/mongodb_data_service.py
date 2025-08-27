@@ -86,8 +86,8 @@ class MongoDBDataService:
             # Build base query filter (no tenant_id needed with DB-per-tenant)
             base_filter = {}
             
-            # Only fetch non-epic issues (user stories, tasks, bugs, etc.)
-            base_filter["jira_issue_type"] = {"$ne": "Epic"}
+            # Query multiple collections for different issue types (excluding epics)
+            collections_to_search = ["raw_user_stories", "tasks", "bugs", "improvements", "features", "other_issues"]
             
             # Add status filter if provided
             if status:
@@ -131,45 +131,60 @@ class MongoDBDataService:
                     jira_project_key = project_id
                     logger.info(f"Failed to parse ObjectId, using {project_id} as direct identifier: {e}")
             
-            # Get from raw_all_issues collection (excluding epics)
-            raw_filter = base_filter.copy()
-            if project_id and (jira_project_id or jira_project_key):
-                # Use resolved JIRA identifiers for matching
-                raw_or_conditions = []
-                if jira_project_id:
-                    raw_or_conditions.append({"project_jira_id": str(jira_project_id)})
-                if jira_project_key:
-                    raw_or_conditions.append({"project_key": jira_project_key})
-                if raw_or_conditions:
-                    raw_filter["$or"] = raw_or_conditions
-            if search_conditions:
-                if "$or" in raw_filter:
-                    raw_filter["$and"] = [{"$or": raw_filter["$or"]}, {"$or": search_conditions}]
-                    del raw_filter["$or"]
-                else:
-                    raw_filter["$or"] = search_conditions
-                    
-            try:
-                cursor = db.raw_all_issues.find(raw_filter).limit(limit).sort("created_at", -1)
-                raw_issues = await cursor.to_list(length=limit)
-                
-                for issue in raw_issues:
-                    # Use jira_key as the primary ID for display
-                    issue["id"] = issue.get("jira_key", str(issue.get("_id", "")))
-                    issue["mongo_id"] = str(issue.pop("_id", ""))  # Keep MongoDB ID for internal operations
-                    issue["source"] = "jira"
-                    issue["issue_type"] = issue.get("jira_issue_type", "story").lower()
-                    # Normalize fields for consistency
-                    issue["project_id"] = issue.get("project_key", issue.get("project_jira_id"))
-                
-                logger.info(f"Found {len(raw_issues)} JIRA raw user stories (excluding epics)")
-                return raw_issues
-            except Exception as e:
-                logger.warning(f"Error fetching JIRA raw issues: {e}")
-                return []
+            # Search across multiple collections for different issue types
+            all_issues = []
             
-            logger.info(f"Returning {len(raw_issues)} total user stories from raw_all_issues collection")
-            return raw_issues
+            for collection_name in collections_to_search:
+                try:
+                    collection = db[collection_name]
+                    
+                    # Build collection-specific filter
+                    collection_filter = base_filter.copy()
+                    if project_id and (jira_project_id or jira_project_key):
+                        # Use resolved JIRA identifiers for matching
+                        project_or_conditions = []
+                        if jira_project_id:
+                            project_or_conditions.append({"project_jira_id": str(jira_project_id)})
+                        if jira_project_key:
+                            project_or_conditions.append({"project_key": jira_project_key})
+                        if project_or_conditions:
+                            collection_filter["$or"] = project_or_conditions
+                    
+                    if search_conditions:
+                        if "$or" in collection_filter:
+                            collection_filter["$and"] = [{"$or": collection_filter["$or"]}, {"$or": search_conditions}]
+                            del collection_filter["$or"]
+                        else:
+                            collection_filter["$or"] = search_conditions
+                    
+                    # Query this collection
+                    cursor = collection.find(collection_filter).sort("created_at", -1)
+                    collection_issues = await cursor.to_list(length=None)
+                    
+                    # Process and normalize issues from this collection
+                    for issue in collection_issues:
+                        # Use jira_key as the primary ID for display
+                        issue["id"] = issue.get("jira_key", str(issue.get("_id", "")))
+                        issue["mongo_id"] = str(issue.pop("_id", ""))  # Keep MongoDB ID for internal operations
+                        issue["source"] = "jira"
+                        issue["issue_type"] = issue.get("jira_issue_type", "story").lower()
+                        issue["collection"] = collection_name  # Track which collection this came from
+                        # Normalize fields for consistency
+                        issue["project_id"] = issue.get("project_key", issue.get("project_jira_id"))
+                    
+                    all_issues.extend(collection_issues)
+                    logger.debug(f"Found {len(collection_issues)} issues from {collection_name} collection")
+                    
+                except Exception as e:
+                    logger.warning(f"Error querying {collection_name} collection: {e}")
+                    continue
+            
+            # Sort all issues by created_at and apply limit
+            all_issues.sort(key=lambda x: x.get("created_at", ""), reverse=True)
+            limited_issues = all_issues[:limit]
+            
+            logger.info(f"Found {len(limited_issues)} total user stories from {len(collections_to_search)} collections")
+            return limited_issues
             
         except Exception as e:
             logger.error(f"Failed to get user stories: {e}")

@@ -99,9 +99,9 @@ class MongoDBSearchService:
         
         # Base configurations for each collection
         configs = {
-            "user_stories": {
+            "raw_all_issues": {
                 "enabled": True,
-                "fields": ["title", "description", "acceptance_criteria", "tags"],
+                "fields": ["title", "description", "acceptance_criteria", "tags", "jira_key"],
                 "projection": {
                     "_id": 1, "title": 1, "description": 1, "status": 1, 
                     "priority": 1, "project_id": 1, "created_at": 1,
@@ -226,7 +226,7 @@ class MongoDBSearchService:
         result_id = result.get("_id", result.get("id"))
         
         route_map = {
-            "user_stories": f"/stories/{result_id}",
+            "raw_all_issues": f"/stories/{result_id}",
             "test_cases": f"/test-cases/{result_id}",
             "generated_test_cases": f"/test-cases/generated/{result_id}",
             "projects": f"/projects/{result_id}",

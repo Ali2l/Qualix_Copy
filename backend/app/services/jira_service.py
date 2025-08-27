@@ -251,3 +251,168 @@ class JIRAService:
         except httpx.RequestError as e:
             logger.error(f"JIRA issue fetch error: {e}")
             raise JIRAConnectionError(f"Error fetching issue: {str(e)}")
+    
+    async def get_boards(self) -> List[Dict[str, Any]]:
+        """
+        Get all JIRA boards
+        
+        Returns:
+            List of board dictionaries
+            
+        Raises:
+            JIRAConnectionError: If request fails
+        """
+        try:
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                url = f"{self.base_url}/rest/agile/1.0/board"
+                logger.info(f"Fetching JIRA boards from: {url}")
+                
+                response = await client.get(url, headers=self.headers)
+                
+                if response.status_code == 200:
+                    data = response.json()
+                    boards = data.get('values', [])
+                    logger.info(f"Retrieved {len(boards)} JIRA boards")
+                    return boards
+                else:
+                    logger.error(f"Failed to fetch boards: {response.status_code}")
+                    raise JIRAConnectionError(f"Failed to fetch boards: {response.status_code}")
+                    
+        except httpx.TimeoutException:
+            logger.error("JIRA boards fetch timeout")
+            raise JIRAConnectionError("Timeout fetching boards")
+        except httpx.RequestError as e:
+            logger.error(f"JIRA boards fetch error: {e}")
+            raise JIRAConnectionError(f"Error fetching boards: {str(e)}")
+    
+    async def get_board_sprints(self, board_id: str) -> List[Dict[str, Any]]:
+        """
+        Get all sprints for a specific board
+        
+        Args:
+            board_id: JIRA board ID
+            
+        Returns:
+            List of sprint dictionaries
+            
+        Raises:
+            JIRAConnectionError: If request fails
+        """
+        try:
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                url = f"{self.base_url}/rest/agile/1.0/board/{board_id}/sprint"
+                logger.info(f"Fetching sprints for board {board_id} from: {url}")
+                
+                response = await client.get(url, headers=self.headers)
+                
+                if response.status_code == 200:
+                    data = response.json()
+                    sprints = data.get('values', [])
+                    logger.info(f"Retrieved {len(sprints)} sprints for board {board_id}")
+                    return sprints
+                else:
+                    logger.error(f"Failed to fetch sprints for board {board_id}: {response.status_code}")
+                    raise JIRAConnectionError(f"Failed to fetch sprints: {response.status_code}")
+                    
+        except httpx.TimeoutException:
+            logger.error(f"JIRA sprints fetch timeout for board {board_id}")
+            raise JIRAConnectionError("Timeout fetching sprints")
+        except httpx.RequestError as e:
+            logger.error(f"JIRA sprints fetch error: {e}")
+            raise JIRAConnectionError(f"Error fetching sprints: {str(e)}")
+    
+    async def get_project_versions(self, project_key: str) -> List[Dict[str, Any]]:
+        """
+        Get all versions for a specific project
+        
+        Args:
+            project_key: JIRA project key
+            
+        Returns:
+            List of version dictionaries
+            
+        Raises:
+            JIRAConnectionError: If request fails
+        """
+        try:
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                url = f"{self.base_url}/rest/api/2/project/{project_key}/versions"
+                logger.info(f"Fetching versions for project {project_key} from: {url}")
+                
+                response = await client.get(url, headers=self.headers)
+                
+                if response.status_code == 200:
+                    versions = response.json()
+                    logger.info(f"Retrieved {len(versions)} versions for project {project_key}")
+                    return versions
+                else:
+                    logger.error(f"Failed to fetch versions for project {project_key}: {response.status_code}")
+                    raise JIRAConnectionError(f"Failed to fetch versions: {response.status_code}")
+                    
+        except httpx.TimeoutException:
+            logger.error(f"JIRA versions fetch timeout for project {project_key}")
+            raise JIRAConnectionError("Timeout fetching versions")
+        except httpx.RequestError as e:
+            logger.error(f"JIRA versions fetch error: {e}")
+            raise JIRAConnectionError(f"Error fetching versions: {str(e)}")
+    
+    async def search_all_issues_advanced(self, jql: str, fields: List[str], max_per_page: int = 100) -> List[Dict[str, Any]]:
+        """
+        Search all JIRA issues using JQL with advanced field selection and pagination
+        
+        Args:
+            jql: JQL query string
+            fields: List of field names to retrieve
+            max_per_page: Maximum results per page
+            
+        Returns:
+            List of all matching issues
+            
+        Raises:
+            JIRAConnectionError: If request fails
+        """
+        all_issues = []
+        start_at = 0
+        
+        while True:
+            try:
+                async with httpx.AsyncClient(timeout=120.0) as client:
+                    url = f"{self.base_url}/rest/api/3/search"
+                    
+                    payload = {
+                        "jql": jql,
+                        "startAt": start_at,
+                        "maxResults": max_per_page,
+                        "fields": fields
+                    }
+                    
+                    logger.info(f"Searching issues: {jql} (start: {start_at}, max: {max_per_page})")
+                    
+                    response = await client.post(url, headers=self.headers, json=payload)
+                    
+                    if response.status_code == 200:
+                        data = response.json()
+                        issues = data.get('issues', [])
+                        all_issues.extend(issues)
+                        
+                        total = data.get('total', 0)
+                        logger.info(f"Retrieved {len(issues)} issues (total: {total}, fetched: {len(all_issues)})")
+                        
+                        # Check if we've got all issues
+                        if start_at + len(issues) >= total or len(issues) < max_per_page:
+                            break
+                            
+                        start_at += max_per_page
+                    else:
+                        logger.error(f"Failed to search issues: {response.status_code}")
+                        raise JIRAConnectionError(f"Failed to search issues: {response.status_code}")
+                        
+            except httpx.TimeoutException:
+                logger.error("JIRA issue search timeout")
+                raise JIRAConnectionError("Timeout searching issues")
+            except httpx.RequestError as e:
+                logger.error(f"JIRA issue search error: {e}")
+                raise JIRAConnectionError(f"Error searching issues: {str(e)}")
+        
+        logger.info(f"Completed advanced issue search: {len(all_issues)} total issues")
+        return all_issues

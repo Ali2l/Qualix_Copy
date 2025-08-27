@@ -82,7 +82,7 @@ class MongoDBLLMService:
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail="Either 'user_story_id' or 'story' must be provided",
                     )
-                user_story = await db.user_stories.find_one({"_id": user_story_id})
+                user_story = await db.raw_all_issues.find_one({"_id": user_story_id})
 
             if not user_story:
                 raise HTTPException(
