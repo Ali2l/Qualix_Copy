@@ -1296,607 +1296,752 @@ const DevToolsPage: React.FC = () => {
             {tool.enabled && (
               <>
                 {toolId === 'jira' ? (
-                  <div>
-                    {/* Connection Status Indicator */}
+                  <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+                    {/* Minimal Status Indicator */}
                     {tool.status === 'connected' && (
-                      <Alert
-                        message="Integration Active"
-                        description="Your JIRA integration is working."
-                        type="success"
-                        showIcon
-                        style={{ marginBottom: '12px', fontSize: '11px' }}
-                      />
+                      <div style={{ 
+                        padding: '4px 8px', 
+                        backgroundColor: '#f6ffed', 
+                        border: '1px solid #b7eb8f', 
+                        borderRadius: '4px', 
+                        marginBottom: '8px',
+                        fontSize: '12px',
+                        color: '#52c41a',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}>
+                        ✓ Connected
+                      </div>
                     )}
                     {tool.status === 'error' && (
-                      <Alert
-                        message="Connection Error"
-                        description="Check your credentials."
-                        type="error"
-                        showIcon
-                        style={{ marginBottom: '12px', fontSize: '11px' }}
-                      />
+                      <div style={{ 
+                        padding: '4px 8px', 
+                        backgroundColor: '#fff2f0', 
+                        border: '1px solid #ffccc7', 
+                        borderRadius: '4px', 
+                        marginBottom: '8px',
+                        fontSize: '12px',
+                        color: '#ff4d4f',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}>
+                        ✗ Error
+                      </div>
                     )}
                     
-                    <Form form={jiraForm} layout="vertical" size="small">
+                    <Form form={jiraForm} layout="vertical" style={{ flex: 1 }}>
                       <Form.Item 
-                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>Email</span>}
-                        name="email"
-                        rules={[{ required: true, type: 'email', message: 'Please enter a valid email' }]}
-                        style={{ marginBottom: '12px' }}
+                        label={<span style={{fontSize: '14px', fontWeight: '500'}}>Base URL</span>}
+                        name="baseUrl"
+                        rules={[{ required: true, message: 'Please enter your Jira base URL' }]}
+                        style={{ marginBottom: '16px' }}
                       >
                         <Input
-                          size="small"
+                          placeholder="https://yourcompany.atlassian.net"
+                        />
+                      </Form.Item>
+                      
+                      <Form.Item 
+                        label={<span style={{fontSize: '14px', fontWeight: '500'}}>Email</span>}
+                        name="email"
+                        rules={[{ required: true, type: 'email', message: 'Please enter a valid email' }]}
+                        style={{ marginBottom: '16px' }}
+                      >
+                        <Input
                           placeholder="your-email@company.com"
                         />
                       </Form.Item>
                       
                       <Form.Item 
-                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>API Token</span>}
+                        label={<span style={{fontSize: '14px', fontWeight: '500'}}>API Token</span>}
                         name="apiKey"
-                        rules={[{ required: !hasExistingJiraToken, message: 'Please enter your JIRA API token' }]}
-                        help={<span style={{fontSize: '10px'}}>{hasExistingJiraToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your JIRA API token"}</span>}
-                        style={{ marginBottom: '12px' }}
+                        rules={[{ required: true, message: 'Please enter your Jira API token' }]}
+                        help={<span style={{fontSize: '12px'}}>{hasExistingJiraToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your Jira API token"}</span>}
+                        style={{ marginBottom: '16px' }}
                       >
                         <Input.Password
-                          size="small"
-                          placeholder={hasExistingJiraToken ? "Enter new token to update existing" : "Enter JIRA API token"}
+                          placeholder={hasExistingJiraToken ? "Enter new token to update existing" : "Enter Jira API token"}
                         />
                       </Form.Item>
-                      
-                      <Form.Item 
-                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>Base URL</span>}
-                        name="baseUrl"
-                        rules={[{ required: true, message: 'Please enter your JIRA base URL' }]}
-                        style={{ marginBottom: '12px' }}
-                      >
-                        <Input
-                          size="small"
-                          placeholder="https://yourcompany.atlassian.net"
-                        />
-                      </Form.Item>
-                      
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '16px' }}>
-                        <div style={{ display: 'flex', gap: '8px' }}>
-                          <Button 
-                            type="primary" 
-                            size="small"
-                            loading={loading[toolId]}
-                            onClick={() => testConnection(toolId)}
-                            style={{ flex: 1, fontSize: '11px' }}
-                          >
-                            Test Connection
-                          </Button>
-                          <Button
-                            size="small"
-                            loading={loading[toolId]}
-                            onClick={() => saveConfiguration(toolId)}
-                            disabled={tool.status !== 'connected'}
-                            style={{ flex: 1, fontSize: '11px' }}
-                          >
-                            Save Config
-                          </Button>
-                        </div>
-                        {tool.status === 'connected' && tool.enabled && (
-                          <Button
-                            size="small"
-                            icon={<SyncOutlined />}
-                            onClick={() => handleSyncStart('jira')}
-                            block
-                            style={{ 
-                              backgroundColor: '#f6ffed', 
-                              borderColor: '#b7eb8f',
-                              color: '#52c41a',
-                              fontSize: '11px'
-                            }}
-                          >
-                            Sync Information
-                          </Button>
-                        )}
-                      </div>
                     </Form>
+                      
+                    <div style={{ 
+                      marginTop: 'auto', 
+                      paddingTop: '16px',
+                      borderTop: '1px solid #f0f0f0',
+                      display: 'flex', 
+                      flexDirection: 'column', 
+                      gap: '10px'
+                    }}>
+                      <div style={{ display: 'flex', gap: '10px' }}>
+                        <Button 
+                          type="primary" 
+                          loading={loading[toolId]}
+                          onClick={() => testConnection(toolId)}
+                          style={{ flex: 1, fontSize: '13px' }}
+                        >
+                          Test Connection
+                        </Button>
+                        <Button
+                          loading={loading[toolId]}
+                          onClick={() => saveConfiguration(toolId)}
+                          disabled={tool.status !== 'connected'}
+                          style={{ flex: 1, fontSize: '13px' }}
+                        >
+                          Save Config
+                        </Button>
+                      </div>
+                      {tool.status === 'connected' && tool.enabled && (
+                        <Button
+                          icon={<SyncOutlined />}
+                          onClick={() => handleSyncStart('jira')}
+                          block
+                          style={{ 
+                            backgroundColor: '#f6ffed', 
+                            borderColor: '#b7eb8f',
+                            color: '#52c41a',
+                            fontSize: '13px'
+                          }}
+                        >
+                          Sync Information
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 ) : toolId === 'gitlab' ? (
-                  <div>
-                    {/* Connection Status Indicator */}
+                  <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+                    {/* Minimal Status Indicator */}
                     {tool.status === 'connected' && (
-                      <Alert
-                        message="Integration Active"
-                        description="Your GitLab integration is working."
-                        type="success"
-                        showIcon
-                        style={{ marginBottom: '12px', fontSize: '11px' }}
-                      />
+                      <div style={{ 
+                        padding: '4px 8px', 
+                        backgroundColor: '#f6ffed', 
+                        border: '1px solid #b7eb8f', 
+                        borderRadius: '4px', 
+                        marginBottom: '8px',
+                        fontSize: '12px',
+                        color: '#52c41a',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}>
+                        ✓ Connected
+                      </div>
                     )}
                     {tool.status === 'error' && (
-                      <Alert
-                        message="Connection Error"
-                        description="Check your credentials."
-                        type="error"
-                        showIcon
-                        style={{ marginBottom: '12px', fontSize: '11px' }}
-                      />
+                      <div style={{ 
+                        padding: '4px 8px', 
+                        backgroundColor: '#fff2f0', 
+                        border: '1px solid #ffccc7', 
+                        borderRadius: '4px', 
+                        marginBottom: '8px',
+                        fontSize: '12px',
+                        color: '#ff4d4f',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}>
+                        ✗ Error
+                      </div>
                     )}
                     
-                    <Form form={gitlabForm} layout="vertical" size="small">
+                    <Form form={gitlabForm} layout="vertical" style={{ flex: 1 }}>
                       <Form.Item 
-                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>API Token</span>}
-                        name="apiKey"
-                        rules={[{ required: !hasExistingGitLabToken, message: 'Please enter your GitLab API token' }]}
-                        help={<span style={{fontSize: '10px'}}>{hasExistingGitLabToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your GitLab API token"}</span>}
-                        style={{ marginBottom: '12px' }}
-                      >
-                        <Input.Password
-                          size="small"
-                          placeholder={hasExistingGitLabToken ? "Enter new token to update existing" : "Enter GitLab API token"}
-                        />
-                      </Form.Item>
-                      
-                      <Form.Item 
-                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>Base URL</span>}
+                        label={<span style={{fontSize: '14px', fontWeight: '500'}}>Base URL</span>}
                         name="baseUrl"
                         rules={[{ required: true, message: 'Please enter your GitLab base URL' }]}
-                        style={{ marginBottom: '12px' }}
+                        style={{ marginBottom: '16px' }}
                       >
                         <Input
-                          size="small"
                           placeholder="https://gitlab.com"
                         />
                       </Form.Item>
                       
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '16px' }}>
-                        <div style={{ display: 'flex', gap: '8px' }}>
-                          <Button 
-                            type="primary" 
-                            size="small"
-                            loading={loading[toolId]}
-                            onClick={() => testConnection(toolId)}
-                            style={{ flex: 1, fontSize: '11px' }}
-                          >
-                            Test Connection
-                          </Button>
-                          <Button
-                            size="small"
-                            loading={loading[toolId]}
-                            onClick={() => saveConfiguration(toolId)}
-                            disabled={tool.status !== 'connected'}
-                            style={{ flex: 1, fontSize: '11px' }}
-                          >
-                            Save Config
-                          </Button>
-                        </div>
-                        {tool.status === 'connected' && tool.enabled && (
-                          <Button
-                            size="small"
-                            icon={<SyncOutlined />}
-                            onClick={() => handleSyncStart('gitlab')}
-                            block
-                            style={{ 
-                              backgroundColor: '#f6ffed', 
-                              borderColor: '#b7eb8f',
-                              color: '#52c41a',
-                              fontSize: '11px'
-                            }}
-                          >
-                            Sync Information
-                          </Button>
-                        )}
-                      </div>
-                    </Form>
-                  </div>
-                ) : toolId === 'asana' ? (
-                  <div>
-                    {/* Connection Status Indicator */}
-                    {tool.status === 'connected' && (
-                      <Alert
-                        message="Integration Active"
-                        description="Your Asana integration is working."
-                        type="success"
-                        showIcon
-                        style={{ marginBottom: '12px', fontSize: '11px' }}
-                      />
-                    )}
-                    {tool.status === 'error' && (
-                      <Alert
-                        message="Connection Error"
-                        description="Check your credentials."
-                        type="error"
-                        showIcon
-                        style={{ marginBottom: '12px', fontSize: '11px' }}
-                      />
-                    )}
-                    
-                    <Form form={asanaForm} layout="vertical" size="small">
                       <Form.Item 
-                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>API Token</span>}
+                        label={<span style={{fontSize: '14px', fontWeight: '500'}}>API Token</span>}
                         name="apiKey"
-                        rules={[{ required: !hasExistingAsanaToken, message: 'Please enter your Asana API token' }]}
-                        help={<span style={{fontSize: '10px'}}>{hasExistingAsanaToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your Asana Personal Access Token"}</span>}
-                        style={{ marginBottom: '12px' }}
+                        rules={[{ required: true, message: 'Please enter your GitLab API token' }]}
+                        help={<span style={{fontSize: '12px'}}>{hasExistingGitLabToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your GitLab API token"}</span>}
+                        style={{ marginBottom: '16px' }}
                       >
                         <Input.Password
-                          size="small"
-                          placeholder={hasExistingAsanaToken ? "Enter new token to update existing" : "Enter Asana API token"}
+                          placeholder={hasExistingGitLabToken ? "Enter new token to update existing" : "Enter GitLab API token"}
                         />
                       </Form.Item>
+                    </Form>
                       
+                    <div style={{ 
+                      marginTop: 'auto', 
+                      paddingTop: '16px',
+                      borderTop: '1px solid #f0f0f0',
+                      display: 'flex', 
+                      flexDirection: 'column', 
+                      gap: '10px'
+                    }}>
+                      <div style={{ display: 'flex', gap: '10px' }}>
+                        <Button 
+                          type="primary" 
+                          loading={loading[toolId]}
+                          onClick={() => testConnection(toolId)}
+                          style={{ flex: 1, fontSize: '13px' }}
+                        >
+                          Test Connection
+                        </Button>
+                        <Button
+                          loading={loading[toolId]}
+                          onClick={() => saveConfiguration(toolId)}
+                          disabled={tool.status !== 'connected'}
+                          style={{ flex: 1, fontSize: '13px' }}
+                        >
+                          Save Config
+                        </Button>
+                      </div>
+                      {tool.status === 'connected' && tool.enabled && (
+                        <Button
+                          icon={<SyncOutlined />}
+                          onClick={() => handleSyncStart('gitlab')}
+                          block
+                          style={{ 
+                            backgroundColor: '#f6ffed', 
+                            borderColor: '#b7eb8f',
+                            color: '#52c41a',
+                            fontSize: '13px'
+                          }}
+                        >
+                          Sync Information
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ) : toolId === 'asana' ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+                    {/* Minimal Status Indicator */}
+                    {tool.status === 'connected' && (
+                      <div style={{ 
+                        padding: '4px 8px', 
+                        backgroundColor: '#f6ffed', 
+                        border: '1px solid #b7eb8f', 
+                        borderRadius: '4px', 
+                        marginBottom: '8px',
+                        fontSize: '12px',
+                        color: '#52c41a',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}>
+                        ✓ Connected
+                      </div>
+                    )}
+                    {tool.status === 'error' && (
+                      <div style={{ 
+                        padding: '4px 8px', 
+                        backgroundColor: '#fff2f0', 
+                        border: '1px solid #ffccc7', 
+                        borderRadius: '4px', 
+                        marginBottom: '8px',
+                        fontSize: '12px',
+                        color: '#ff4d4f',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}>
+                        ✗ Error
+                      </div>
+                    )}
+                    
+                    <Form form={asanaForm} layout="vertical" style={{ flex: 1 }}>
                       <Form.Item 
-                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>Base URL</span>}
+                        label={<span style={{fontSize: '14px', fontWeight: '500'}}>Base URL</span>}
                         name="baseUrl"
                         rules={[{ required: true, message: 'Please enter your Asana base URL' }]}
-                        style={{ marginBottom: '12px' }}
+                        style={{ marginBottom: '16px' }}
                       >
                         <Input
-                          size="small"
                           placeholder="https://app.asana.com"
                         />
                       </Form.Item>
                       
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '16px' }}>
-                        <div style={{ display: 'flex', gap: '8px' }}>
-                          <Button 
-                            type="primary" 
-                            size="small"
-                            loading={loading[toolId]}
-                            onClick={() => testConnection(toolId)}
-                            style={{ flex: 1, fontSize: '11px' }}
-                          >
-                            Test Connection
-                          </Button>
-                          <Button
-                            size="small"
-                            loading={loading[toolId]}
-                            onClick={() => saveConfiguration(toolId)}
-                            disabled={tool.status !== 'connected'}
-                            style={{ flex: 1, fontSize: '11px' }}
-                          >
-                            Save Config
-                          </Button>
-                        </div>
-                        {tool.status === 'connected' && tool.enabled && (
-                          <Button
-                            size="small"
-                            icon={<SyncOutlined />}
-                            onClick={() => handleSyncStart('asana')}
-                            block
-                            style={{ 
-                              backgroundColor: '#f6ffed', 
-                              borderColor: '#b7eb8f',
-                              color: '#52c41a',
-                              fontSize: '11px'
-                            }}
-                          >
-                            Sync Information
-                          </Button>
-                        )}
-                      </div>
-                    </Form>
-                  </div>
-                ) : toolId === 'notion' ? (
-                  <div>
-                    {/* Connection Status Indicator */}
-                    {tool.status === 'connected' && (
-                      <Alert
-                        message="Integration Active"
-                        description="Your Notion integration is working."
-                        type="success"
-                        showIcon
-                        style={{ marginBottom: '12px', fontSize: '11px' }}
-                      />
-                    )}
-                    {tool.status === 'error' && (
-                      <Alert
-                        message="Connection Error"
-                        description="Check your credentials."
-                        type="error"
-                        showIcon
-                        style={{ marginBottom: '12px', fontSize: '11px' }}
-                      />
-                    )}
-                    
-                    <Form form={notionForm} layout="vertical" size="small">
                       <Form.Item 
-                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>API Token</span>}
+                        label={<span style={{fontSize: '14px', fontWeight: '500'}}>API Token</span>}
                         name="apiKey"
-                        rules={[{ required: !hasExistingNotionToken, message: 'Please enter your Notion API token' }]}
-                        help={<span style={{fontSize: '10px'}}>{hasExistingNotionToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your Notion Internal Integration Token"}</span>}
-                        style={{ marginBottom: '12px' }}
+                        rules={[{ required: true, message: 'Please enter your Asana API token' }]}
+                        help={<span style={{fontSize: '12px'}}>{hasExistingAsanaToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your Asana API token"}</span>}
+                        style={{ marginBottom: '16px' }}
                       >
                         <Input.Password
-                          size="small"
-                          placeholder={hasExistingNotionToken ? "Enter new token to update existing" : "Enter Notion API token"}
+                          placeholder={hasExistingAsanaToken ? "Enter new token to update existing" : "Enter Asana API token"}
                         />
                       </Form.Item>
+                    </Form>
                       
+                    <div style={{ 
+                      marginTop: 'auto', 
+                      paddingTop: '16px',
+                      borderTop: '1px solid #f0f0f0',
+                      display: 'flex', 
+                      flexDirection: 'column', 
+                      gap: '10px'
+                    }}>
+                      <div style={{ display: 'flex', gap: '10px' }}>
+                        <Button 
+                          type="primary" 
+                          loading={loading[toolId]}
+                          onClick={() => testConnection(toolId)}
+                          style={{ flex: 1, fontSize: '13px' }}
+                        >
+                          Test Connection
+                        </Button>
+                        <Button
+                          loading={loading[toolId]}
+                          onClick={() => saveConfiguration(toolId)}
+                          disabled={tool.status !== 'connected'}
+                          style={{ flex: 1, fontSize: '13px' }}
+                        >
+                          Save Config
+                        </Button>
+                      </div>
+                      {tool.status === 'connected' && tool.enabled && (
+                        <Button
+                          icon={<SyncOutlined />}
+                          onClick={() => handleSyncStart('asana')}
+                          block
+                          style={{ 
+                            backgroundColor: '#f6ffed', 
+                            borderColor: '#b7eb8f',
+                            color: '#52c41a',
+                            fontSize: '13px'
+                          }}
+                        >
+                          Sync Information
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ) : toolId === 'notion' ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+                    {/* Minimal Status Indicator */}
+                    {tool.status === 'connected' && (
+                      <div style={{ 
+                        padding: '4px 8px', 
+                        backgroundColor: '#f6ffed', 
+                        border: '1px solid #b7eb8f', 
+                        borderRadius: '4px', 
+                        marginBottom: '8px',
+                        fontSize: '12px',
+                        color: '#52c41a',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}>
+                        ✓ Connected
+                      </div>
+                    )}
+                    {tool.status === 'error' && (
+                      <div style={{ 
+                        padding: '4px 8px', 
+                        backgroundColor: '#fff2f0', 
+                        border: '1px solid #ffccc7', 
+                        borderRadius: '4px', 
+                        marginBottom: '8px',
+                        fontSize: '12px',
+                        color: '#ff4d4f',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}>
+                        ✗ Error
+                      </div>
+                    )}
+                    
+                    <Form form={notionForm} layout="vertical" style={{ flex: 1 }}>
                       <Form.Item 
-                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>Base URL</span>}
+                        label={<span style={{fontSize: '14px', fontWeight: '500'}}>Base URL</span>}
                         name="baseUrl"
                         rules={[{ required: true, message: 'Please enter your Notion base URL' }]}
-                        style={{ marginBottom: '12px' }}
+                        style={{ marginBottom: '16px' }}
                       >
                         <Input
-                          size="small"
                           placeholder="https://api.notion.com"
                         />
                       </Form.Item>
                       
-                      <Form.Item label={<span style={{fontSize: '12px', fontWeight: '500'}}>Notion Version</span>} style={{ marginBottom: '12px' }}>
+                      <Form.Item label={<span style={{fontSize: '14px', fontWeight: '500'}}>Notion Version</span>} style={{ marginBottom: '16px' }}>
                         <Input
-                          size="small"
                           value="2022-06-28"
                           disabled={true}
-                          style={{ backgroundColor: '#f5f5f5', fontSize: '11px' }}
+                          style={{ backgroundColor: '#f5f5f5', fontSize: '13px' }}
                         />
                       </Form.Item>
                       
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '16px' }}>
-                        <div style={{ display: 'flex', gap: '8px' }}>
-                          <Button 
-                            type="primary" 
-                            size="small"
-                            loading={loading[toolId]}
-                            onClick={() => testConnection(toolId)}
-                            style={{ flex: 1, fontSize: '11px' }}
-                          >
-                            Test Connection
-                          </Button>
-                          <Button
-                            size="small"
-                            loading={loading[toolId]}
-                            onClick={() => saveConfiguration(toolId)}
-                            disabled={tool.status !== 'connected'}
-                            style={{ flex: 1, fontSize: '11px' }}
-                          >
-                            Save Config
-                          </Button>
-                        </div>
-                        {tool.status === 'connected' && tool.enabled && (
-                          <Button
-                            size="small"
-                            icon={<SyncOutlined />}
-                            onClick={() => handleSyncStart('notion')}
-                            block
-                            style={{ 
-                              backgroundColor: '#f6ffed', 
-                              borderColor: '#b7eb8f',
-                              color: '#52c41a',
-                              fontSize: '11px'
-                            }}
-                          >
-                            Sync Information
-                          </Button>
-                        )}
-                      </div>
+                      <Form.Item 
+                        label={<span style={{fontSize: '14px', fontWeight: '500'}}>API Token</span>}
+                        name="apiKey"
+                        rules={[{ required: true, message: 'Please enter your Notion API token' }]}
+                        help={<span style={{fontSize: '12px'}}>{hasExistingNotionToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your Notion API token"}</span>}
+                        style={{ marginBottom: '16px' }}
+                      >
+                        <Input.Password
+                          placeholder={hasExistingNotionToken ? "Enter new token to update existing" : "Enter Notion API token"}
+                        />
+                      </Form.Item>
                     </Form>
+                      
+                    <div style={{ 
+                      marginTop: 'auto', 
+                      paddingTop: '16px',
+                      borderTop: '1px solid #f0f0f0',
+                      display: 'flex', 
+                      flexDirection: 'column', 
+                      gap: '10px'
+                    }}>
+                      <div style={{ display: 'flex', gap: '10px' }}>
+                        <Button 
+                          type="primary" 
+                          loading={loading[toolId]}
+                          onClick={() => testConnection(toolId)}
+                          style={{ flex: 1, fontSize: '13px' }}
+                        >
+                          Test Connection
+                        </Button>
+                        <Button
+                          loading={loading[toolId]}
+                          onClick={() => saveConfiguration(toolId)}
+                          disabled={tool.status !== 'connected'}
+                          style={{ flex: 1, fontSize: '13px' }}
+                        >
+                          Save Config
+                        </Button>
+                      </div>
+                      {tool.status === 'connected' && tool.enabled && (
+                        <Button
+                          icon={<SyncOutlined />}
+                          onClick={() => handleSyncStart('notion')}
+                          block
+                          style={{ 
+                            backgroundColor: '#f6ffed', 
+                            borderColor: '#b7eb8f',
+                            color: '#52c41a',
+                            fontSize: '13px'
+                          }}
+                        >
+                          Sync Information
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 ) : toolId === 'azuredevops' ? (
-                  <div>
-                    {/* Connection Status Indicator */}
+                  <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+                    {/* Minimal Status Indicator */}
                     {tool.status === 'connected' && (
-                      <Alert
-                        message="Integration Active"
-                        description="Your Azure DevOps integration is working."
-                        type="success"
-                        showIcon
-                        style={{ marginBottom: '12px', fontSize: '11px' }}
-                      />
+                      <div style={{ 
+                        padding: '4px 8px', 
+                        backgroundColor: '#f6ffed', 
+                        border: '1px solid #b7eb8f', 
+                        borderRadius: '4px', 
+                        marginBottom: '8px',
+                        fontSize: '12px',
+                        color: '#52c41a',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}>
+                        ✓ Connected
+                      </div>
                     )}
                     {tool.status === 'error' && (
-                      <Alert
-                        message="Connection Error"
-                        description="Check your credentials."
-                        type="error"
-                        showIcon
-                        style={{ marginBottom: '12px', fontSize: '11px' }}
-                      />
+                      <div style={{ 
+                        padding: '4px 8px', 
+                        backgroundColor: '#fff2f0', 
+                        border: '1px solid #ffccc7', 
+                        borderRadius: '4px', 
+                        marginBottom: '8px',
+                        fontSize: '12px',
+                        color: '#ff4d4f',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}>
+                        ✗ Error
+                      </div>
                     )}
                     
-                    <Form form={azureDevOpsForm} layout="vertical" size="small">
+                    <Form form={azureDevOpsForm} layout="vertical" style={{ flex: 1 }}>
                       <Form.Item 
-                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>Organization</span>}
+                        label={<span style={{fontSize: '14px', fontWeight: '500'}}>Organization</span>}
                         name="organization"
                         rules={[{ required: true, message: 'Please enter your Azure DevOps organization' }]}
-                        style={{ marginBottom: '12px' }}
+                        style={{ marginBottom: '16px' }}
                       >
                         <Input
-                          size="small"
                           placeholder="yourcompany"
                         />
                       </Form.Item>
                       
                       <Form.Item 
-                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>API Token</span>}
+                        label={<span style={{fontSize: '14px', fontWeight: '500'}}>API Token</span>}
                         name="apiKey"
-                        rules={[{ required: !hasExistingAzureDevOpsToken, message: 'Please enter your Azure DevOps token' }]}
-                        help={<span style={{fontSize: '10px'}}>{hasExistingAzureDevOpsToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your Azure DevOps Personal Access Token"}</span>}
-                        style={{ marginBottom: '12px' }}
+                        rules={[{ required: true, message: 'Please enter your Azure DevOps token' }]}
+                        help={<span style={{fontSize: '12px'}}>{hasExistingAzureDevOpsToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your Azure DevOps Personal Access Token"}</span>}
+                        style={{ marginBottom: '16px' }}
                       >
                         <Input.Password
-                          size="small"
                           placeholder={hasExistingAzureDevOpsToken ? "Enter new token to update existing" : "Enter Azure DevOps PAT"}
                         />
                       </Form.Item>
-                      
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '16px' }}>
-                        <div style={{ display: 'flex', gap: '8px' }}>
-                          <Button 
-                            type="primary" 
-                            size="small"
-                            loading={loading[toolId]}
-                            onClick={() => testConnection(toolId)}
-                            style={{ flex: 1, fontSize: '11px' }}
-                          >
-                            Test Connection
-                          </Button>
-                          <Button
-                            size="small"
-                            loading={loading[toolId]}
-                            onClick={() => saveConfiguration(toolId)}
-                            disabled={tool.status !== 'connected'}
-                            style={{ flex: 1, fontSize: '11px' }}
-                          >
-                            Save Config
-                          </Button>
-                        </div>
-                        {tool.status === 'connected' && tool.enabled && (
-                          <Button
-                            size="small"
-                            icon={<SyncOutlined />}
-                            onClick={() => handleSyncStart('azuredevops')}
-                            block
-                            style={{ 
-                              backgroundColor: '#f6ffed', 
-                              borderColor: '#b7eb8f',
-                              color: '#52c41a',
-                              fontSize: '11px'
-                            }}
-                          >
-                            Sync Information
-                          </Button>
-                        )}
-                      </div>
                     </Form>
+                      
+                    <div style={{ 
+                      marginTop: 'auto', 
+                      paddingTop: '16px',
+                      borderTop: '1px solid #f0f0f0',
+                      display: 'flex', 
+                      flexDirection: 'column', 
+                      gap: '10px'
+                    }}>
+                      <div style={{ display: 'flex', gap: '10px' }}>
+                        <Button 
+                          type="primary" 
+                          loading={loading[toolId]}
+                          onClick={() => testConnection(toolId)}
+                          style={{ flex: 1, fontSize: '13px' }}
+                        >
+                          Test Connection
+                        </Button>
+                        <Button
+                          loading={loading[toolId]}
+                          onClick={() => saveConfiguration(toolId)}
+                          disabled={tool.status !== 'connected'}
+                          style={{ flex: 1, fontSize: '13px' }}
+                        >
+                          Save Config
+                        </Button>
+                      </div>
+                      {tool.status === 'connected' && tool.enabled && (
+                        <Button
+                          icon={<SyncOutlined />}
+                          onClick={() => handleSyncStart('azuredevops')}
+                          block
+                          style={{ 
+                            backgroundColor: '#f6ffed', 
+                            borderColor: '#b7eb8f',
+                            color: '#52c41a',
+                            fontSize: '13px'
+                          }}
+                        >
+                          Sync Information
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 ) : toolId === 'github' ? (
-                  <div>
-                    {/* Connection Status Indicator */}
+                  <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+                    {/* Minimal Status Indicator */}
                     {tool.status === 'connected' && (
-                      <Alert
-                        message="Integration Active"
-                        description="Your GitHub integration is working."
-                        type="success"
-                        showIcon
-                        style={{ marginBottom: '12px', fontSize: '11px' }}
-                      />
+                      <div style={{ 
+                        padding: '4px 8px', 
+                        backgroundColor: '#f6ffed', 
+                        border: '1px solid #b7eb8f', 
+                        borderRadius: '4px', 
+                        marginBottom: '8px',
+                        fontSize: '12px',
+                        color: '#52c41a',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}>
+                        ✓ Connected
+                      </div>
                     )}
                     {tool.status === 'error' && (
-                      <Alert
-                        message="Connection Error"
-                        description="Check your credentials."
-                        type="error"
-                        showIcon
-                        style={{ marginBottom: '12px', fontSize: '11px' }}
-                      />
+                      <div style={{ 
+                        padding: '4px 8px', 
+                        backgroundColor: '#fff2f0', 
+                        border: '1px solid #ffccc7', 
+                        borderRadius: '4px', 
+                        marginBottom: '8px',
+                        fontSize: '12px',
+                        color: '#ff4d4f',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}>
+                        ✗ Error
+                      </div>
                     )}
                     
-                    <Form form={githubForm} layout="vertical" size="small">
+                    <Form form={githubForm} layout="vertical" style={{ flex: 1 }}>
                       <Form.Item 
-                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>Base URL</span>}
+                        label={<span style={{fontSize: '14px', fontWeight: '500'}}>Base URL</span>}
                         name="baseUrl"
                         rules={[{ required: true, message: 'Please enter your GitHub base URL' }]}
-                        style={{ marginBottom: '12px' }}
+                        style={{ marginBottom: '16px' }}
                       >
                         <Input
-                          size="small"
                           placeholder="https://api.github.com"
                         />
                       </Form.Item>
                       
                       <Form.Item 
-                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>API Token</span>}
+                        label={<span style={{fontSize: '14px', fontWeight: '500'}}>API Token</span>}
                         name="apiKey"
-                        rules={[{ required: !hasExistingGitHubToken, message: 'Please enter your GitHub token' }]}
-                        help={<span style={{fontSize: '10px'}}>{hasExistingGitHubToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your GitHub Personal Access Token"}</span>}
-                        style={{ marginBottom: '12px' }}
+                        rules={[{ required: true, message: 'Please enter your GitHub token' }]}
+                        help={<span style={{fontSize: '12px'}}>{hasExistingGitHubToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your GitHub Personal Access Token"}</span>}
+                        style={{ marginBottom: '16px' }}
                       >
                         <Input.Password
-                          size="small"
                           placeholder={hasExistingGitHubToken ? "Enter new token to update existing" : "Enter GitHub Token"}
                         />
                       </Form.Item>
-                      
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '16px' }}>
-                        <div style={{ display: 'flex', gap: '8px' }}>
-                          <Button 
-                            type="primary" 
-                            size="small"
-                            loading={loading[toolId]}
-                            onClick={() => testConnection(toolId)}
-                            style={{ flex: 1, fontSize: '11px' }}
-                          >
-                            Test Connection
-                          </Button>
-                          <Button
-                            size="small"
-                            loading={loading[toolId]}
-                            onClick={() => saveConfiguration(toolId)}
-                            disabled={tool.status !== 'connected'}
-                            style={{ flex: 1, fontSize: '11px' }}
-                          >
-                            Save Config
-                          </Button>
-                        </div>
-                        {tool.status === 'connected' && tool.enabled && (
-                          <Button
-                            size="small"
-                            icon={<SyncOutlined />}
-                            onClick={() => handleSyncStart('github')}
-                            block
-                            style={{ 
-                              backgroundColor: '#f6ffed', 
-                              borderColor: '#b7eb8f',
-                              color: '#52c41a',
-                              fontSize: '11px'
-                            }}
-                          >
-                            Sync Information
-                          </Button>
-                        )}
-                      </div>
                     </Form>
-                  </div>
-                ) : (
-                  <Form layout="vertical" size="small">
-                    <Form.Item label={<span style={{fontSize: '12px', fontWeight: '500'}}>API Token</span>} required style={{ marginBottom: '12px' }}>
-                      <Input.Password
-                        size="small"
-                        placeholder="Enter API token"
-                        value={tool.apiKey}
-                        onChange={(e) => handleToolUpdate(toolId, { apiKey: e.target.value })}
-                      />
-                    </Form.Item>
-                    
-                    {tool.baseUrl !== undefined && (
-                      <Form.Item label={<span style={{fontSize: '12px', fontWeight: '500'}}>Base URL</span>} style={{ marginBottom: '12px' }}>
-                        <Input
-                          size="small"
-                          placeholder="Enter base URL"
-                          value={tool.baseUrl}
-                          onChange={(e) => handleToolUpdate(toolId, { baseUrl: e.target.value })}
-                        />
-                      </Form.Item>
-                    )}
-                    
-                    {tool.organization !== undefined && (
-                      <Form.Item label={<span style={{fontSize: '12px', fontWeight: '500'}}>Organization/Workspace</span>} style={{ marginBottom: '12px' }}>
-                        <Input
-                          size="small"
-                          placeholder="Enter organization name"
-                          value={tool.organization}
-                          onChange={(e) => handleToolUpdate(toolId, { organization: e.target.value })}
-                        />
-                      </Form.Item>
-                    )}
-                    
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '16px' }}>
-                      <div style={{ display: 'flex', gap: '8px' }}>
+                      
+                    <div style={{ 
+                      marginTop: 'auto', 
+                      paddingTop: '16px',
+                      borderTop: '1px solid #f0f0f0',
+                      display: 'flex', 
+                      flexDirection: 'column', 
+                      gap: '10px'
+                    }}>
+                      <div style={{ display: 'flex', gap: '10px' }}>
                         <Button 
                           type="primary" 
-                          size="small"
                           loading={loading[toolId]}
                           onClick={() => testConnection(toolId)}
-                          style={{ flex: 1, fontSize: '11px' }}
+                          style={{ flex: 1, fontSize: '13px' }}
                         >
                           Test Connection
                         </Button>
                         <Button
-                          size="small"
-                          style={{ flex: 1, fontSize: '11px' }}
+                          loading={loading[toolId]}
+                          onClick={() => saveConfiguration(toolId)}
+                          disabled={tool.status !== 'connected'}
+                          style={{ flex: 1, fontSize: '13px' }}
+                        >
+                          Save Config
+                        </Button>
+                      </div>
+                      {tool.status === 'connected' && tool.enabled && (
+                        <Button
+                          icon={<SyncOutlined />}
+                          onClick={() => handleSyncStart('github')}
+                          block
+                          style={{ 
+                            backgroundColor: '#f6ffed', 
+                            borderColor: '#b7eb8f',
+                            color: '#52c41a',
+                            fontSize: '13px'
+                          }}
+                        >
+                          Sync Information
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+                    {/* Minimal Status Indicator */}
+                    {tool.status === 'connected' && (
+                      <div style={{ 
+                        padding: '4px 8px', 
+                        backgroundColor: '#f6ffed', 
+                        border: '1px solid #b7eb8f', 
+                        borderRadius: '4px', 
+                        marginBottom: '8px',
+                        fontSize: '12px',
+                        color: '#52c41a',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}>
+                        ✓ Connected
+                      </div>
+                    )}
+                    {tool.status === 'error' && (
+                      <div style={{ 
+                        padding: '4px 8px', 
+                        backgroundColor: '#fff2f0', 
+                        border: '1px solid #ffccc7', 
+                        borderRadius: '4px', 
+                        marginBottom: '8px',
+                        fontSize: '12px',
+                        color: '#ff4d4f',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}>
+                        ✗ Error
+                      </div>
+                    )}
+                    
+                    <Form layout="vertical" style={{ flex: 1 }}>
+                      {tool.baseUrl !== undefined && (
+                        <Form.Item 
+                          label={<span style={{fontSize: '14px', fontWeight: '500'}}>Base URL</span>} 
+                          required 
+                          style={{ marginBottom: '16px' }}
+                        >
+                          <Input
+                            placeholder="Enter base URL"
+                            value={tool.baseUrl}
+                            onChange={(e) => handleToolUpdate(toolId, { baseUrl: e.target.value })}
+                          />
+                        </Form.Item>
+                      )}
+                      
+                      {tool.organization !== undefined && (
+                        <Form.Item 
+                          label={<span style={{fontSize: '14px', fontWeight: '500'}}>Organization/Workspace</span>} 
+                          required 
+                          style={{ marginBottom: '16px' }}
+                        >
+                          <Input
+                            placeholder="Enter organization name"
+                            value={tool.organization}
+                            onChange={(e) => handleToolUpdate(toolId, { organization: e.target.value })}
+                          />
+                        </Form.Item>
+                      )}
+                      
+                      <Form.Item 
+                        label={<span style={{fontSize: '14px', fontWeight: '500'}}>API Token</span>} 
+                        required 
+                        help={<span style={{fontSize: '12px'}}>Enter your API token for this integration</span>}
+                        style={{ marginBottom: '16px' }}
+                      >
+                        <Input.Password
+                          placeholder="Enter API token"
+                          value={tool.apiKey}
+                          onChange={(e) => handleToolUpdate(toolId, { apiKey: e.target.value })}
+                        />
+                      </Form.Item>
+                    </Form>
+                    
+                    <div style={{ 
+                      marginTop: 'auto', 
+                      paddingTop: '16px',
+                      borderTop: '1px solid #f0f0f0',
+                      display: 'flex', 
+                      flexDirection: 'column', 
+                      gap: '10px'
+                    }}>
+                      <div style={{ display: 'flex', gap: '10px' }}>
+                        <Button 
+                          type="primary" 
+                          loading={loading[toolId]}
+                          onClick={() => testConnection(toolId)}
+                          style={{ flex: 1, fontSize: '13px' }}
+                        >
+                          Test Connection
+                        </Button>
+                        <Button
+                          style={{ flex: 1, fontSize: '13px' }}
                         >
                           Save Config
                         </Button>
                       </div>
                     </div>
-                  </Form>
+                  </div>
                 )}
               </>
             )}
