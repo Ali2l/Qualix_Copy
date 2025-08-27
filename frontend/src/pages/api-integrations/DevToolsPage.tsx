@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Card, Form, Input, Button, Switch, Alert, Space, Typography, Tag, message, Modal, Progress, List } from 'antd';
 import { GithubOutlined, BugOutlined, BranchesOutlined, CalendarOutlined, BookOutlined, SettingOutlined, SyncOutlined, CheckCircleOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
 import { jiraService, JIRAConfigRequest, JIRAComprehensiveSyncResults } from '../../services/jiraService';
+import { gitlabService, GitLabConfigRequest, GitLabComprehensiveSyncResults } from '../../services/gitlabService';
 
 const { Title, Text } = Typography;
 
@@ -62,9 +63,13 @@ const DevToolsPage: React.FC = () => {
 
   const [loading, setLoading] = useState<Record<string, boolean>>({});
   const [jiraForm] = Form.useForm();
+  const [gitlabForm] = Form.useForm();
   const [hasExistingJiraToken, setHasExistingJiraToken] = useState(false);
+  const [hasExistingGitLabToken, setHasExistingGitLabToken] = useState(false);
   const [currentJiraToken, setCurrentJiraToken] = useState<string>('');
+  const [currentGitLabToken, setCurrentGitLabToken] = useState<string>('');
   const [syncModalVisible, setSyncModalVisible] = useState(false);
+  const [activeSyncTool, setActiveSyncTool] = useState<string>('');
   const [syncProgress, setSyncProgress] = useState({
     isRunning: false,
     currentPhase: '',
@@ -76,20 +81,21 @@ const DevToolsPage: React.FC = () => {
   });
 
   // Type guard to check if results are comprehensive sync results
-  const isComprehensiveSyncResults = (results: any): results is JIRAComprehensiveSyncResults => {
+  const isComprehensiveSyncResults = (results: any): results is JIRAComprehensiveSyncResults | GitLabComprehensiveSyncResults => {
     return results && typeof results === 'object' && 
            'phases_completed' in results && 
            'overall_status' in results;
   };
 
-  // Load existing JIRA configuration on component mount
+  // Load existing configurations on component mount
   useEffect(() => {
-    const loadJiraConfig = async () => {
+    const loadConfigs = async () => {
+      // Load JIRA config
       try {
-        const result = await jiraService.getConfig();
-        if (result.success && result.config) {
-          const isEnabled = result.config?.enabled || false;
-          const hasToken = result.config?.has_token || false;
+        const jiraResult = await jiraService.getConfig();
+        if (jiraResult.success && jiraResult.config) {
+          const isEnabled = jiraResult.config?.enabled || false;
+          const hasToken = jiraResult.config?.has_token || false;
           
           setHasExistingJiraToken(hasToken);
           
@@ -98,8 +104,8 @@ const DevToolsPage: React.FC = () => {
             jira: {
               ...prev.jira,
               enabled: isEnabled,
-              baseUrl: result.config?.base_url || prev.jira.baseUrl,
-              email: result.config?.email || prev.jira.email,
+              baseUrl: jiraResult.config?.base_url || prev.jira.baseUrl,
+              email: jiraResult.config?.email || prev.jira.email,
               apiKey: hasToken ? '••••••••••••••••' : '',
               status: isEnabled ? 'connected' : 'disconnected'
             }
@@ -107,18 +113,48 @@ const DevToolsPage: React.FC = () => {
           
           // Update form values
           jiraForm.setFieldsValue({
-            baseUrl: result.config?.base_url,
-            email: result.config?.email,
+            baseUrl: jiraResult.config?.base_url,
+            email: jiraResult.config?.email,
             apiKey: hasToken ? '••••••••••••••••' : ''
           });
         }
       } catch (error) {
         console.error('Error loading JIRA config:', error);
       }
+
+      // Load GitLab config
+      try {
+        const gitlabResult = await gitlabService.getConfig();
+        if (gitlabResult.success && gitlabResult.config) {
+          const isEnabled = gitlabResult.config?.enabled || false;
+          const hasToken = gitlabResult.config?.has_token || false;
+          
+          setHasExistingGitLabToken(hasToken);
+          
+          setTools(prev => ({
+            ...prev,
+            gitlab: {
+              ...prev.gitlab,
+              enabled: isEnabled,
+              baseUrl: gitlabResult.config?.base_url || prev.gitlab.baseUrl,
+              apiKey: hasToken ? '••••••••••••••••' : '',
+              status: isEnabled ? 'connected' : 'disconnected'
+            }
+          }));
+          
+          // Update form values
+          gitlabForm.setFieldsValue({
+            baseUrl: gitlabResult.config?.base_url,
+            apiKey: hasToken ? '••••••••••••••••' : ''
+          });
+        }
+      } catch (error) {
+        console.error('Error loading GitLab config:', error);
+      }
     };
     
-    loadJiraConfig();
-  }, [jiraForm, setHasExistingJiraToken]);
+    loadConfigs();
+  }, [jiraForm, gitlabForm, setHasExistingJiraToken, setHasExistingGitLabToken]);
 
   const handleToolUpdate = async (toolId: string, values: Partial<DevTool>) => {
     if (toolId === 'jira') {
@@ -139,6 +175,31 @@ const DevToolsPage: React.FC = () => {
           }
         } catch (error) {
           message.error('Failed to disable JIRA integration');
+        } finally {
+          setLoading({ ...loading, [toolId]: false });
+        }
+        return;
+      }
+    }
+
+    if (toolId === 'gitlab') {
+      // Handle GitLab toggle
+      if (values.enabled === false) {
+        // Disable GitLab integration
+        setLoading({ ...loading, [toolId]: true });
+        try {
+          const result = await gitlabService.disableIntegration();
+          if (result.success) {
+            message.success('GitLab integration disabled successfully');
+            setTools({
+              ...tools,
+              [toolId]: { ...tools[toolId], ...values, status: 'disconnected' }
+            });
+          } else {
+            message.error(result.message || 'Failed to disable GitLab integration');
+          }
+        } catch (error) {
+          message.error('Failed to disable GitLab integration');
         } finally {
           setLoading({ ...loading, [toolId]: false });
         }
@@ -198,6 +259,60 @@ const DevToolsPage: React.FC = () => {
         }
       } catch (error) {
         message.error('Failed to test JIRA connection');
+        setTools({
+          ...tools,
+          [toolId]: { ...tools[toolId], status: 'error' }
+        });
+      } finally {
+        setLoading({ ...loading, [toolId]: false });
+      }
+      return;
+    }
+
+    if (toolId === 'gitlab') {
+      const values = await gitlabForm.validateFields();
+      if (!values.baseUrl) {
+        message.error('Please fill in Base URL');
+        return;
+      }
+
+      // Check if we need a new API token
+      const needsNewToken = !hasExistingGitLabToken || (values.apiKey && values.apiKey !== '••••••••••••••••');
+      if (!needsNewToken && !hasExistingGitLabToken) {
+        message.error('Please enter your GitLab API token');
+        return;
+      }
+
+      setLoading({ ...loading, [toolId]: true });
+      
+      try {
+        const config: GitLabConfigRequest = {
+          base_url: values.baseUrl,
+          api_token: needsNewToken ? values.apiKey : currentGitLabToken
+        };
+        
+        // Store the current token for future use
+        if (needsNewToken) {
+          setCurrentGitLabToken(values.apiKey);
+        }
+        
+        const result = await gitlabService.testConnection(config);
+        
+        if (result.success) {
+          message.success(`GitLab connection successful! Welcome ${result.config?.user_name || result.config?.user_email}`);
+          setTools({
+            ...tools,
+            [toolId]: { ...tools[toolId], status: 'connected' }
+          });
+        } else {
+          message.error(result.message || 'GitLab connection failed');
+          setTools({
+            ...tools,
+            [toolId]: { ...tools[toolId], status: 'error' }
+          });
+        }
+      } catch (error) {
+        message.error('Failed to test GitLab connection');
         setTools({
           ...tools,
           [toolId]: { ...tools[toolId], status: 'error' }
@@ -275,37 +390,92 @@ const DevToolsPage: React.FC = () => {
       }
       return;
     }
+
+    if (toolId === 'gitlab') {
+      try {
+        const values = await gitlabForm.validateFields();
+        if (!values.baseUrl) {
+          message.error('Please fill in Base URL');
+          return;
+        }
+        
+        // Check if we need to use a new token or existing one
+        const needsNewToken = !hasExistingGitLabToken || (values.apiKey && values.apiKey !== '••••••••••••••••');
+        if (!needsNewToken && !hasExistingGitLabToken) {
+          message.error('Please enter your GitLab API token');
+          return;
+        }
+        
+        setLoading({ ...loading, [toolId]: true });
+        
+        const config: GitLabConfigRequest = {
+          base_url: values.baseUrl,
+          api_token: needsNewToken ? values.apiKey : currentGitLabToken
+        };
+        
+        const result = await gitlabService.saveConfig(config);
+        
+        if (result.success) {
+          message.success('GitLab configuration saved successfully!');
+          setHasExistingGitLabToken(true);
+          setCurrentGitLabToken(config.api_token);
+          
+          setTools({
+            ...tools,
+            [toolId]: { 
+              ...tools[toolId], 
+              status: 'connected',
+              enabled: true,
+              baseUrl: values.baseUrl,
+              apiKey: '••••••••••••••••'
+            }
+          });
+          
+          // Update form to show masked token
+          gitlabForm.setFieldValue('apiKey', '••••••••••••••••');
+        } else {
+          message.error(result.message || 'Failed to save GitLab configuration');
+        }
+      } catch (error) {
+        message.error('Error saving GitLab configuration: ' + (error as any)?.message || 'Unknown error');
+      } finally {
+        setLoading({ ...loading, [toolId]: false });
+      }
+      return;
+    }
     
     message.info('Configuration saved for ' + tools[toolId].name);
   };
 
-  const handleSyncStart = async () => {
+  const handleSyncStart = async (toolId: string = 'jira') => {
     setSyncModalVisible(true);
+    setActiveSyncTool(toolId);
     
-    // Initialize progress state
+    // Initialize progress state with different total phases based on tool
+    const totalPhases = toolId === 'jira' ? 5 : 3; // JIRA has more phases than GitLab
     setSyncProgress({
       isRunning: true,
       currentPhase: 'Starting sync...',
       completedPhases: [],
-      totalPhases: 5,
+      totalPhases,
       progress: 0,
       results: {},
       errors: []
     });
 
     try {
-      const result = await jiraService.syncAll();
+      const result = toolId === 'gitlab' ? await gitlabService.syncAll() : await jiraService.syncAll();
       
       if (result.success && result.results) {
         if (isComprehensiveSyncResults(result.results)) {
           const completedPhases = result.results.phases_completed || [];
-          const progress = (completedPhases.length / 5) * 100;
+          const progress = (completedPhases.length / totalPhases) * 100;
           
           setSyncProgress({
             isRunning: false,
             currentPhase: `Sync ${result.results.overall_status || 'completed'}`,
             completedPhases,
-            totalPhases: 5,
+            totalPhases,
             progress,
             results: result.results,
             errors: result.results.phases_failed || []
@@ -313,13 +483,14 @@ const DevToolsPage: React.FC = () => {
           
           const phases = result.results.phases_completed || [];
           const status = result.results.overall_status;
+          const toolName = toolId === 'gitlab' ? 'GitLab' : 'JIRA';
           
           if (phases.length > 0) {
             const failed = result.results.phases_failed || [];
             if (status === 'completed') {
-              message.success(`JIRA sync completed successfully! Synced: ${phases.join(', ')}`);
+              message.success(`${toolName} sync completed successfully! Synced: ${phases.join(', ')}`);
             } else if (status === 'partial_success') {
-              message.warning(`JIRA sync partially completed. Success: ${phases.join(', ')}. Failed: ${failed.join(', ')}`);
+              message.warning(`${toolName} sync partially completed. Success: ${phases.join(', ')}. Failed: ${failed.join(', ')}`);
             }
           }
         } else {
@@ -342,7 +513,7 @@ const DevToolsPage: React.FC = () => {
           currentPhase: 'Sync failed',
           errors: [result.message || 'Unknown error']
         }));
-        message.error(result.message || 'Failed to sync JIRA information');
+        message.error(`Failed to sync ${toolId === 'gitlab' ? 'GitLab' : 'JIRA'} information`);
       }
     } catch (error: any) {
       setSyncProgress(prev => ({
@@ -351,7 +522,7 @@ const DevToolsPage: React.FC = () => {
         currentPhase: 'Sync failed',
         errors: [error.message || 'Network error']
       }));
-      message.error('Failed to sync JIRA information');
+      message.error(`Failed to sync ${toolId === 'gitlab' ? 'GitLab' : 'JIRA'} information`);
     }
   };
 
@@ -502,7 +673,83 @@ const DevToolsPage: React.FC = () => {
                         {tool.status === 'connected' && tool.enabled && (
                           <Button
                             icon={<SyncOutlined />}
-                            onClick={handleSyncStart}
+                            onClick={() => handleSyncStart('jira')}
+                            type="default"
+                            style={{ 
+                              backgroundColor: '#f6ffed', 
+                              borderColor: '#b7eb8f',
+                              color: '#52c41a'
+                            }}
+                          >
+                            Sync Information
+                          </Button>
+                        )}
+                      </Space>
+                    </Form>
+                  </div>
+                ) : toolId === 'gitlab' ? (
+                  <div>
+                    {/* Connection Status Indicator */}
+                    {tool.status === 'connected' && (
+                      <Alert
+                        message="GitLab Integration Active"
+                        description="Your GitLab integration is properly configured and working."
+                        type="success"
+                        showIcon
+                        style={{ marginBottom: '16px' }}
+                      />
+                    )}
+                    {tool.status === 'error' && (
+                      <Alert
+                        message="Connection Error"
+                        description="There was an issue with your GitLab configuration. Please check your credentials."
+                        type="error"
+                        showIcon
+                        style={{ marginBottom: '16px' }}
+                      />
+                    )}
+                    
+                    <Form form={gitlabForm} layout="vertical">
+                      <Form.Item 
+                        label="API Token" 
+                        name="apiKey"
+                        rules={[{ required: !hasExistingGitLabToken, message: 'Please enter your GitLab API token' }]}
+                        help={hasExistingGitLabToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your GitLab API token"}
+                      >
+                        <Input.Password
+                          placeholder={hasExistingGitLabToken ? "Enter new token to update existing" : "Enter GitLab API token"}
+                        />
+                      </Form.Item>
+                      
+                      <Form.Item 
+                        label="Base URL" 
+                        name="baseUrl"
+                        rules={[{ required: true, message: 'Please enter your GitLab base URL' }]}
+                      >
+                        <Input
+                          placeholder="https://gitlab.com"
+                        />
+                      </Form.Item>
+                      
+                      <Space>
+                        <Button 
+                          type="primary" 
+                          loading={loading[toolId]}
+                          onClick={() => testConnection(toolId)}
+                        >
+                          Test Connection
+                        </Button>
+                        <Button
+                          loading={loading[toolId]}
+                          onClick={() => saveConfiguration(toolId)}
+                          disabled={tool.status !== 'connected'}
+                        >
+                          Save Configuration
+                        </Button>
+                        {tool.status === 'connected' && tool.enabled && (
+                          <Button
+                            icon={<SyncOutlined />}
+                            onClick={() => handleSyncStart('gitlab')}
                             type="default"
                             style={{ 
                               backgroundColor: '#f6ffed', 
@@ -566,9 +813,9 @@ const DevToolsPage: React.FC = () => {
         ))}
       </div>
 
-      {/* JIRA Sync Progress Modal */}
+      {/* Sync Progress Modal */}
       <Modal
-        title="JIRA Information Sync"
+        title={`${activeSyncTool === 'gitlab' ? 'GitLab' : 'JIRA'} Information Sync`}
         visible={syncModalVisible}
         onCancel={closeSyncModal}
         footer={[
@@ -603,13 +850,21 @@ const DevToolsPage: React.FC = () => {
           <Typography.Title level={5}>Sync Phases:</Typography.Title>
           <List
             size="small"
-            dataSource={[
-              { key: 'projects', label: 'Projects' },
-              { key: 'boards', label: 'Boards' },
-              { key: 'sprints', label: 'Sprints' },
-              { key: 'versions', label: 'Versions' },
-              { key: 'issues', label: 'Issues/Stories' }
-            ]}
+            dataSource={
+              activeSyncTool === 'gitlab' 
+                ? [
+                    { key: 'projects', label: 'Projects' },
+                    { key: 'issues', label: 'Issues' },
+                    { key: 'merge_requests', label: 'Merge Requests' }
+                  ]
+                : [
+                    { key: 'projects', label: 'Projects' },
+                    { key: 'boards', label: 'Boards' },
+                    { key: 'sprints', label: 'Sprints' },
+                    { key: 'versions', label: 'Versions' },
+                    { key: 'issues', label: 'Issues/Stories' }
+                  ]
+            }
             renderItem={(phase) => {
               const isCompleted = syncProgress.completedPhases.includes(phase.key);
               const isFailed = syncProgress.errors.includes(phase.key);
