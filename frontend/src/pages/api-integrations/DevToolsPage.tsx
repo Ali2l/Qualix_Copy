@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Card, Form, Input, Button, Switch, Alert, Space, Typography, Tag, message, Modal, Progress, List } from 'antd';
+import { Card, Form, Input, Button, Switch, Alert, Space, Typography, Tag, message, Modal, Progress, List, Row, Col } from 'antd';
 import { GithubOutlined, BugOutlined, BranchesOutlined, CalendarOutlined, BookOutlined, SettingOutlined, SyncOutlined, CheckCircleOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
 import { jiraService, JIRAConfigRequest, JIRAComprehensiveSyncResults } from '../../services/jiraService';
 import { gitlabService, GitLabConfigRequest, GitLabComprehensiveSyncResults } from '../../services/gitlabService';
 import { asanaService, AsanaConfigRequest, AsanaComprehensiveSyncResults } from '../../services/asanaService';
 import { notionService, NotionConfigRequest, NotionComprehensiveSyncResults } from '../../services/notionService';
 import { azureDevOpsService, AzureDevOpsConfigRequest, AzureDevOpsComprehensiveSyncResults } from '../../services/azureDevOpsService';
+import { githubService, GitHubConfigRequest, GitHubComprehensiveSyncResults } from '../../services/githubService';
 
 const { Title, Text } = Typography;
 
@@ -78,16 +79,19 @@ const DevToolsPage: React.FC = () => {
   const [asanaForm] = Form.useForm();
   const [notionForm] = Form.useForm();
   const [azureDevOpsForm] = Form.useForm();
+  const [githubForm] = Form.useForm();
   const [hasExistingJiraToken, setHasExistingJiraToken] = useState(false);
   const [hasExistingGitLabToken, setHasExistingGitLabToken] = useState(false);
   const [hasExistingAsanaToken, setHasExistingAsanaToken] = useState(false);
   const [hasExistingNotionToken, setHasExistingNotionToken] = useState(false);
   const [hasExistingAzureDevOpsToken, setHasExistingAzureDevOpsToken] = useState(false);
+  const [hasExistingGitHubToken, setHasExistingGitHubToken] = useState(false);
   const [currentJiraToken, setCurrentJiraToken] = useState<string>('');
   const [currentGitLabToken, setCurrentGitLabToken] = useState<string>('');
   const [currentAsanaToken, setCurrentAsanaToken] = useState<string>('');
   const [currentNotionToken, setCurrentNotionToken] = useState<string>('');
   const [currentAzureDevOpsToken, setCurrentAzureDevOpsToken] = useState<string>('');
+  const [currentGitHubToken, setCurrentGitHubToken] = useState<string>('');
   const [syncModalVisible, setSyncModalVisible] = useState(false);
   const [activeSyncTool, setActiveSyncTool] = useState<string>('');
   const [syncProgress, setSyncProgress] = useState({
@@ -101,7 +105,7 @@ const DevToolsPage: React.FC = () => {
   });
 
   // Type guard to check if results are comprehensive sync results
-  const isComprehensiveSyncResults = (results: any): results is JIRAComprehensiveSyncResults | GitLabComprehensiveSyncResults | AsanaComprehensiveSyncResults | NotionComprehensiveSyncResults | AzureDevOpsComprehensiveSyncResults => {
+  const isComprehensiveSyncResults = (results: any): results is JIRAComprehensiveSyncResults | GitLabComprehensiveSyncResults | AsanaComprehensiveSyncResults | NotionComprehensiveSyncResults | AzureDevOpsComprehensiveSyncResults | GitHubComprehensiveSyncResults => {
     return results && typeof results === 'object' && 
            'phases_completed' in results && 
            'overall_status' in results;
@@ -261,10 +265,40 @@ const DevToolsPage: React.FC = () => {
       } catch (error) {
         console.error('Error loading Azure DevOps config:', error);
       }
+
+      // Load GitHub config
+      try {
+        const githubResult = await githubService.getConfig();
+        if (githubResult.success && githubResult.config) {
+          const isEnabled = githubResult.config?.enabled || false;
+          const hasToken = githubResult.config?.has_token || false;
+          
+          setHasExistingGitHubToken(hasToken);
+          
+          setTools(prev => ({
+            ...prev,
+            github: {
+              ...prev.github,
+              enabled: isEnabled,
+              baseUrl: githubResult.config?.base_url || prev.github.baseUrl,
+              apiKey: hasToken ? '••••••••••••••••' : '',
+              status: isEnabled ? 'connected' : 'disconnected'
+            }
+          }));
+          
+          // Update form values
+          githubForm.setFieldsValue({
+            baseUrl: githubResult.config?.base_url,
+            apiKey: hasToken ? '••••••••••••••••' : ''
+          });
+        }
+      } catch (error) {
+        console.error('Error loading GitHub config:', error);
+      }
     };
     
     loadConfigs();
-  }, [jiraForm, gitlabForm, asanaForm, notionForm, azureDevOpsForm, setHasExistingJiraToken, setHasExistingGitLabToken, setHasExistingAsanaToken, setHasExistingNotionToken, setHasExistingAzureDevOpsToken]);
+  }, [jiraForm, gitlabForm, asanaForm, notionForm, azureDevOpsForm, githubForm, setHasExistingJiraToken, setHasExistingGitLabToken, setHasExistingAsanaToken, setHasExistingNotionToken, setHasExistingAzureDevOpsToken, setHasExistingGitHubToken]);
 
   const handleToolUpdate = async (toolId: string, values: Partial<DevTool>) => {
     if (toolId === 'jira') {
@@ -385,6 +419,31 @@ const DevToolsPage: React.FC = () => {
           }
         } catch (error) {
           message.error('Failed to disable Azure DevOps integration');
+        } finally {
+          setLoading({ ...loading, [toolId]: false });
+        }
+        return;
+      }
+    }
+
+    if (toolId === 'github') {
+      // Handle GitHub toggle
+      if (values.enabled === false) {
+        // Disable GitHub integration
+        setLoading({ ...loading, [toolId]: true });
+        try {
+          const result = await githubService.disableIntegration();
+          if (result.success) {
+            message.success('GitHub integration disabled successfully');
+            setTools({
+              ...tools,
+              [toolId]: { ...tools[toolId], ...values, status: 'disconnected' }
+            });
+          } else {
+            message.error(result.message || 'Failed to disable GitHub integration');
+          }
+        } catch (error) {
+          message.error('Failed to disable GitHub integration');
         } finally {
           setLoading({ ...loading, [toolId]: false });
         }
@@ -668,6 +727,60 @@ const DevToolsPage: React.FC = () => {
       }
       return;
     }
+
+    if (toolId === 'github') {
+      const values = await githubForm.validateFields();
+      if (!values.baseUrl) {
+        message.error('Please fill in Base URL');
+        return;
+      }
+
+      // Check if we need a new API token
+      const needsNewToken = !hasExistingGitHubToken || (values.apiKey && values.apiKey !== '••••••••••••••••');
+      if (!needsNewToken && !hasExistingGitHubToken) {
+        message.error('Please enter your GitHub API token');
+        return;
+      }
+
+      setLoading({ ...loading, [toolId]: true });
+      
+      try {
+        const config: GitHubConfigRequest = {
+          base_url: values.baseUrl,
+          token: needsNewToken ? values.apiKey : currentGitHubToken
+        };
+        
+        // Store the current token for future use
+        if (needsNewToken) {
+          setCurrentGitHubToken(values.apiKey);
+        }
+        
+        const result = await githubService.testConnection(config);
+        
+        if (result.success) {
+          message.success(`GitHub connection successful! Welcome ${result.config?.user_name || result.config?.login}`);
+          setTools({
+            ...tools,
+            [toolId]: { ...tools[toolId], status: 'connected' }
+          });
+        } else {
+          message.error(result.message || 'GitHub connection failed');
+          setTools({
+            ...tools,
+            [toolId]: { ...tools[toolId], status: 'error' }
+          });
+        }
+      } catch (error) {
+        message.error('Failed to test GitHub connection');
+        setTools({
+          ...tools,
+          [toolId]: { ...tools[toolId], status: 'error' }
+        });
+      } finally {
+        setLoading({ ...loading, [toolId]: false });
+      }
+      return;
+    }
     
     // Mock for other tools
     setLoading({ ...loading, [toolId]: true });
@@ -930,7 +1043,7 @@ const DevToolsPage: React.FC = () => {
               ...tools[toolId], 
               status: 'connected',
               enabled: true,
-              organization: values.organization,
+              baseUrl: values.baseUrl,
               apiKey: '••••••••••••••••'
             }
           });
@@ -947,6 +1060,59 @@ const DevToolsPage: React.FC = () => {
       }
       return;
     }
+
+    if (toolId === 'github') {
+      try {
+        const values = await githubForm.validateFields();
+        if (!values.baseUrl) {
+          message.error('Please fill in Base URL');
+          return;
+        }
+        
+        // Check if we need to use a new token or existing one
+        const needsNewToken = !hasExistingGitHubToken || (values.apiKey && values.apiKey !== '••••••••••••••••');
+        if (!needsNewToken && !hasExistingGitHubToken) {
+          message.error('Please enter your GitHub API token');
+          return;
+        }
+        
+        setLoading({ ...loading, [toolId]: true });
+        
+        const config: GitHubConfigRequest = {
+          base_url: values.baseUrl,
+          token: needsNewToken ? values.apiKey : currentGitHubToken
+        };
+        
+        const result = await githubService.saveConfig(config);
+        
+        if (result.success) {
+          message.success('GitHub configuration saved successfully!');
+          setHasExistingGitHubToken(true);
+          setCurrentGitHubToken(config.token);
+          
+          setTools({
+            ...tools,
+            [toolId]: { 
+              ...tools[toolId], 
+              status: 'connected',
+              enabled: true,
+              baseUrl: values.baseUrl,
+              apiKey: '••••••••••••••••'
+            }
+          });
+          
+          // Update form to show masked token
+          githubForm.setFieldValue('apiKey', '••••••••••••••••');
+        } else {
+          message.error(result.message || 'Failed to save GitHub configuration');
+        }
+      } catch (error) {
+        message.error('Error saving GitHub configuration: ' + (error as any)?.message || 'Unknown error');
+      } finally {
+        setLoading({ ...loading, [toolId]: false });
+      }
+      return;
+    }
     
     message.info('Configuration saved for ' + tools[toolId].name);
   };
@@ -956,7 +1122,7 @@ const DevToolsPage: React.FC = () => {
     setActiveSyncTool(toolId);
     
     // Initialize progress state with different total phases based on tool
-    const totalPhases = toolId === 'jira' ? 5 : toolId === 'asana' ? 4 : toolId === 'notion' ? 2 : toolId === 'azuredevops' ? 4 : 3; // JIRA: 5, Asana: 4, Notion: 2, Azure DevOps: 4, GitLab: 3
+    const totalPhases = toolId === 'jira' ? 5 : toolId === 'asana' ? 4 : toolId === 'notion' ? 2 : toolId === 'azuredevops' ? 4 : toolId === 'github' ? 4 : 3; // JIRA: 5, Asana: 4, Notion: 2, Azure DevOps: 4, GitHub: 4, GitLab: 3
     setSyncProgress({
       isRunning: true,
       currentPhase: 'Starting sync...',
@@ -972,6 +1138,7 @@ const DevToolsPage: React.FC = () => {
                      toolId === 'asana' ? await asanaService.syncAll() : 
                      toolId === 'notion' ? await notionService.syncAll() : 
                      toolId === 'azuredevops' ? await azureDevOpsService.syncAll() : 
+                     toolId === 'github' ? await githubService.syncAll() : 
                      await jiraService.syncAll();
       
       if (result.success && result.results) {
@@ -991,7 +1158,7 @@ const DevToolsPage: React.FC = () => {
           
           const phases = result.results.phases_completed || [];
           const status = result.results.overall_status;
-          const toolName = toolId === 'gitlab' ? 'GitLab' : toolId === 'asana' ? 'Asana' : toolId === 'notion' ? 'Notion' : toolId === 'azuredevops' ? 'Azure DevOps' : 'JIRA';
+          const toolName = toolId === 'gitlab' ? 'GitLab' : toolId === 'asana' ? 'Asana' : toolId === 'notion' ? 'Notion' : toolId === 'azuredevops' ? 'Azure DevOps' : toolId === 'github' ? 'GitHub' : 'JIRA';
           
           if (phases.length > 0) {
             const failed = result.results.phases_failed || [];
@@ -1023,7 +1190,7 @@ const DevToolsPage: React.FC = () => {
           currentPhase: 'Sync failed',
           errors: [result.message || 'Unknown error']
         }));
-        message.error(`Failed to sync ${toolId === 'gitlab' ? 'GitLab' : toolId === 'asana' ? 'Asana' : toolId === 'notion' ? 'Notion' : toolId === 'azuredevops' ? 'Azure DevOps' : 'JIRA'} information`);
+        message.error(`Failed to sync ${toolId === 'gitlab' ? 'GitLab' : toolId === 'asana' ? 'Asana' : toolId === 'notion' ? 'Notion' : toolId === 'azuredevops' ? 'Azure DevOps' : toolId === 'github' ? 'GitHub' : 'JIRA'} information`);
       }
     } catch (error: any) {
       setSyncProgress(prev => ({
@@ -1032,7 +1199,7 @@ const DevToolsPage: React.FC = () => {
         currentPhase: 'Sync failed',
         errors: [error.message || 'Network error']
       }));
-      message.error(`Failed to sync ${toolId === 'gitlab' ? 'GitLab' : toolId === 'asana' ? 'Asana' : toolId === 'notion' ? 'Notion' : toolId === 'azuredevops' ? 'Azure DevOps' : 'JIRA'} information`);
+      message.error(`Failed to sync ${toolId === 'gitlab' ? 'GitLab' : toolId === 'asana' ? 'Asana' : toolId === 'notion' ? 'Notion' : toolId === 'azuredevops' ? 'Azure DevOps' : toolId === 'github' ? 'GitHub' : 'JIRA'} information`);
     }
   };
 
@@ -1088,27 +1255,44 @@ const DevToolsPage: React.FC = () => {
         style={{ marginBottom: '24px' }}
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: '16px' }}>
+      <Row gutter={[24, 24]} justify="start">
         {Object.entries(tools).map(([toolId, tool]) => (
-          <Card 
-            key={toolId}
-            title={
-              <Space>
-                {getToolIcon(toolId)}
-                {tool.name}
-                <Tag color={getStatusColor(tool.status)}>
-                  {tool.status.toUpperCase()}
-                </Tag>
-              </Space>
-            }
-            extra={
-              <Switch
-                checked={tool.enabled}
-                onChange={(enabled) => handleToolUpdate(toolId, { enabled })}
-                loading={loading[toolId]}
-              />
-            }
-          >
+          <Col xs={24} sm={24} md={12} lg={12} xl={12} key={toolId}>
+            <Card 
+              style={{
+                height: '100%',
+                borderRadius: '8px',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
+                border: '1px solid #f0f0f0'
+              }}
+              size="small"
+              title={
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  padding: '4px 0'
+                }}>
+                  <Space size={8}>
+                    <span style={{ fontSize: '16px' }}>{getToolIcon(toolId)}</span>
+                    <span style={{ fontSize: '14px', fontWeight: '600' }}>{tool.name}</span>
+                    <Tag 
+                      color={getStatusColor(tool.status)}
+                      style={{ fontSize: '10px', padding: '0 6px' }}
+                    >
+                      {tool.status.toUpperCase()}
+                    </Tag>
+                  </Space>
+                  <Switch
+                    size="small"
+                    checked={tool.enabled}
+                    onChange={(enabled) => handleToolUpdate(toolId, { enabled })}
+                    loading={loading[toolId]}
+                  />
+                </div>
+              }
+              bodyStyle={{ padding: '16px', fontSize: '12px' }}
+            >
             {tool.enabled && (
               <>
                 {toolId === 'jira' ? (
@@ -1116,85 +1300,99 @@ const DevToolsPage: React.FC = () => {
                     {/* Connection Status Indicator */}
                     {tool.status === 'connected' && (
                       <Alert
-                        message="JIRA Integration Active"
-                        description="Your JIRA integration is properly configured and working."
+                        message="Integration Active"
+                        description="Your JIRA integration is working."
                         type="success"
                         showIcon
-                        style={{ marginBottom: '16px' }}
+                        style={{ marginBottom: '12px', fontSize: '11px' }}
                       />
                     )}
                     {tool.status === 'error' && (
                       <Alert
                         message="Connection Error"
-                        description="There was an issue with your JIRA configuration. Please check your credentials."
+                        description="Check your credentials."
                         type="error"
                         showIcon
-                        style={{ marginBottom: '16px' }}
+                        style={{ marginBottom: '12px', fontSize: '11px' }}
                       />
                     )}
                     
-                    <Form form={jiraForm} layout="vertical">
+                    <Form form={jiraForm} layout="vertical" size="small">
                       <Form.Item 
-                        label="Email" 
+                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>Email</span>}
                         name="email"
                         rules={[{ required: true, type: 'email', message: 'Please enter a valid email' }]}
+                        style={{ marginBottom: '12px' }}
                       >
                         <Input
+                          size="small"
                           placeholder="your-email@company.com"
                         />
                       </Form.Item>
                       
                       <Form.Item 
-                        label="API Token" 
+                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>API Token</span>}
                         name="apiKey"
                         rules={[{ required: !hasExistingJiraToken, message: 'Please enter your JIRA API token' }]}
-                        help={hasExistingJiraToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your JIRA API token"}
+                        help={<span style={{fontSize: '10px'}}>{hasExistingJiraToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your JIRA API token"}</span>}
+                        style={{ marginBottom: '12px' }}
                       >
                         <Input.Password
+                          size="small"
                           placeholder={hasExistingJiraToken ? "Enter new token to update existing" : "Enter JIRA API token"}
                         />
                       </Form.Item>
                       
                       <Form.Item 
-                        label="Base URL" 
+                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>Base URL</span>}
                         name="baseUrl"
                         rules={[{ required: true, message: 'Please enter your JIRA base URL' }]}
+                        style={{ marginBottom: '12px' }}
                       >
                         <Input
+                          size="small"
                           placeholder="https://yourcompany.atlassian.net"
                         />
                       </Form.Item>
                       
-                      <Space>
-                        <Button 
-                          type="primary" 
-                          loading={loading[toolId]}
-                          onClick={() => testConnection(toolId)}
-                        >
-                          Test Connection
-                        </Button>
-                        <Button
-                          loading={loading[toolId]}
-                          onClick={() => saveConfiguration(toolId)}
-                          disabled={tool.status !== 'connected'}
-                        >
-                          Save Configuration
-                        </Button>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '16px' }}>
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <Button 
+                            type="primary" 
+                            size="small"
+                            loading={loading[toolId]}
+                            onClick={() => testConnection(toolId)}
+                            style={{ flex: 1, fontSize: '11px' }}
+                          >
+                            Test Connection
+                          </Button>
+                          <Button
+                            size="small"
+                            loading={loading[toolId]}
+                            onClick={() => saveConfiguration(toolId)}
+                            disabled={tool.status !== 'connected'}
+                            style={{ flex: 1, fontSize: '11px' }}
+                          >
+                            Save Config
+                          </Button>
+                        </div>
                         {tool.status === 'connected' && tool.enabled && (
                           <Button
+                            size="small"
                             icon={<SyncOutlined />}
                             onClick={() => handleSyncStart('jira')}
-                            type="default"
+                            block
                             style={{ 
                               backgroundColor: '#f6ffed', 
                               borderColor: '#b7eb8f',
-                              color: '#52c41a'
+                              color: '#52c41a',
+                              fontSize: '11px'
                             }}
                           >
                             Sync Information
                           </Button>
                         )}
-                      </Space>
+                      </div>
                     </Form>
                   </div>
                 ) : toolId === 'gitlab' ? (
@@ -1202,75 +1400,87 @@ const DevToolsPage: React.FC = () => {
                     {/* Connection Status Indicator */}
                     {tool.status === 'connected' && (
                       <Alert
-                        message="GitLab Integration Active"
-                        description="Your GitLab integration is properly configured and working."
+                        message="Integration Active"
+                        description="Your GitLab integration is working."
                         type="success"
                         showIcon
-                        style={{ marginBottom: '16px' }}
+                        style={{ marginBottom: '12px', fontSize: '11px' }}
                       />
                     )}
                     {tool.status === 'error' && (
                       <Alert
                         message="Connection Error"
-                        description="There was an issue with your GitLab configuration. Please check your credentials."
+                        description="Check your credentials."
                         type="error"
                         showIcon
-                        style={{ marginBottom: '16px' }}
+                        style={{ marginBottom: '12px', fontSize: '11px' }}
                       />
                     )}
                     
-                    <Form form={gitlabForm} layout="vertical">
+                    <Form form={gitlabForm} layout="vertical" size="small">
                       <Form.Item 
-                        label="API Token" 
+                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>API Token</span>}
                         name="apiKey"
                         rules={[{ required: !hasExistingGitLabToken, message: 'Please enter your GitLab API token' }]}
-                        help={hasExistingGitLabToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your GitLab API token"}
+                        help={<span style={{fontSize: '10px'}}>{hasExistingGitLabToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your GitLab API token"}</span>}
+                        style={{ marginBottom: '12px' }}
                       >
                         <Input.Password
+                          size="small"
                           placeholder={hasExistingGitLabToken ? "Enter new token to update existing" : "Enter GitLab API token"}
                         />
                       </Form.Item>
                       
                       <Form.Item 
-                        label="Base URL" 
+                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>Base URL</span>}
                         name="baseUrl"
                         rules={[{ required: true, message: 'Please enter your GitLab base URL' }]}
+                        style={{ marginBottom: '12px' }}
                       >
                         <Input
+                          size="small"
                           placeholder="https://gitlab.com"
                         />
                       </Form.Item>
                       
-                      <Space>
-                        <Button 
-                          type="primary" 
-                          loading={loading[toolId]}
-                          onClick={() => testConnection(toolId)}
-                        >
-                          Test Connection
-                        </Button>
-                        <Button
-                          loading={loading[toolId]}
-                          onClick={() => saveConfiguration(toolId)}
-                          disabled={tool.status !== 'connected'}
-                        >
-                          Save Configuration
-                        </Button>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '16px' }}>
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <Button 
+                            type="primary" 
+                            size="small"
+                            loading={loading[toolId]}
+                            onClick={() => testConnection(toolId)}
+                            style={{ flex: 1, fontSize: '11px' }}
+                          >
+                            Test Connection
+                          </Button>
+                          <Button
+                            size="small"
+                            loading={loading[toolId]}
+                            onClick={() => saveConfiguration(toolId)}
+                            disabled={tool.status !== 'connected'}
+                            style={{ flex: 1, fontSize: '11px' }}
+                          >
+                            Save Config
+                          </Button>
+                        </div>
                         {tool.status === 'connected' && tool.enabled && (
                           <Button
+                            size="small"
                             icon={<SyncOutlined />}
                             onClick={() => handleSyncStart('gitlab')}
-                            type="default"
+                            block
                             style={{ 
                               backgroundColor: '#f6ffed', 
                               borderColor: '#b7eb8f',
-                              color: '#52c41a'
+                              color: '#52c41a',
+                              fontSize: '11px'
                             }}
                           >
                             Sync Information
                           </Button>
                         )}
-                      </Space>
+                      </div>
                     </Form>
                   </div>
                 ) : toolId === 'asana' ? (
@@ -1278,75 +1488,87 @@ const DevToolsPage: React.FC = () => {
                     {/* Connection Status Indicator */}
                     {tool.status === 'connected' && (
                       <Alert
-                        message="Asana Integration Active"
-                        description="Your Asana integration is properly configured and working."
+                        message="Integration Active"
+                        description="Your Asana integration is working."
                         type="success"
                         showIcon
-                        style={{ marginBottom: '16px' }}
+                        style={{ marginBottom: '12px', fontSize: '11px' }}
                       />
                     )}
                     {tool.status === 'error' && (
                       <Alert
                         message="Connection Error"
-                        description="There was an issue with your Asana configuration. Please check your credentials."
+                        description="Check your credentials."
                         type="error"
                         showIcon
-                        style={{ marginBottom: '16px' }}
+                        style={{ marginBottom: '12px', fontSize: '11px' }}
                       />
                     )}
                     
-                    <Form form={asanaForm} layout="vertical">
+                    <Form form={asanaForm} layout="vertical" size="small">
                       <Form.Item 
-                        label="API Token" 
+                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>API Token</span>}
                         name="apiKey"
                         rules={[{ required: !hasExistingAsanaToken, message: 'Please enter your Asana API token' }]}
-                        help={hasExistingAsanaToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your Asana Personal Access Token"}
+                        help={<span style={{fontSize: '10px'}}>{hasExistingAsanaToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your Asana Personal Access Token"}</span>}
+                        style={{ marginBottom: '12px' }}
                       >
                         <Input.Password
+                          size="small"
                           placeholder={hasExistingAsanaToken ? "Enter new token to update existing" : "Enter Asana API token"}
                         />
                       </Form.Item>
                       
                       <Form.Item 
-                        label="Base URL" 
+                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>Base URL</span>}
                         name="baseUrl"
                         rules={[{ required: true, message: 'Please enter your Asana base URL' }]}
+                        style={{ marginBottom: '12px' }}
                       >
                         <Input
+                          size="small"
                           placeholder="https://app.asana.com"
                         />
                       </Form.Item>
                       
-                      <Space>
-                        <Button 
-                          type="primary" 
-                          loading={loading[toolId]}
-                          onClick={() => testConnection(toolId)}
-                        >
-                          Test Connection
-                        </Button>
-                        <Button
-                          loading={loading[toolId]}
-                          onClick={() => saveConfiguration(toolId)}
-                          disabled={tool.status !== 'connected'}
-                        >
-                          Save Configuration
-                        </Button>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '16px' }}>
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <Button 
+                            type="primary" 
+                            size="small"
+                            loading={loading[toolId]}
+                            onClick={() => testConnection(toolId)}
+                            style={{ flex: 1, fontSize: '11px' }}
+                          >
+                            Test Connection
+                          </Button>
+                          <Button
+                            size="small"
+                            loading={loading[toolId]}
+                            onClick={() => saveConfiguration(toolId)}
+                            disabled={tool.status !== 'connected'}
+                            style={{ flex: 1, fontSize: '11px' }}
+                          >
+                            Save Config
+                          </Button>
+                        </div>
                         {tool.status === 'connected' && tool.enabled && (
                           <Button
+                            size="small"
                             icon={<SyncOutlined />}
                             onClick={() => handleSyncStart('asana')}
-                            type="default"
+                            block
                             style={{ 
                               backgroundColor: '#f6ffed', 
                               borderColor: '#b7eb8f',
-                              color: '#52c41a'
+                              color: '#52c41a',
+                              fontSize: '11px'
                             }}
                           >
                             Sync Information
                           </Button>
                         )}
-                      </Space>
+                      </div>
                     </Form>
                   </div>
                 ) : toolId === 'notion' ? (
@@ -1354,83 +1576,96 @@ const DevToolsPage: React.FC = () => {
                     {/* Connection Status Indicator */}
                     {tool.status === 'connected' && (
                       <Alert
-                        message="Notion Integration Active"
-                        description="Your Notion integration is properly configured and working."
+                        message="Integration Active"
+                        description="Your Notion integration is working."
                         type="success"
                         showIcon
-                        style={{ marginBottom: '16px' }}
+                        style={{ marginBottom: '12px', fontSize: '11px' }}
                       />
                     )}
                     {tool.status === 'error' && (
                       <Alert
                         message="Connection Error"
-                        description="There was an issue with your Notion configuration. Please check your credentials."
+                        description="Check your credentials."
                         type="error"
                         showIcon
-                        style={{ marginBottom: '16px' }}
+                        style={{ marginBottom: '12px', fontSize: '11px' }}
                       />
                     )}
                     
-                    <Form form={notionForm} layout="vertical">
+                    <Form form={notionForm} layout="vertical" size="small">
                       <Form.Item 
-                        label="API Token" 
+                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>API Token</span>}
                         name="apiKey"
                         rules={[{ required: !hasExistingNotionToken, message: 'Please enter your Notion API token' }]}
-                        help={hasExistingNotionToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your Notion Internal Integration Token"}
+                        help={<span style={{fontSize: '10px'}}>{hasExistingNotionToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your Notion Internal Integration Token"}</span>}
+                        style={{ marginBottom: '12px' }}
                       >
                         <Input.Password
+                          size="small"
                           placeholder={hasExistingNotionToken ? "Enter new token to update existing" : "Enter Notion API token"}
                         />
                       </Form.Item>
                       
                       <Form.Item 
-                        label="Base URL" 
+                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>Base URL</span>}
                         name="baseUrl"
                         rules={[{ required: true, message: 'Please enter your Notion base URL' }]}
+                        style={{ marginBottom: '12px' }}
                       >
                         <Input
+                          size="small"
                           placeholder="https://api.notion.com"
                         />
                       </Form.Item>
                       
-                      <Form.Item label="Notion Version">
+                      <Form.Item label={<span style={{fontSize: '12px', fontWeight: '500'}}>Notion Version</span>} style={{ marginBottom: '12px' }}>
                         <Input
+                          size="small"
                           value="2022-06-28"
                           disabled={true}
-                          style={{ backgroundColor: '#f5f5f5' }}
+                          style={{ backgroundColor: '#f5f5f5', fontSize: '11px' }}
                         />
                       </Form.Item>
                       
-                      <Space>
-                        <Button 
-                          type="primary" 
-                          loading={loading[toolId]}
-                          onClick={() => testConnection(toolId)}
-                        >
-                          Test Connection
-                        </Button>
-                        <Button
-                          loading={loading[toolId]}
-                          onClick={() => saveConfiguration(toolId)}
-                          disabled={tool.status !== 'connected'}
-                        >
-                          Save Configuration
-                        </Button>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '16px' }}>
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <Button 
+                            type="primary" 
+                            size="small"
+                            loading={loading[toolId]}
+                            onClick={() => testConnection(toolId)}
+                            style={{ flex: 1, fontSize: '11px' }}
+                          >
+                            Test Connection
+                          </Button>
+                          <Button
+                            size="small"
+                            loading={loading[toolId]}
+                            onClick={() => saveConfiguration(toolId)}
+                            disabled={tool.status !== 'connected'}
+                            style={{ flex: 1, fontSize: '11px' }}
+                          >
+                            Save Config
+                          </Button>
+                        </div>
                         {tool.status === 'connected' && tool.enabled && (
                           <Button
+                            size="small"
                             icon={<SyncOutlined />}
                             onClick={() => handleSyncStart('notion')}
-                            type="default"
+                            block
                             style={{ 
                               backgroundColor: '#f6ffed', 
                               borderColor: '#b7eb8f',
-                              color: '#52c41a'
+                              color: '#52c41a',
+                              fontSize: '11px'
                             }}
                           >
                             Sync Information
                           </Button>
                         )}
-                      </Space>
+                      </div>
                     </Form>
                   </div>
                 ) : toolId === 'azuredevops' ? (
@@ -1438,81 +1673,182 @@ const DevToolsPage: React.FC = () => {
                     {/* Connection Status Indicator */}
                     {tool.status === 'connected' && (
                       <Alert
-                        message="Azure DevOps Integration Active"
-                        description="Your Azure DevOps integration is properly configured and working."
+                        message="Integration Active"
+                        description="Your Azure DevOps integration is working."
                         type="success"
                         showIcon
-                        style={{ marginBottom: '16px' }}
+                        style={{ marginBottom: '12px', fontSize: '11px' }}
                       />
                     )}
                     {tool.status === 'error' && (
                       <Alert
                         message="Connection Error"
-                        description="There was an issue with your Azure DevOps configuration. Please check your credentials."
+                        description="Check your credentials."
                         type="error"
                         showIcon
-                        style={{ marginBottom: '16px' }}
+                        style={{ marginBottom: '12px', fontSize: '11px' }}
                       />
                     )}
                     
-                    <Form form={azureDevOpsForm} layout="vertical">
+                    <Form form={azureDevOpsForm} layout="vertical" size="small">
                       <Form.Item 
-                        label="Organization" 
+                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>Organization</span>}
                         name="organization"
                         rules={[{ required: true, message: 'Please enter your Azure DevOps organization' }]}
+                        style={{ marginBottom: '12px' }}
                       >
                         <Input
+                          size="small"
                           placeholder="yourcompany"
                         />
                       </Form.Item>
                       
                       <Form.Item 
-                        label="Personal Access Token (PAT)" 
+                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>API Token</span>}
                         name="apiKey"
                         rules={[{ required: !hasExistingAzureDevOpsToken, message: 'Please enter your Azure DevOps token' }]}
-                        help={hasExistingAzureDevOpsToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your Azure DevOps Personal Access Token"}
+                        help={<span style={{fontSize: '10px'}}>{hasExistingAzureDevOpsToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your Azure DevOps Personal Access Token"}</span>}
+                        style={{ marginBottom: '12px' }}
                       >
                         <Input.Password
+                          size="small"
                           placeholder={hasExistingAzureDevOpsToken ? "Enter new token to update existing" : "Enter Azure DevOps PAT"}
                         />
                       </Form.Item>
                       
-                      <Space>
-                        <Button 
-                          type="primary" 
-                          loading={loading[toolId]}
-                          onClick={() => testConnection(toolId)}
-                        >
-                          Test Connection
-                        </Button>
-                        <Button
-                          loading={loading[toolId]}
-                          onClick={() => saveConfiguration(toolId)}
-                          disabled={tool.status !== 'connected'}
-                        >
-                          Save Configuration
-                        </Button>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '16px' }}>
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <Button 
+                            type="primary" 
+                            size="small"
+                            loading={loading[toolId]}
+                            onClick={() => testConnection(toolId)}
+                            style={{ flex: 1, fontSize: '11px' }}
+                          >
+                            Test Connection
+                          </Button>
+                          <Button
+                            size="small"
+                            loading={loading[toolId]}
+                            onClick={() => saveConfiguration(toolId)}
+                            disabled={tool.status !== 'connected'}
+                            style={{ flex: 1, fontSize: '11px' }}
+                          >
+                            Save Config
+                          </Button>
+                        </div>
                         {tool.status === 'connected' && tool.enabled && (
                           <Button
+                            size="small"
                             icon={<SyncOutlined />}
                             onClick={() => handleSyncStart('azuredevops')}
-                            type="default"
+                            block
                             style={{ 
                               backgroundColor: '#f6ffed', 
                               borderColor: '#b7eb8f',
-                              color: '#52c41a'
+                              color: '#52c41a',
+                              fontSize: '11px'
                             }}
                           >
                             Sync Information
                           </Button>
                         )}
-                      </Space>
+                      </div>
+                    </Form>
+                  </div>
+                ) : toolId === 'github' ? (
+                  <div>
+                    {/* Connection Status Indicator */}
+                    {tool.status === 'connected' && (
+                      <Alert
+                        message="Integration Active"
+                        description="Your GitHub integration is working."
+                        type="success"
+                        showIcon
+                        style={{ marginBottom: '12px', fontSize: '11px' }}
+                      />
+                    )}
+                    {tool.status === 'error' && (
+                      <Alert
+                        message="Connection Error"
+                        description="Check your credentials."
+                        type="error"
+                        showIcon
+                        style={{ marginBottom: '12px', fontSize: '11px' }}
+                      />
+                    )}
+                    
+                    <Form form={githubForm} layout="vertical" size="small">
+                      <Form.Item 
+                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>Base URL</span>}
+                        name="baseUrl"
+                        rules={[{ required: true, message: 'Please enter your GitHub base URL' }]}
+                        style={{ marginBottom: '12px' }}
+                      >
+                        <Input
+                          size="small"
+                          placeholder="https://api.github.com"
+                        />
+                      </Form.Item>
+                      
+                      <Form.Item 
+                        label={<span style={{fontSize: '12px', fontWeight: '500'}}>API Token</span>}
+                        name="apiKey"
+                        rules={[{ required: !hasExistingGitHubToken, message: 'Please enter your GitHub token' }]}
+                        help={<span style={{fontSize: '10px'}}>{hasExistingGitHubToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your GitHub Personal Access Token"}</span>}
+                        style={{ marginBottom: '12px' }}
+                      >
+                        <Input.Password
+                          size="small"
+                          placeholder={hasExistingGitHubToken ? "Enter new token to update existing" : "Enter GitHub Token"}
+                        />
+                      </Form.Item>
+                      
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '16px' }}>
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <Button 
+                            type="primary" 
+                            size="small"
+                            loading={loading[toolId]}
+                            onClick={() => testConnection(toolId)}
+                            style={{ flex: 1, fontSize: '11px' }}
+                          >
+                            Test Connection
+                          </Button>
+                          <Button
+                            size="small"
+                            loading={loading[toolId]}
+                            onClick={() => saveConfiguration(toolId)}
+                            disabled={tool.status !== 'connected'}
+                            style={{ flex: 1, fontSize: '11px' }}
+                          >
+                            Save Config
+                          </Button>
+                        </div>
+                        {tool.status === 'connected' && tool.enabled && (
+                          <Button
+                            size="small"
+                            icon={<SyncOutlined />}
+                            onClick={() => handleSyncStart('github')}
+                            block
+                            style={{ 
+                              backgroundColor: '#f6ffed', 
+                              borderColor: '#b7eb8f',
+                              color: '#52c41a',
+                              fontSize: '11px'
+                            }}
+                          >
+                            Sync Information
+                          </Button>
+                        )}
+                      </div>
                     </Form>
                   </div>
                 ) : (
-                  <Form layout="vertical">
-                    <Form.Item label="API Token" required>
+                  <Form layout="vertical" size="small">
+                    <Form.Item label={<span style={{fontSize: '12px', fontWeight: '500'}}>API Token</span>} required style={{ marginBottom: '12px' }}>
                       <Input.Password
+                        size="small"
                         placeholder="Enter API token"
                         value={tool.apiKey}
                         onChange={(e) => handleToolUpdate(toolId, { apiKey: e.target.value })}
@@ -1520,8 +1856,9 @@ const DevToolsPage: React.FC = () => {
                     </Form.Item>
                     
                     {tool.baseUrl !== undefined && (
-                      <Form.Item label="Base URL">
+                      <Form.Item label={<span style={{fontSize: '12px', fontWeight: '500'}}>Base URL</span>} style={{ marginBottom: '12px' }}>
                         <Input
+                          size="small"
                           placeholder="Enter base URL"
                           value={tool.baseUrl}
                           onChange={(e) => handleToolUpdate(toolId, { baseUrl: e.target.value })}
@@ -1530,8 +1867,9 @@ const DevToolsPage: React.FC = () => {
                     )}
                     
                     {tool.organization !== undefined && (
-                      <Form.Item label="Organization/Workspace">
+                      <Form.Item label={<span style={{fontSize: '12px', fontWeight: '500'}}>Organization/Workspace</span>} style={{ marginBottom: '12px' }}>
                         <Input
+                          size="small"
                           placeholder="Enter organization name"
                           value={tool.organization}
                           onChange={(e) => handleToolUpdate(toolId, { organization: e.target.value })}
@@ -1539,29 +1877,37 @@ const DevToolsPage: React.FC = () => {
                       </Form.Item>
                     )}
                     
-                    <Space>
-                      <Button 
-                        type="primary" 
-                        loading={loading[toolId]}
-                        onClick={() => testConnection(toolId)}
-                      >
-                        Test Connection
-                      </Button>
-                      <Button>
-                        Save Configuration
-                      </Button>
-                    </Space>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '16px' }}>
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <Button 
+                          type="primary" 
+                          size="small"
+                          loading={loading[toolId]}
+                          onClick={() => testConnection(toolId)}
+                          style={{ flex: 1, fontSize: '11px' }}
+                        >
+                          Test Connection
+                        </Button>
+                        <Button
+                          size="small"
+                          style={{ flex: 1, fontSize: '11px' }}
+                        >
+                          Save Config
+                        </Button>
+                      </div>
+                    </div>
                   </Form>
                 )}
               </>
             )}
-          </Card>
+            </Card>
+          </Col>
         ))}
-      </div>
+      </Row>
 
       {/* Sync Progress Modal */}
       <Modal
-        title={`${activeSyncTool === 'gitlab' ? 'GitLab' : activeSyncTool === 'asana' ? 'Asana' : activeSyncTool === 'notion' ? 'Notion' : activeSyncTool === 'azuredevops' ? 'Azure DevOps' : 'JIRA'} Information Sync`}
+        title={`${activeSyncTool === 'gitlab' ? 'GitLab' : activeSyncTool === 'asana' ? 'Asana' : activeSyncTool === 'notion' ? 'Notion' : activeSyncTool === 'azuredevops' ? 'Azure DevOps' : activeSyncTool === 'github' ? 'GitHub' : 'JIRA'} Information Sync`}
         visible={syncModalVisible}
         onCancel={closeSyncModal}
         footer={[
@@ -1621,7 +1967,14 @@ const DevToolsPage: React.FC = () => {
                     { key: 'work_items', label: 'Work Items' },
                     { key: 'repositories', label: 'Repositories' },
                     { key: 'builds', label: 'Builds' }
-                  ]  
+                  ]
+                : activeSyncTool === 'github'
+                ? [
+                    { key: 'repositories', label: 'Repositories' },
+                    { key: 'issues', label: 'Issues' },
+                    { key: 'pull_requests', label: 'Pull Requests' },
+                    { key: 'followers', label: 'Followers' }
+                  ]
                 : [
                     { key: 'projects', label: 'Projects' },
                     { key: 'boards', label: 'Boards' },
