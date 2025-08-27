@@ -3,6 +3,9 @@ import { Card, Form, Input, Button, Switch, Alert, Space, Typography, Tag, messa
 import { GithubOutlined, BugOutlined, BranchesOutlined, CalendarOutlined, BookOutlined, SettingOutlined, SyncOutlined, CheckCircleOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
 import { jiraService, JIRAConfigRequest, JIRAComprehensiveSyncResults } from '../../services/jiraService';
 import { gitlabService, GitLabConfigRequest, GitLabComprehensiveSyncResults } from '../../services/gitlabService';
+import { asanaService, AsanaConfigRequest, AsanaComprehensiveSyncResults } from '../../services/asanaService';
+import { notionService, NotionConfigRequest, NotionComprehensiveSyncResults } from '../../services/notionService';
+import { azureDevOpsService, AzureDevOpsConfigRequest, AzureDevOpsComprehensiveSyncResults } from '../../services/azureDevOpsService';
 
 const { Title, Text } = Typography;
 
@@ -14,6 +17,10 @@ interface DevTool {
   baseUrl?: string;
   organization?: string;
   status: 'connected' | 'disconnected' | 'error';
+  description?: string;
+  icon?: string;
+  color?: string;
+  version?: string;
 }
 
 const DevToolsPage: React.FC = () => {
@@ -53,10 +60,14 @@ const DevToolsPage: React.FC = () => {
       apiKey: '',
       status: 'disconnected'
     },
-    notion: { 
-      name: 'Notion', 
-      enabled: false, 
-      apiKey: '',
+    notion: {
+      name: 'Notion',
+      enabled: false,
+      description: 'Sync databases and pages from Notion',
+      icon: 'notion',
+      color: 'black',
+      baseUrl: '',
+      version: '2022-06-28',
       status: 'disconnected'
     }
   });
@@ -64,10 +75,19 @@ const DevToolsPage: React.FC = () => {
   const [loading, setLoading] = useState<Record<string, boolean>>({});
   const [jiraForm] = Form.useForm();
   const [gitlabForm] = Form.useForm();
+  const [asanaForm] = Form.useForm();
+  const [notionForm] = Form.useForm();
+  const [azureDevOpsForm] = Form.useForm();
   const [hasExistingJiraToken, setHasExistingJiraToken] = useState(false);
   const [hasExistingGitLabToken, setHasExistingGitLabToken] = useState(false);
+  const [hasExistingAsanaToken, setHasExistingAsanaToken] = useState(false);
+  const [hasExistingNotionToken, setHasExistingNotionToken] = useState(false);
+  const [hasExistingAzureDevOpsToken, setHasExistingAzureDevOpsToken] = useState(false);
   const [currentJiraToken, setCurrentJiraToken] = useState<string>('');
   const [currentGitLabToken, setCurrentGitLabToken] = useState<string>('');
+  const [currentAsanaToken, setCurrentAsanaToken] = useState<string>('');
+  const [currentNotionToken, setCurrentNotionToken] = useState<string>('');
+  const [currentAzureDevOpsToken, setCurrentAzureDevOpsToken] = useState<string>('');
   const [syncModalVisible, setSyncModalVisible] = useState(false);
   const [activeSyncTool, setActiveSyncTool] = useState<string>('');
   const [syncProgress, setSyncProgress] = useState({
@@ -81,7 +101,7 @@ const DevToolsPage: React.FC = () => {
   });
 
   // Type guard to check if results are comprehensive sync results
-  const isComprehensiveSyncResults = (results: any): results is JIRAComprehensiveSyncResults | GitLabComprehensiveSyncResults => {
+  const isComprehensiveSyncResults = (results: any): results is JIRAComprehensiveSyncResults | GitLabComprehensiveSyncResults | AsanaComprehensiveSyncResults | NotionComprehensiveSyncResults | AzureDevOpsComprehensiveSyncResults => {
     return results && typeof results === 'object' && 
            'phases_completed' in results && 
            'overall_status' in results;
@@ -151,10 +171,100 @@ const DevToolsPage: React.FC = () => {
       } catch (error) {
         console.error('Error loading GitLab config:', error);
       }
+
+      // Load Asana config
+      try {
+        const asanaResult = await asanaService.getConfig();
+        if (asanaResult.success && asanaResult.config) {
+          const isEnabled = asanaResult.config?.enabled || false;
+          const hasToken = asanaResult.config?.has_token || false;
+          
+          setHasExistingAsanaToken(hasToken);
+          
+          setTools(prev => ({
+            ...prev,
+            asana: {
+              ...prev.asana,
+              enabled: isEnabled,
+              baseUrl: asanaResult.config?.base_url || 'https://app.asana.com',
+              apiKey: hasToken ? '••••••••••••••••' : '',
+              status: isEnabled ? 'connected' : 'disconnected'
+            }
+          }));
+          
+          // Update form values
+          asanaForm.setFieldsValue({
+            baseUrl: asanaResult.config?.base_url || 'https://app.asana.com',
+            apiKey: hasToken ? '••••••••••••••••' : ''
+          });
+        }
+      } catch (error) {
+        console.error('Error loading Asana config:', error);
+      }
+
+      // Load Notion config
+      try {
+        const notionResult = await notionService.getConfig();
+        if (notionResult.success && notionResult.config) {
+          const isEnabled = notionResult.config?.enabled || false;
+          const hasToken = notionResult.config?.has_token || false;
+          
+          setHasExistingNotionToken(hasToken);
+          
+          setTools(prev => ({
+            ...prev,
+            notion: {
+              ...prev.notion,
+              enabled: isEnabled,
+              baseUrl: notionResult.config?.base_url || 'https://api.notion.com',
+              apiKey: hasToken ? '••••••••••••••••' : '',
+              status: isEnabled ? 'connected' : 'disconnected'
+            }
+          }));
+          
+          // Update form values
+          notionForm.setFieldsValue({
+            baseUrl: notionResult.config?.base_url || 'https://api.notion.com',
+            apiKey: hasToken ? '••••••••••••••••' : ''
+          });
+        }
+      } catch (error) {
+        console.error('Error loading Notion config:', error);
+      }
+
+      // Load Azure DevOps config
+      try {
+        const azureDevOpsResult = await azureDevOpsService.getConfig();
+        if (azureDevOpsResult.success && azureDevOpsResult.config) {
+          const isEnabled = azureDevOpsResult.config?.enabled || false;
+          const hasToken = azureDevOpsResult.config?.has_token || false;
+          
+          setHasExistingAzureDevOpsToken(hasToken);
+          
+          setTools(prev => ({
+            ...prev,
+            azuredevops: {
+              ...prev.azuredevops,
+              enabled: isEnabled,
+              organization: azureDevOpsResult.config?.organization || prev.azuredevops.organization,
+              apiKey: hasToken ? '••••••••••••••••' : '',
+              status: isEnabled ? 'connected' : 'disconnected'
+            }
+          }));
+          
+          // Update form values
+          azureDevOpsForm.setFieldsValue({
+            organization: azureDevOpsResult.config?.organization,
+            apiKey: hasToken ? '••••••••••••••••' : ''
+          });
+        }
+      } catch (error) {
+        console.error('Error loading Azure DevOps config:', error);
+      }
     };
     
     loadConfigs();
-  }, [jiraForm, gitlabForm, setHasExistingJiraToken, setHasExistingGitLabToken]);
+  }, [jiraForm, gitlabForm, asanaForm, notionForm, azureDevOpsForm, setHasExistingJiraToken, setHasExistingGitLabToken, setHasExistingAsanaToken, setHasExistingNotionToken, setHasExistingAzureDevOpsToken]);
 
   const handleToolUpdate = async (toolId: string, values: Partial<DevTool>) => {
     if (toolId === 'jira') {
@@ -200,6 +310,81 @@ const DevToolsPage: React.FC = () => {
           }
         } catch (error) {
           message.error('Failed to disable GitLab integration');
+        } finally {
+          setLoading({ ...loading, [toolId]: false });
+        }
+        return;
+      }
+    }
+
+    if (toolId === 'asana') {
+      // Handle Asana toggle
+      if (values.enabled === false) {
+        // Disable Asana integration
+        setLoading({ ...loading, [toolId]: true });
+        try {
+          const result = await asanaService.disableIntegration();
+          if (result.success) {
+            message.success('Asana integration disabled successfully');
+            setTools({
+              ...tools,
+              [toolId]: { ...tools[toolId], ...values, status: 'disconnected' }
+            });
+          } else {
+            message.error(result.message || 'Failed to disable Asana integration');
+          }
+        } catch (error) {
+          message.error('Failed to disable Asana integration');
+        } finally {
+          setLoading({ ...loading, [toolId]: false });
+        }
+        return;
+      }
+    }
+
+    if (toolId === 'notion') {
+      // Handle Notion toggle
+      if (values.enabled === false) {
+        // Disable Notion integration
+        setLoading({ ...loading, [toolId]: true });
+        try {
+          const result = await notionService.disableIntegration();
+          if (result.success) {
+            message.success('Notion integration disabled successfully');
+            setTools({
+              ...tools,
+              [toolId]: { ...tools[toolId], ...values, status: 'disconnected' }
+            });
+          } else {
+            message.error(result.message || 'Failed to disable Notion integration');
+          }
+        } catch (error) {
+          message.error('Failed to disable Notion integration');
+        } finally {
+          setLoading({ ...loading, [toolId]: false });
+        }
+        return;
+      }
+    }
+
+    if (toolId === 'azuredevops') {
+      // Handle Azure DevOps toggle
+      if (values.enabled === false) {
+        // Disable Azure DevOps integration
+        setLoading({ ...loading, [toolId]: true });
+        try {
+          const result = await azureDevOpsService.disableIntegration();
+          if (result.success) {
+            message.success('Azure DevOps integration disabled successfully');
+            setTools({
+              ...tools,
+              [toolId]: { ...tools[toolId], ...values, status: 'disconnected' }
+            });
+          } else {
+            message.error(result.message || 'Failed to disable Azure DevOps integration');
+          }
+        } catch (error) {
+          message.error('Failed to disable Azure DevOps integration');
         } finally {
           setLoading({ ...loading, [toolId]: false });
         }
@@ -313,6 +498,167 @@ const DevToolsPage: React.FC = () => {
         }
       } catch (error) {
         message.error('Failed to test GitLab connection');
+        setTools({
+          ...tools,
+          [toolId]: { ...tools[toolId], status: 'error' }
+        });
+      } finally {
+        setLoading({ ...loading, [toolId]: false });
+      }
+      return;
+    }
+
+    if (toolId === 'asana') {
+      const values = await asanaForm.validateFields();
+      if (!values.baseUrl) {
+        message.error('Please fill in Base URL');
+        return;
+      }
+
+      // Check if we need a new API token
+      const needsNewToken = !hasExistingAsanaToken || (values.apiKey && values.apiKey !== '••••••••••••••••');
+      if (!needsNewToken && !hasExistingAsanaToken) {
+        message.error('Please enter your Asana API token');
+        return;
+      }
+
+      setLoading({ ...loading, [toolId]: true });
+      
+      try {
+        const config: AsanaConfigRequest = {
+          base_url: values.baseUrl,
+          api_token: needsNewToken ? values.apiKey : currentAsanaToken
+        };
+        
+        // Store the current token for future use
+        if (needsNewToken) {
+          setCurrentAsanaToken(values.apiKey);
+        }
+        
+        const result = await asanaService.testConnection(config);
+        
+        if (result.success) {
+          message.success(`Asana connection successful! Welcome ${result.config?.user_name || result.config?.user_email}`);
+          setTools({
+            ...tools,
+            [toolId]: { ...tools[toolId], status: 'connected' }
+          });
+        } else {
+          message.error(result.message || 'Asana connection failed');
+          setTools({
+            ...tools,
+            [toolId]: { ...tools[toolId], status: 'error' }
+          });
+        }
+      } catch (error) {
+        message.error('Failed to test Asana connection');
+        setTools({
+          ...tools,
+          [toolId]: { ...tools[toolId], status: 'error' }
+        });
+      } finally {
+        setLoading({ ...loading, [toolId]: false });
+      }
+      return;
+    }
+
+    if (toolId === 'notion') {
+      const values = await notionForm.validateFields();
+      if (!values.baseUrl) {
+        message.error('Please fill in Base URL');
+        return;
+      }
+
+      // Check if we need a new API token
+      const needsNewToken = !hasExistingNotionToken || (values.apiKey && values.apiKey !== '••••••••••••••••');
+      if (!needsNewToken && !hasExistingNotionToken) {
+        message.error('Please enter your Notion API token');
+        return;
+      }
+
+      setLoading({ ...loading, [toolId]: true });
+      
+      try {
+        const config: NotionConfigRequest = {
+          api_token: needsNewToken ? values.apiKey : currentNotionToken
+        };
+        
+        // Store the current token for future use
+        if (needsNewToken) {
+          setCurrentNotionToken(values.apiKey);
+        }
+        
+        const result = await notionService.testConnection(config);
+        
+        if (result.success) {
+          message.success(`Notion connection successful! Welcome ${result.config?.user_name || 'User'}`);
+          setTools({
+            ...tools,
+            [toolId]: { ...tools[toolId], status: 'connected' }
+          });
+        } else {
+          message.error(result.message || 'Notion connection failed');
+          setTools({
+            ...tools,
+            [toolId]: { ...tools[toolId], status: 'error' }
+          });
+        }
+      } catch (error) {
+        message.error('Failed to test Notion connection');
+        setTools({
+          ...tools,
+          [toolId]: { ...tools[toolId], status: 'error' }
+        });
+      } finally {
+        setLoading({ ...loading, [toolId]: false });
+      }
+      return;
+    }
+
+    if (toolId === 'azuredevops') {
+      const values = await azureDevOpsForm.validateFields();
+      if (!values.organization) {
+        message.error('Please fill in Organization');
+        return;
+      }
+
+      // Check if we need a new API token
+      const needsNewToken = !hasExistingAzureDevOpsToken || (values.apiKey && values.apiKey !== '••••••••••••••••');
+      if (!needsNewToken && !hasExistingAzureDevOpsToken) {
+        message.error('Please enter your Azure DevOps API token');
+        return;
+      }
+
+      setLoading({ ...loading, [toolId]: true });
+      
+      try {
+        const config: AzureDevOpsConfigRequest = {
+          organization: values.organization,
+          token: needsNewToken ? values.apiKey : currentAzureDevOpsToken
+        };
+        
+        // Store the current token for future use
+        if (needsNewToken) {
+          setCurrentAzureDevOpsToken(values.apiKey);
+        }
+        
+        const result = await azureDevOpsService.testConnection(config);
+        
+        if (result.success) {
+          message.success(`Azure DevOps connection successful! Welcome ${result.config?.user_name || result.config?.user_email}`);
+          setTools({
+            ...tools,
+            [toolId]: { ...tools[toolId], status: 'connected' }
+          });
+        } else {
+          message.error(result.message || 'Azure DevOps connection failed');
+          setTools({
+            ...tools,
+            [toolId]: { ...tools[toolId], status: 'error' }
+          });
+        }
+      } catch (error) {
+        message.error('Failed to test Azure DevOps connection');
         setTools({
           ...tools,
           [toolId]: { ...tools[toolId], status: 'error' }
@@ -443,6 +789,164 @@ const DevToolsPage: React.FC = () => {
       }
       return;
     }
+
+    if (toolId === 'asana') {
+      try {
+        const values = await asanaForm.validateFields();
+        if (!values.baseUrl) {
+          message.error('Please fill in Base URL');
+          return;
+        }
+        
+        // Check if we need to use a new token or existing one
+        const needsNewToken = !hasExistingAsanaToken || (values.apiKey && values.apiKey !== '••••••••••••••••');
+        if (!needsNewToken && !hasExistingAsanaToken) {
+          message.error('Please enter your Asana API token');
+          return;
+        }
+        
+        setLoading({ ...loading, [toolId]: true });
+        
+        const config: AsanaConfigRequest = {
+          base_url: values.baseUrl,
+          api_token: needsNewToken ? values.apiKey : currentAsanaToken
+        };
+        
+        const result = await asanaService.saveConfig(config);
+        
+        if (result.success) {
+          message.success('Asana configuration saved successfully!');
+          setHasExistingAsanaToken(true);
+          setCurrentAsanaToken(config.api_token);
+          
+          setTools({
+            ...tools,
+            [toolId]: { 
+              ...tools[toolId], 
+              status: 'connected',
+              enabled: true,
+              baseUrl: values.baseUrl,
+              apiKey: '••••••••••••••••'
+            }
+          });
+          
+          // Update form to show masked token
+          asanaForm.setFieldValue('apiKey', '••••••••••••••••');
+        } else {
+          message.error(result.message || 'Failed to save Asana configuration');
+        }
+      } catch (error) {
+        message.error('Error saving Asana configuration: ' + (error as any)?.message || 'Unknown error');
+      } finally {
+        setLoading({ ...loading, [toolId]: false });
+      }
+      return;
+    }
+
+    if (toolId === 'notion') {
+      try {
+        const values = await notionForm.validateFields();
+        if (!values.baseUrl) {
+          message.error('Please fill in Base URL');
+          return;
+        }
+        
+        // Check if we need to use a new token or existing one
+        const needsNewToken = !hasExistingNotionToken || (values.apiKey && values.apiKey !== '••••••••••••••••');
+        if (!needsNewToken && !hasExistingNotionToken) {
+          message.error('Please enter your Notion API token');
+          return;
+        }
+        
+        setLoading({ ...loading, [toolId]: true });
+        
+        const config: NotionConfigRequest = {
+          api_token: needsNewToken ? values.apiKey : currentNotionToken
+        };
+        
+        const result = await notionService.saveConfig(config);
+        
+        if (result.success) {
+          message.success('Notion configuration saved successfully!');
+          setHasExistingNotionToken(true);
+          setCurrentNotionToken(config.api_token);
+          
+          setTools({
+            ...tools,
+            [toolId]: { 
+              ...tools[toolId], 
+              status: 'connected',
+              enabled: true,
+              baseUrl: values.baseUrl,
+              apiKey: '••••••••••••••••'
+            }
+          });
+          
+          // Update form to show masked token
+          notionForm.setFieldValue('apiKey', '••••••••••••••••');
+        } else {
+          message.error(result.message || 'Failed to save Notion configuration');
+        }
+      } catch (error) {
+        message.error('Error saving Notion configuration: ' + (error as any)?.message || 'Unknown error');
+      } finally {
+        setLoading({ ...loading, [toolId]: false });
+      }
+      return;
+    }
+
+    if (toolId === 'azuredevops') {
+      try {
+        const values = await azureDevOpsForm.validateFields();
+        if (!values.organization) {
+          message.error('Please fill in Organization');
+          return;
+        }
+        
+        // Check if we need to use a new token or existing one
+        const needsNewToken = !hasExistingAzureDevOpsToken || (values.apiKey && values.apiKey !== '••••••••••••••••');
+        if (!needsNewToken && !hasExistingAzureDevOpsToken) {
+          message.error('Please enter your Azure DevOps API token');
+          return;
+        }
+        
+        setLoading({ ...loading, [toolId]: true });
+        
+        const config: AzureDevOpsConfigRequest = {
+          organization: values.organization,
+          token: needsNewToken ? values.apiKey : currentAzureDevOpsToken
+        };
+        
+        const result = await azureDevOpsService.saveConfig(config);
+        
+        if (result.success) {
+          message.success('Azure DevOps configuration saved successfully!');
+          setHasExistingAzureDevOpsToken(true);
+          setCurrentAzureDevOpsToken(config.token);
+          
+          setTools({
+            ...tools,
+            [toolId]: { 
+              ...tools[toolId], 
+              status: 'connected',
+              enabled: true,
+              organization: values.organization,
+              apiKey: '••••••••••••••••'
+            }
+          });
+          
+          // Update form to show masked token
+          azureDevOpsForm.setFieldValue('apiKey', '••••••••••••••••');
+        } else {
+          message.error(result.message || 'Failed to save Azure DevOps configuration');
+        }
+      } catch (error) {
+        message.error('Error saving Azure DevOps configuration: ' + (error as any)?.message || 'Unknown error');
+      } finally {
+        setLoading({ ...loading, [toolId]: false });
+      }
+      return;
+    }
     
     message.info('Configuration saved for ' + tools[toolId].name);
   };
@@ -452,7 +956,7 @@ const DevToolsPage: React.FC = () => {
     setActiveSyncTool(toolId);
     
     // Initialize progress state with different total phases based on tool
-    const totalPhases = toolId === 'jira' ? 5 : 3; // JIRA has more phases than GitLab
+    const totalPhases = toolId === 'jira' ? 5 : toolId === 'asana' ? 4 : toolId === 'notion' ? 2 : toolId === 'azuredevops' ? 4 : 3; // JIRA: 5, Asana: 4, Notion: 2, Azure DevOps: 4, GitLab: 3
     setSyncProgress({
       isRunning: true,
       currentPhase: 'Starting sync...',
@@ -464,7 +968,11 @@ const DevToolsPage: React.FC = () => {
     });
 
     try {
-      const result = toolId === 'gitlab' ? await gitlabService.syncAll() : await jiraService.syncAll();
+      const result = toolId === 'gitlab' ? await gitlabService.syncAll() : 
+                     toolId === 'asana' ? await asanaService.syncAll() : 
+                     toolId === 'notion' ? await notionService.syncAll() : 
+                     toolId === 'azuredevops' ? await azureDevOpsService.syncAll() : 
+                     await jiraService.syncAll();
       
       if (result.success && result.results) {
         if (isComprehensiveSyncResults(result.results)) {
@@ -483,7 +991,7 @@ const DevToolsPage: React.FC = () => {
           
           const phases = result.results.phases_completed || [];
           const status = result.results.overall_status;
-          const toolName = toolId === 'gitlab' ? 'GitLab' : 'JIRA';
+          const toolName = toolId === 'gitlab' ? 'GitLab' : toolId === 'asana' ? 'Asana' : toolId === 'notion' ? 'Notion' : toolId === 'azuredevops' ? 'Azure DevOps' : 'JIRA';
           
           if (phases.length > 0) {
             const failed = result.results.phases_failed || [];
@@ -491,6 +999,8 @@ const DevToolsPage: React.FC = () => {
               message.success(`${toolName} sync completed successfully! Synced: ${phases.join(', ')}`);
             } else if (status === 'partial_success') {
               message.warning(`${toolName} sync partially completed. Success: ${phases.join(', ')}. Failed: ${failed.join(', ')}`);
+            } else {
+              message.info(`${toolName} sync completed with unknown status: ${status}`);
             }
           }
         } else {
@@ -513,7 +1023,7 @@ const DevToolsPage: React.FC = () => {
           currentPhase: 'Sync failed',
           errors: [result.message || 'Unknown error']
         }));
-        message.error(`Failed to sync ${toolId === 'gitlab' ? 'GitLab' : 'JIRA'} information`);
+        message.error(`Failed to sync ${toolId === 'gitlab' ? 'GitLab' : toolId === 'asana' ? 'Asana' : toolId === 'notion' ? 'Notion' : toolId === 'azuredevops' ? 'Azure DevOps' : 'JIRA'} information`);
       }
     } catch (error: any) {
       setSyncProgress(prev => ({
@@ -522,7 +1032,7 @@ const DevToolsPage: React.FC = () => {
         currentPhase: 'Sync failed',
         errors: [error.message || 'Network error']
       }));
-      message.error(`Failed to sync ${toolId === 'gitlab' ? 'GitLab' : 'JIRA'} information`);
+      message.error(`Failed to sync ${toolId === 'gitlab' ? 'GitLab' : toolId === 'asana' ? 'Asana' : toolId === 'notion' ? 'Notion' : toolId === 'azuredevops' ? 'Azure DevOps' : 'JIRA'} information`);
     }
   };
 
@@ -763,6 +1273,242 @@ const DevToolsPage: React.FC = () => {
                       </Space>
                     </Form>
                   </div>
+                ) : toolId === 'asana' ? (
+                  <div>
+                    {/* Connection Status Indicator */}
+                    {tool.status === 'connected' && (
+                      <Alert
+                        message="Asana Integration Active"
+                        description="Your Asana integration is properly configured and working."
+                        type="success"
+                        showIcon
+                        style={{ marginBottom: '16px' }}
+                      />
+                    )}
+                    {tool.status === 'error' && (
+                      <Alert
+                        message="Connection Error"
+                        description="There was an issue with your Asana configuration. Please check your credentials."
+                        type="error"
+                        showIcon
+                        style={{ marginBottom: '16px' }}
+                      />
+                    )}
+                    
+                    <Form form={asanaForm} layout="vertical">
+                      <Form.Item 
+                        label="API Token" 
+                        name="apiKey"
+                        rules={[{ required: !hasExistingAsanaToken, message: 'Please enter your Asana API token' }]}
+                        help={hasExistingAsanaToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your Asana Personal Access Token"}
+                      >
+                        <Input.Password
+                          placeholder={hasExistingAsanaToken ? "Enter new token to update existing" : "Enter Asana API token"}
+                        />
+                      </Form.Item>
+                      
+                      <Form.Item 
+                        label="Base URL" 
+                        name="baseUrl"
+                        rules={[{ required: true, message: 'Please enter your Asana base URL' }]}
+                      >
+                        <Input
+                          placeholder="https://app.asana.com"
+                        />
+                      </Form.Item>
+                      
+                      <Space>
+                        <Button 
+                          type="primary" 
+                          loading={loading[toolId]}
+                          onClick={() => testConnection(toolId)}
+                        >
+                          Test Connection
+                        </Button>
+                        <Button
+                          loading={loading[toolId]}
+                          onClick={() => saveConfiguration(toolId)}
+                          disabled={tool.status !== 'connected'}
+                        >
+                          Save Configuration
+                        </Button>
+                        {tool.status === 'connected' && tool.enabled && (
+                          <Button
+                            icon={<SyncOutlined />}
+                            onClick={() => handleSyncStart('asana')}
+                            type="default"
+                            style={{ 
+                              backgroundColor: '#f6ffed', 
+                              borderColor: '#b7eb8f',
+                              color: '#52c41a'
+                            }}
+                          >
+                            Sync Information
+                          </Button>
+                        )}
+                      </Space>
+                    </Form>
+                  </div>
+                ) : toolId === 'notion' ? (
+                  <div>
+                    {/* Connection Status Indicator */}
+                    {tool.status === 'connected' && (
+                      <Alert
+                        message="Notion Integration Active"
+                        description="Your Notion integration is properly configured and working."
+                        type="success"
+                        showIcon
+                        style={{ marginBottom: '16px' }}
+                      />
+                    )}
+                    {tool.status === 'error' && (
+                      <Alert
+                        message="Connection Error"
+                        description="There was an issue with your Notion configuration. Please check your credentials."
+                        type="error"
+                        showIcon
+                        style={{ marginBottom: '16px' }}
+                      />
+                    )}
+                    
+                    <Form form={notionForm} layout="vertical">
+                      <Form.Item 
+                        label="API Token" 
+                        name="apiKey"
+                        rules={[{ required: !hasExistingNotionToken, message: 'Please enter your Notion API token' }]}
+                        help={hasExistingNotionToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your Notion Internal Integration Token"}
+                      >
+                        <Input.Password
+                          placeholder={hasExistingNotionToken ? "Enter new token to update existing" : "Enter Notion API token"}
+                        />
+                      </Form.Item>
+                      
+                      <Form.Item 
+                        label="Base URL" 
+                        name="baseUrl"
+                        rules={[{ required: true, message: 'Please enter your Notion base URL' }]}
+                      >
+                        <Input
+                          placeholder="https://api.notion.com"
+                        />
+                      </Form.Item>
+                      
+                      <Form.Item label="Notion Version">
+                        <Input
+                          value="2022-06-28"
+                          disabled={true}
+                          style={{ backgroundColor: '#f5f5f5' }}
+                        />
+                      </Form.Item>
+                      
+                      <Space>
+                        <Button 
+                          type="primary" 
+                          loading={loading[toolId]}
+                          onClick={() => testConnection(toolId)}
+                        >
+                          Test Connection
+                        </Button>
+                        <Button
+                          loading={loading[toolId]}
+                          onClick={() => saveConfiguration(toolId)}
+                          disabled={tool.status !== 'connected'}
+                        >
+                          Save Configuration
+                        </Button>
+                        {tool.status === 'connected' && tool.enabled && (
+                          <Button
+                            icon={<SyncOutlined />}
+                            onClick={() => handleSyncStart('notion')}
+                            type="default"
+                            style={{ 
+                              backgroundColor: '#f6ffed', 
+                              borderColor: '#b7eb8f',
+                              color: '#52c41a'
+                            }}
+                          >
+                            Sync Information
+                          </Button>
+                        )}
+                      </Space>
+                    </Form>
+                  </div>
+                ) : toolId === 'azuredevops' ? (
+                  <div>
+                    {/* Connection Status Indicator */}
+                    {tool.status === 'connected' && (
+                      <Alert
+                        message="Azure DevOps Integration Active"
+                        description="Your Azure DevOps integration is properly configured and working."
+                        type="success"
+                        showIcon
+                        style={{ marginBottom: '16px' }}
+                      />
+                    )}
+                    {tool.status === 'error' && (
+                      <Alert
+                        message="Connection Error"
+                        description="There was an issue with your Azure DevOps configuration. Please check your credentials."
+                        type="error"
+                        showIcon
+                        style={{ marginBottom: '16px' }}
+                      />
+                    )}
+                    
+                    <Form form={azureDevOpsForm} layout="vertical">
+                      <Form.Item 
+                        label="Organization" 
+                        name="organization"
+                        rules={[{ required: true, message: 'Please enter your Azure DevOps organization' }]}
+                      >
+                        <Input
+                          placeholder="yourcompany"
+                        />
+                      </Form.Item>
+                      
+                      <Form.Item 
+                        label="Personal Access Token (PAT)" 
+                        name="apiKey"
+                        rules={[{ required: !hasExistingAzureDevOpsToken, message: 'Please enter your Azure DevOps token' }]}
+                        help={hasExistingAzureDevOpsToken ? "Leave unchanged to use existing token, or enter new token to update" : "Enter your Azure DevOps Personal Access Token"}
+                      >
+                        <Input.Password
+                          placeholder={hasExistingAzureDevOpsToken ? "Enter new token to update existing" : "Enter Azure DevOps PAT"}
+                        />
+                      </Form.Item>
+                      
+                      <Space>
+                        <Button 
+                          type="primary" 
+                          loading={loading[toolId]}
+                          onClick={() => testConnection(toolId)}
+                        >
+                          Test Connection
+                        </Button>
+                        <Button
+                          loading={loading[toolId]}
+                          onClick={() => saveConfiguration(toolId)}
+                          disabled={tool.status !== 'connected'}
+                        >
+                          Save Configuration
+                        </Button>
+                        {tool.status === 'connected' && tool.enabled && (
+                          <Button
+                            icon={<SyncOutlined />}
+                            onClick={() => handleSyncStart('azuredevops')}
+                            type="default"
+                            style={{ 
+                              backgroundColor: '#f6ffed', 
+                              borderColor: '#b7eb8f',
+                              color: '#52c41a'
+                            }}
+                          >
+                            Sync Information
+                          </Button>
+                        )}
+                      </Space>
+                    </Form>
+                  </div>
                 ) : (
                   <Form layout="vertical">
                     <Form.Item label="API Token" required>
@@ -815,7 +1561,7 @@ const DevToolsPage: React.FC = () => {
 
       {/* Sync Progress Modal */}
       <Modal
-        title={`${activeSyncTool === 'gitlab' ? 'GitLab' : 'JIRA'} Information Sync`}
+        title={`${activeSyncTool === 'gitlab' ? 'GitLab' : activeSyncTool === 'asana' ? 'Asana' : activeSyncTool === 'notion' ? 'Notion' : activeSyncTool === 'azuredevops' ? 'Azure DevOps' : 'JIRA'} Information Sync`}
         visible={syncModalVisible}
         onCancel={closeSyncModal}
         footer={[
@@ -857,6 +1603,25 @@ const DevToolsPage: React.FC = () => {
                     { key: 'issues', label: 'Issues' },
                     { key: 'merge_requests', label: 'Merge Requests' }
                   ]
+                : activeSyncTool === 'asana'
+                ? [
+                    { key: 'workspaces', label: 'Workspaces' },
+                    { key: 'projects', label: 'Projects' },
+                    { key: 'tasks', label: 'Tasks' },
+                    { key: 'teams', label: 'Teams' }
+                  ]
+                : activeSyncTool === 'notion'
+                ? [
+                    { key: 'databases', label: 'Databases' },
+                    { key: 'pages', label: 'Pages' }
+                  ]
+                : activeSyncTool === 'azuredevops'
+                ? [
+                    { key: 'projects', label: 'Projects' },
+                    { key: 'work_items', label: 'Work Items' },
+                    { key: 'repositories', label: 'Repositories' },
+                    { key: 'builds', label: 'Builds' }
+                  ]  
                 : [
                     { key: 'projects', label: 'Projects' },
                     { key: 'boards', label: 'Boards' },
