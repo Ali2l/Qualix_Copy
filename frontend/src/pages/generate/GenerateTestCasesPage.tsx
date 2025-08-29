@@ -19,9 +19,7 @@ import {
   Empty,
   Modal,
   Progress,
-  Tag,
-  List,
-  Checkbox
+  Tag
 } from 'antd';
 import { 
   SearchOutlined, 
@@ -41,6 +39,7 @@ import { userStoriesService } from '../../services/userStories';
 import TenantSelect from '../../components/admin/TenantSelect';
 import ProjectSelect from '../../components/admin/ProjectSelect';
 import { generationJobsService } from '../../services/generationJobs';
+import { aiProvidersService } from '../../services/aiProvidersService';
 
 const { Text, Paragraph } = Typography;
 const { Option } = Select;
@@ -232,19 +231,42 @@ const GenerateTestCasesPage: React.FC = () => {
   };
 
 
-  // Load available AI models dynamically from Ollama
+  // Load available AI models from saved AI provider configurations
   useEffect(() => {
     const loadModels = async () => {
       try {
-        console.log('Loading AI models from backend API...');
-        const models = await generationJobsService.getAvailableModels(
+        console.log('Loading AI models from saved provider configurations...');
+        const savedModels = await aiProvidersService.getAvailableModelsForGeneration();
+        
+        // Also get fallback models from generation service
+        const fallbackModels = await generationJobsService.getAvailableModels(
           selectedTenant ? { tenantSlug: selectedTenant } : undefined
         );
         
-        console.log('Received models from API:', models);
+        console.log('Received saved models:', savedModels);
+        console.log('Received fallback models:', fallbackModels);
         
-        if (models && models.length > 0) {
-          const enabledModels = models.filter((m: any) => m.enabled !== false);
+        // Map saved models to AIModel interface format
+        const mappedSavedModels: AIModel[] = savedModels.map(model => ({
+          id: model.id,
+          name: model.name,
+          provider: model.provider === 'openai' ? 'openai' : 
+                   model.provider === 'anthropic' ? 'anthropic' : 
+                   model.provider === 'local' ? 'local' : 'default',
+          description: model.description,
+          enabled: model.enabled
+        }));
+
+        // Combine saved models with fallback models
+        const allModels: AIModel[] = [
+          ...mappedSavedModels,
+          ...fallbackModels.filter((fallback: any) => 
+            !mappedSavedModels.find(saved => saved.id === fallback.id)
+          )
+        ];
+        
+        if (allModels && allModels.length > 0) {
+          const enabledModels = allModels.filter((m: any) => m.enabled !== false);
           setAvailableModels(enabledModels);
           
           // Auto-select first available model if none selected
@@ -253,15 +275,17 @@ const GenerateTestCasesPage: React.FC = () => {
             console.log('Auto-selected model:', enabledModels[0].id);
           }
           
-          message.success(`Loaded ${enabledModels.length} AI models from Ollama`);
+          const savedCount = savedModels.length;
+          const fallbackCount = enabledModels.length - savedCount;
+          message.success(`Loaded ${savedCount} models from saved configurations${fallbackCount > 0 ? ` + ${fallbackCount} fallback models` : ''}`);
         } else {
           setAvailableModels([]);
-          message.error('No AI models available. Please ensure Ollama is running with models installed.');
+          message.warning('No AI models available. Please configure AI providers in the AI Providers page.');
         }
       } catch (error) {
         console.error('Failed to load AI models:', error);
         setAvailableModels([]);
-        message.error('Failed to connect to AI service. Please check if Ollama is running on localhost:11434');
+        message.error('Failed to load AI models. Please check your AI provider configurations.');
       }
     };
     

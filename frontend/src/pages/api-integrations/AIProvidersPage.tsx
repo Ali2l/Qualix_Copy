@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Card, Form, Input, Button, Switch, message, Typography, Alert, Row, Col, Space, Tag } from 'antd';
-import { RobotOutlined, CloudOutlined, DesktopOutlined, ApiOutlined, BulbOutlined } from '@ant-design/icons';
+import { RobotOutlined, CloudOutlined, DesktopOutlined, BulbOutlined } from '@ant-design/icons';
+import { aiProvidersService } from '../../services/aiProvidersService';
 
 const { Title, Text } = Typography;
 
@@ -15,97 +16,141 @@ interface AIProvider {
   icon?: React.ReactNode;
   color?: string;
   category: 'cloud' | 'local';
+  availableModels?: string[];
 }
 
 const AIProvidersPage: React.FC = () => {
   const [providers, setProviders] = useState<Record<string, AIProvider>>({
-    openai: { 
-      name: 'OpenAI', 
-      enabled: false, 
-      apiKey: '', 
-      model: 'gpt-4',
-      status: 'disconnected',
-      description: 'Advanced language models including GPT-4 and GPT-3.5',
-      icon: <BulbOutlined />,
-      color: '#1890ff',
-      category: 'cloud'
-    },
-    anthropic: { 
-      name: 'Anthropic', 
-      enabled: false, 
-      apiKey: '', 
-      model: 'claude-3-sonnet',
-      status: 'disconnected',
-      description: 'Claude AI models for advanced reasoning and coding',
-      icon: <ApiOutlined />,
-      color: '#722ed1',
-      category: 'cloud'
-    },
-    gemini: { 
-      name: 'Google Gemini', 
-      enabled: false, 
-      apiKey: '', 
-      model: 'gemini-pro',
-      status: 'disconnected',
-      description: 'Google\'s multimodal AI models',
-      icon: <CloudOutlined />,
-      color: '#13c2c2',
-      category: 'cloud'
-    },
-    deepseek: { 
-      name: 'DeepSeek', 
-      enabled: false, 
-      apiKey: '', 
-      baseUrl: 'https://api.deepseek.com',
-      status: 'disconnected',
-      description: 'Specialized coding and reasoning models',
-      icon: <ApiOutlined />,
-      color: '#fa8c16',
-      category: 'cloud'
-    },
-    stability: { 
-      name: 'Stability AI', 
-      enabled: false, 
+    openai: {
+      name: 'OpenAI',
+      enabled: false,
       apiKey: '',
+      model: '',
       status: 'disconnected',
-      description: 'Image generation and visual AI models',
-      icon: <BulbOutlined />,
-      color: '#eb2f96',
+      description: 'GPT-4, GPT-3.5-turbo, and other advanced models',
+      icon: '🤖',
+      color: '#00a67e',
       category: 'cloud'
     },
-    ollama: { 
-      name: 'Ollama (Local)', 
-      enabled: false, 
-      apiKey: '', 
-      baseUrl: 'http://localhost:11434',
+    gemini: {
+      name: 'Google Gemini',
+      enabled: false,
+      apiKey: '',
+      model: '',
       status: 'disconnected',
-      description: 'Run large language models locally',
-      icon: <DesktopOutlined />,
-      color: '#52c41a',
+      description: 'Gemini Pro and Ultra models',
+      icon: '✨',
+      color: '#4285f4',
+      category: 'cloud'
+    },
+    deepseek: {
+      name: 'DeepSeek',
+      enabled: false,
+      apiKey: '',
+      model: '',
+      status: 'disconnected',
+      description: 'DeepSeek Coder and Chat models',
+      icon: '🔍',
+      color: '#6366f1',
+      category: 'cloud'
+    },
+    cohere: {
+      name: 'Cohere',
+      enabled: false,
+      apiKey: '',
+      model: '',
+      status: 'disconnected',
+      description: 'Command and Embed models for text generation',
+      icon: '🔗',
+      color: '#ff6b35',
+      category: 'cloud'
+    },
+    ollama: {
+      name: 'Ollama (Local)',
+      enabled: false,
+      apiKey: '',
+      baseUrl: 'http://localhost:11434',
+      model: 'llama3.2:latest',
+      status: 'disconnected',
+      description: 'Run models locally with Ollama',
+      icon: '🦙',
+      color: '#059669',
       category: 'local'
     }
   });
 
   const [loading, setLoading] = useState<Record<string, boolean>>({});
-  
+  const [hasExistingTokens, setHasExistingTokens] = useState<Record<string, boolean>>({});
+
   // Initialize forms for each provider
   const [openaiForm] = Form.useForm();
-  const [anthropicForm] = Form.useForm();
   const [geminiForm] = Form.useForm();
   const [deepseekForm] = Form.useForm();
-  const [stabilityForm] = Form.useForm();
+  const [cohereForm] = Form.useForm();
   const [ollamaForm] = Form.useForm();
-  
-  const forms: Record<string, any> = {
+
+  const forms: Record<string, any> = useMemo(() => ({
     openai: openaiForm,
-    anthropic: anthropicForm,
     gemini: geminiForm,
     deepseek: deepseekForm,
-    stability: stabilityForm,
+    cohere: cohereForm,
     ollama: ollamaForm
-  };
+  }), [openaiForm, geminiForm, deepseekForm, cohereForm, ollamaForm]);
 
-  // Mock connection test
+  // Load existing configurations on component mount
+  useEffect(() => {
+    const loadConfigurations = async () => {
+      try {
+        const result = await aiProvidersService.getAllConfigs();
+        if (result.success && result.providers) {
+          const updatedTokens: Record<string, boolean> = {};
+
+          setProviders(prevProviders => {
+            const updatedProviders = { ...prevProviders };
+            
+            result.providers!.forEach((config: any) => {
+              const providerId = config.provider_id;
+              if (updatedProviders[providerId]) {
+                updatedProviders[providerId] = {
+                  ...updatedProviders[providerId],
+                  enabled: config.enabled,
+                  apiKey: config.api_key ? '••••••••••••••••' : '',
+                  baseUrl: config.base_url || updatedProviders[providerId].baseUrl,
+                  status: config.enabled ? 'connected' : 'disconnected',
+                  availableModels: config.models || []
+                };
+                updatedTokens[providerId] = !!config.api_key;
+              }
+            });
+
+            return updatedProviders;
+          });
+
+          setHasExistingTokens(updatedTokens);
+
+          // Update form fields after state is set
+          setTimeout(() => {
+            result.providers!.forEach((config: any) => {
+              const providerId = config.provider_id;
+              const form = forms[providerId];
+              if (form) {
+                form.setFieldsValue({
+                  apiKey: config.api_key ? '••••••••••••••••' : '',
+                  baseUrl: config.base_url || ''
+                });
+              }
+            });
+          }, 0);
+        }
+      } catch (error) {
+        console.error('Error loading AI provider configurations:', error);
+      }
+    };
+    
+    loadConfigurations();
+  }, [forms]);
+
+  // Test AI provider connection using service
   const testConnection = async (providerId: string) => {
     const provider = providers[providerId];
     if (!provider.apiKey && providerId !== 'ollama') {
@@ -116,37 +161,79 @@ const AIProvidersPage: React.FC = () => {
     setLoading({ ...loading, [providerId]: true });
     
     try {
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      const result = await aiProvidersService.testConnection(
+        providerId,
+        provider.apiKey,
+        provider.baseUrl
+      );
       
-      // Mock success/failure
-      const success = Math.random() > 0.3; // 70% success rate for demo
-      
-      if (success) {
-        message.success(`${provider.name} connection successful!`);
+      if (result.success) {
+        // Store models in provider state
+        const updatedProvider = { 
+          ...provider, 
+          status: 'connected' as const,
+          availableModels: result.models || []
+        };
+        
         setProviders({
           ...providers,
-          [providerId]: { ...provider, status: 'connected' }
+          [providerId]: updatedProvider
         });
+        
+        message.success(`${provider.name} connected successfully. Found ${result.modelsCount || 0} models.`);
       } else {
-        message.error(`${provider.name} connection failed`);
         setProviders({
           ...providers,
           [providerId]: { ...provider, status: 'error' }
         });
+        message.error(result.message);
       }
     } catch (error) {
-      message.error(`Failed to test ${provider.name} connection`);
       setProviders({
         ...providers,
         [providerId]: { ...provider, status: 'error' }
       });
+      message.error(`Failed to connect to ${provider.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
     } finally {
       setLoading({ ...loading, [providerId]: false });
     }
   };
 
-  const handleProviderUpdate = (providerId: string, field: string, value: any) => {
+  const handleProviderUpdate = async (providerId: string, field: string, value: any) => {
+    // Handle toggle off (disconnect) - delete configuration from database
+    if (field === 'enabled' && value === false) {
+      setLoading({ ...loading, [providerId]: true });
+      try {
+        const result = await aiProvidersService.deleteConfig(providerId);
+        if (result.success) {
+          message.success(`${providers[providerId].name} integration disabled successfully`);
+          setProviders({
+            ...providers,
+            [providerId]: { 
+              ...providers[providerId], 
+              enabled: false,
+              apiKey: '',
+              status: 'disconnected',
+              availableModels: []
+            }
+          });
+          // Clear the existing token flag
+          setHasExistingTokens({
+            ...hasExistingTokens,
+            [providerId]: false
+          });
+        } else {
+          message.error(result.message || `Failed to disable ${providers[providerId].name} integration`);
+        }
+      } catch (error) {
+        message.error(`Failed to disable ${providers[providerId].name} integration`);
+      } finally {
+        setLoading({ ...loading, [providerId]: false });
+      }
+      return;
+    }
+    
+    // Handle other field updates
     setProviders({
       ...providers,
       [providerId]: { ...providers[providerId], [field]: value }
@@ -154,19 +241,36 @@ const AIProvidersPage: React.FC = () => {
   };
 
   const saveConfiguration = async (providerId: string) => {
+    const provider = providers[providerId];
+    if (provider.status !== 'connected') {
+      message.error('Please test connection first');
+      return;
+    }
+
     setLoading({ ...loading, [providerId]: true });
     
     try {
-      // Simulate save API call
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      message.success(`${providers[providerId].name} configuration saved successfully`);
+      const result = await aiProvidersService.saveConfig({
+        providerId,
+        name: provider.name,
+        apiKey: provider.apiKey,
+        baseUrl: provider.baseUrl,
+        enabled: provider.enabled,
+        status: provider.status,
+        availableModels: provider.availableModels || []
+      });
+
+      if (result.success) {
+        message.success(result.message);
+      } else {
+        message.error(result.message);
+      }
     } catch (error) {
-      message.error('Failed to save configuration');
+      message.error(`Failed to save configuration: ${error instanceof Error ? error.message : 'Unknown error'}`);
     } finally {
       setLoading({ ...loading, [providerId]: false });
     }
   };
-
 
   // Filter providers by category
   const cloudProviders = Object.entries(providers).filter(([_, provider]) => provider.category === 'cloud');
@@ -282,31 +386,33 @@ const AIProvidersPage: React.FC = () => {
                       >
                         <Input.Password
                           placeholder="Enter API key"
+                          value={provider.apiKey}
+                          onChange={(e) => handleProviderUpdate(providerId, 'apiKey', e.target.value)}
                         />
                       </Form.Item>
                       
-                      {provider.baseUrl !== undefined && (
-                        <Form.Item 
-                          label={<span style={{fontSize: '14px', fontWeight: '500'}}>Base URL</span>}
-                          name="baseUrl"
-                          style={{ marginBottom: '16px' }}
-                        >
-                          <Input
-                            placeholder="Enter base URL"
-                          />
-                        </Form.Item>
-                      )}
-                      
-                      {provider.model && (
-                        <Form.Item 
-                          label={<span style={{fontSize: '14px', fontWeight: '500'}}>Default Model</span>}
-                          name="model"
-                          style={{ marginBottom: '16px' }}
-                        >
-                          <Input
-                            placeholder="Enter model name"
-                          />
-                        </Form.Item>
+                      {/* Show available models after connection */}
+                      {provider.status === 'connected' && provider.availableModels && provider.availableModels.length > 0 && (
+                        <div style={{ 
+                          padding: '8px 12px', 
+                          backgroundColor: '#f6ffed', 
+                          border: '1px solid #b7eb8f', 
+                          borderRadius: '4px', 
+                          marginBottom: '8px',
+                          fontSize: '12px'
+                        }}>
+                          <Text strong style={{ color: '#52c41a', fontSize: '12px' }}>
+                            Available Models ({provider.availableModels.length}):
+                          </Text>
+                          <div style={{ marginTop: '4px', maxHeight: '60px', overflowY: 'auto' }}>
+                            {provider.availableModels.slice(0, 5).map(model => (
+                              <div key={model} style={{ color: '#666', fontSize: '11px' }}>• {model}</div>
+                            ))}
+                            {provider.availableModels.length > 5 && (
+                              <div style={{ color: '#666', fontSize: '11px' }}>... and {provider.availableModels.length - 5} more</div>
+                            )}
+                          </div>
+                        </div>
                       )}
                     </Form>
                       
@@ -428,25 +534,41 @@ const AIProvidersPage: React.FC = () => {
                     
                     <Form form={forms[providerId]} layout="vertical" style={{ flex: 1 }}>
                       <Form.Item 
-                        label={<span style={{fontSize: '14px', fontWeight: '500'}}>Base URL</span>}
-                        name="baseUrl"
-                        rules={[{ required: true, message: 'Please enter base URL' }]}
+                        label={<span style={{fontSize: '14px', fontWeight: '500'}}>API Key</span>}
+                        name="apiKey"
+                        rules={[{ required: false, message: 'API key optional for local providers' }]}
                         style={{ marginBottom: '16px' }}
                       >
-                        <Input
-                          placeholder="http://localhost:11434"
+                        <Input.Password
+                          placeholder="Enter API key (optional for local providers)"
+                          value={provider.apiKey}
+                          onChange={(e) => handleProviderUpdate(providerId, 'apiKey', e.target.value)}
                         />
                       </Form.Item>
                       
-                      <Form.Item 
-                        label={<span style={{fontSize: '14px', fontWeight: '500'}}>Default Model</span>}
-                        name="model"
-                        style={{ marginBottom: '16px' }}
-                      >
-                        <Input
-                          placeholder="llama3.2:latest"
-                        />
-                      </Form.Item>
+                      {/* Show available models after connection */}
+                      {provider.status === 'connected' && provider.availableModels && provider.availableModels.length > 0 && (
+                        <div style={{ 
+                          padding: '8px 12px', 
+                          backgroundColor: '#f6ffed', 
+                          border: '1px solid #b7eb8f', 
+                          borderRadius: '4px', 
+                          marginBottom: '8px',
+                          fontSize: '12px'
+                        }}>
+                          <Text strong style={{ color: '#52c41a', fontSize: '12px' }}>
+                            Available Models ({provider.availableModels.length}):
+                          </Text>
+                          <div style={{ marginTop: '4px', maxHeight: '60px', overflowY: 'auto' }}>
+                            {provider.availableModels.slice(0, 5).map(model => (
+                              <div key={model} style={{ color: '#666', fontSize: '11px' }}>• {model}</div>
+                            ))}
+                            {provider.availableModels.length > 5 && (
+                              <div style={{ color: '#666', fontSize: '11px' }}>... and {provider.availableModels.length - 5} more</div>
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </Form>
                       
                     <div style={{ 

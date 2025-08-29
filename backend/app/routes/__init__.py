@@ -17,7 +17,7 @@ from . import (
     dropdown_options_api
     # Other routes temporarily disabled to fix import issues
 )
-from ..api import jira_integration, gitlab_integration, asana_integration, notion_integration, azure_devops_integration, github_integration
+from ..api import jira_integration, gitlab_integration, asana_integration, notion_integration, azure_devops_integration, github_integration, ai_providers_integration
 
 
 def register_routes(app) -> None:
@@ -45,6 +45,7 @@ def register_routes(app) -> None:
     app.include_router(notion_integration.router)
     app.include_router(azure_devops_integration.router)
     app.include_router(github_integration.router)
+    app.include_router(ai_providers_integration.router)
     
     # Include the main API router in the app
     app.include_router(api_router)
