@@ -4,7 +4,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel
 from firebase_admin import auth
-from ..services.user_service import UserService
+# from ..services.user_service import UserService  # Disabled - using MongoDB alternative
 from ..middleware.auth_middleware import get_current_user
 from ..middleware.authorization import require_role
 
