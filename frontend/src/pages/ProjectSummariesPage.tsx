@@ -52,7 +52,7 @@ interface Tenant {
 
 const ProjectSummariesPage: React.FC = () => {
   const navigate = useNavigate();
-  const { isSuperAdmin } = useRoleAccess();
+  const { isSuperAdmin, hasMinimumRole } = useRoleAccess();
   
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [selectedTenant, setSelectedTenant] = useState<string>('');
@@ -66,14 +66,23 @@ const ProjectSummariesPage: React.FC = () => {
   const [pmNotes, setPmNotes] = useState('');
   const [generating, setGenerating] = useState<Record<string, boolean>>({});
 
-  // Check if user can manage summaries
-  const canManage = isSuperAdmin();
-  const canViewProjects = isSuperAdmin();
-  const canApprove = canManage;
+  // Check if user can access project summaries (qa_engineer and above)
+  const canViewProjects = hasMinimumRole('qa_engineer');
+  
+  // Check if user can manage summaries (project_manager and above)
+  const canManage = hasMinimumRole('project_manager');
+  
+  // Check if user can approve summaries (project_manager and above)
+  const canApprove = hasMinimumRole('project_manager');
 
+  // Redirect unauthorized users
   useEffect(() => {
+    if (!canViewProjects) {
+      navigate('/dashboard');
+      return;
+    }
     loadTenants();
-  }, []);
+  }, [canViewProjects, navigate]);
 
   useEffect(() => {
     if (selectedTenant) {

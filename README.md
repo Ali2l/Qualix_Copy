@@ -71,7 +71,7 @@ Qualix is a modern Quality Assurance platform that revolutionizes test case mana
 - **MongoDB Atlas/Local** - Scalable NoSQL database with automatic sharding
 - **Database-Per-Tenant** - Complete data isolation with dedicated databases per organization
 - **Firebase Authentication** - Secure JWT tokens with custom claims for RBAC
-- **Hybrid Data Architecture** - Firebase Auth + MongoDB for optimal performance and flexibility
+- **Pure MongoDB Architecture** - Complete data storage in MongoDB with Firebase Auth for authentication only
 - **Connection Pooling** - Efficient database connection management with Motor
 - **Automatic Provisioning** - Dynamic tenant database creation and seeding
 
@@ -85,7 +85,7 @@ Qualix is a modern Quality Assurance platform that revolutionizes test case mana
 
 ### Development & DevOps
 - **Docker** - Containerization for consistent development and deployment
-- **Firebase Emulators** - Local development environment for authentication testing
+- **Firebase Auth Emulator** - Local development environment for authentication testing (Firestore emulator disabled)
 - **Pytest** - Comprehensive testing framework with async support
 - **Black & isort** - Code formatting and import organization
 - **ESLint & Prettier** - Frontend code quality and formatting
@@ -113,11 +113,13 @@ qualix/
 │   │   │   ├── project_memory.py     # Project intelligence & summary models
 │   │   │   └── common.py             # Shared models & enums
 │   │   ├── services/                 # Business logic layer
-│   │   │   ├── mongodb_*.py          # MongoDB service implementations
+│   │   │   ├── mongodb_*.py          # MongoDB service implementations (pure MongoDB)
 │   │   │   ├── ollama_service.py     # AI/LLM integration & project summarization
 │   │   │   ├── project_memory_service.py # Project intelligence & memory management
 │   │   │   ├── *_service.py          # External API integrations
-│   │   │   └── tenant_provisioner.py # Tenant database management
+│   │   │   ├── tenant_provisioner.py # Tenant database management
+│   │   │   ├── user_service.py.disabled # Legacy Firestore user service (disabled)
+│   │   │   └── seed_service.py.disabled # Legacy Firestore seed service (disabled)
 │   │   ├── middleware/               # Request processing middleware
 │   │   │   ├── auth_middleware.py    # Firebase authentication
 │   │   │   ├── tenant_context.py     # Multi-tenant routing
@@ -133,9 +135,11 @@ qualix/
 │   │   ├── test_*.py                 # Unit & integration tests
 │   │   └── conftest.py               # Test configuration & fixtures
 │   ├── scripts/                      # Development & deployment scripts
-│   │   ├── setup_tenant_dbs.py       # Database provisioning
-│   │   ├── seed_dummy_data.py        # Test data generation
-│   │   └── dev_helper.py             # Development utilities
+│   │   ├── setup_tenant_dbs.py       # MongoDB database provisioning
+│   │   ├── seed_dummy_data.py        # MongoDB test data generation
+│   │   ├── dev_helper.py             # Development utilities
+│   │   ├── seed_firestore*.py.disabled # Legacy Firestore seeding scripts (disabled)
+│   │   └── quick_seed.py.disabled    # Legacy Firestore quick seed (disabled)
 │   ├── requirements.txt              # Python dependencies
 │   ├── requirements-dev.txt          # Development dependencies
 │   ├── pyproject.toml                # Python project configuration
@@ -194,8 +198,8 @@ qualix/
 ├── docs/                             # Documentation
 ├── scripts/                          # Project-level scripts
 ├── .kiro/                            # Kiro AI assistant configuration
-├── firebase.json                     # Firebase project configuration
-├── firestore.rules                   # Firestore security rules
+├── firebase.json.disabled             # Firebase project configuration (disabled)
+├── firestore.rules.disabled           # Firestore security rules (disabled)
 ├── package-lock.json                 # Root project dependencies
 └── README.md                         # This comprehensive guide
 ```
@@ -403,11 +407,12 @@ MongoDB Instance
 └── qualix_tenant_[subdomain] (Additional tenant databases)
 ```
 
-**Hybrid Architecture Benefits**:
-- **Firebase Auth**: Secure JWT tokens, social login, password reset
-- **MongoDB**: Flexible data modeling, powerful queries, tenant isolation
-- **Performance**: Optimized for both authentication and data operations
+**Architecture Benefits**:
+- **Firebase Auth**: Secure JWT tokens, social login, password reset (authentication only)
+- **MongoDB**: Complete data storage, flexible data modeling, powerful queries, tenant isolation
+- **Performance**: Optimized data operations with MongoDB, secure authentication with Firebase
 - **Scalability**: Independent scaling of auth and data layers
+- **Simplified Stack**: Eliminated Firestore dependency, pure MongoDB for all data operations
 
 ## Development Workflow
 
@@ -416,9 +421,16 @@ MongoDB Instance
 - **Backend**: Follow FastAPI best practices with clear separation between routes, models, services, and middleware
 - **Frontend**: Use React functional components with TypeScript, organized by pages and reusable components
 - **API Design**: RESTful endpoints with consistent naming and response formats
-- **Database**: MongoDB with database-per-tenant model for strong isolation
+- **Database**: Pure MongoDB with database-per-tenant model for strong isolation
+- **Legacy Files**: Firestore-related files are disabled with `.disabled` extension (preserved for reference)
 
 ### Recent Feature Additions
+
+#### Architecture Simplification
+- **Firestore Removal**: Eliminated Firestore dependency, migrated all data operations to pure MongoDB
+- **Simplified Stack**: Streamlined architecture with Firebase Auth for authentication only
+- **Performance Optimization**: Improved data operations with unified MongoDB storage
+- **Legacy Service Cleanup**: Disabled Firestore-based services and scripts (.disabled files)
 
 #### AI Project Summarization System
 - **Intelligent Analysis**: AI-powered project summaries generated from user stories using Ollama/Gemma models
@@ -605,20 +617,22 @@ npm run lint:fix                    # Fix auto-fixable lint issues
 
 #### Database Management
 
-**MongoDB Architecture:**
+**Pure MongoDB Architecture:**
 
 Each tenant has its own dedicated MongoDB database with the following collections:
 
-- `users` - User profiles linked to Firebase Auth UIDs with role assignments
-- `projects` - Project information and metadata 
-- `user_stories` - User story details with project relationships
-- `generated_testcases` - AI-generated and manual test cases with validation status
-- `project_summaries` - AI-generated project summaries with approval workflow and versioning
-- `requests` - Access requests for role assignments and approvals
-- `sprint_mappings` - Sprint planning and mapping data
-- `releases` - Release version information
+- `users` - User profiles linked to Firebase Auth UIDs with role assignments (MongoDB only)
+- `projects` - Project information and metadata (MongoDB only)
+- `user_stories` - User story details with project relationships (MongoDB only)
+- `generated_testcases` - AI-generated and manual test cases with validation status (MongoDB only)
+- `project_summaries` - AI-generated project summaries with approval workflow and versioning (MongoDB only)
+- `requests` - Access requests for role assignments and approvals (MongoDB only)
+- `sprint_mappings` - Sprint planning and mapping data (MongoDB only)
+- `releases` - Release version information (MongoDB only)
 
 A master database (`qualix`) stores tenant metadata (name, subdomain, connection details, status, logos).
+
+**Note**: All data operations now use MongoDB exclusively. Firestore services have been disabled (.disabled files).
 
 **Database Management:**
 ```bash
@@ -712,8 +726,10 @@ git push origin feature/your-feature-name
 #### Common Backend Issues
 - **Port already in use**: Change port with `--port 8001`
 - **Module not found**: Ensure virtual environment is activated
-- **Firebase connection**: Verify environment variables and service account key
+- **Firebase Auth connection**: Verify environment variables and service account key (authentication only)
+- **MongoDB connection**: Check MongoDB service status and connection string
 - **CORS errors**: Check CORS configuration in `main.py`
+- **Disabled services**: Legacy Firestore services are disabled (.disabled files)
 
 #### Common Frontend Issues
 - **Node modules issues**: Delete `node_modules` and run `npm install`
