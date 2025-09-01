@@ -10,6 +10,7 @@ Qualix is a modern Quality Assurance platform that revolutionizes test case mana
 
 #### Core Platform
 - **AI-Powered Test Generation**: Generate comprehensive test cases from user stories using local LLM integration (Ollama/Gemma)
+- **AI Project Summarization**: Generate intelligent project summaries with key features, open questions, and recommendations based on user stories
 - **Multi-Tenant Architecture**: True tenant isolation with dedicated MongoDB databases per organization
 - **Role-Based Access Control**: Granular permissions across 5 user roles with secure authentication
 - **Project Management**: Complete project lifecycle management with user stories and test case organization
@@ -25,6 +26,7 @@ Qualix is a modern Quality Assurance platform that revolutionizes test case mana
 #### Integrations & AI
 - **Development Tools**: Jira, GitHub, GitLab, Azure DevOps, Asana, Notion integrations
 - **AI Providers**: Support for multiple AI models and providers (Ollama, OpenAI, Anthropic)
+- **Project Intelligence**: AI-powered project analysis with automated summaries, feature identification, and strategic recommendations
 - **API-First Design**: RESTful APIs with comprehensive documentation and testing tools
 - **Search & Discovery**: Global search across projects, user stories, and test cases
 
@@ -38,7 +40,7 @@ Qualix is a modern Quality Assurance platform that revolutionizes test case mana
 
 | Role | Description | Key Permissions |
 |------|-------------|-----------------|
-| `super_admin` | Platform administrator | Full system access, tenant management, global oversight |
+| `super_admin` | Platform administrator | Full system access, tenant management, global oversight, cross-tenant project summaries |
 | `tenant_admin` | Organization administrator | Tenant configuration, user management, integrations |
 | `project_manager` | Project oversight | Project management, test case approval, reporting |
 | `qa_engineer` | QA specialist | Test case creation, user story management, AI generation |
@@ -74,8 +76,9 @@ Qualix is a modern Quality Assurance platform that revolutionizes test case mana
 - **Automatic Provisioning** - Dynamic tenant database creation and seeding
 
 ### AI & Integrations
-- **Ollama** - Local LLM integration for AI-powered test case generation
-- **Gemma 3:4B** - Default AI model for test case generation (configurable)
+- **Ollama** - Local LLM integration for AI-powered test case generation and project summarization
+- **Gemma 3:4B** - Default AI model for test case generation and project analysis (configurable)
+- **Project Intelligence** - AI-powered project analysis with automated summaries, feature identification, and recommendations
 - **Multiple AI Providers** - Support for OpenAI, Anthropic, and other providers
 - **External APIs** - Jira, GitHub, GitLab, Azure DevOps, Asana, Notion integrations
 - **Encryption Service** - Secure credential storage with cryptographic protection
@@ -100,16 +103,19 @@ qualix/
 │   │   │   ├── dashboard.py          # Dashboard metrics & analytics
 │   │   │   ├── user_stories_api.py   # User story management
 │   │   │   ├── projects_simple.py    # Project management
+│   │   │   ├── project_memory_api.py # AI project summaries & intelligence
 │   │   │   ├── admin_*.py            # Admin functionality
 │   │   │   └── *_api.py              # Feature-specific APIs
 │   │   ├── models/                   # Pydantic data schemas & validation
 │   │   │   ├── tenant.py             # Multi-tenant data models
 │   │   │   ├── user_story.py         # User story schemas
 │   │   │   ├── test_case.py          # Test case models
+│   │   │   ├── project_memory.py     # Project intelligence & summary models
 │   │   │   └── common.py             # Shared models & enums
 │   │   ├── services/                 # Business logic layer
 │   │   │   ├── mongodb_*.py          # MongoDB service implementations
-│   │   │   ├── ollama_service.py     # AI/LLM integration
+│   │   │   ├── ollama_service.py     # AI/LLM integration & project summarization
+│   │   │   ├── project_memory_service.py # Project intelligence & memory management
 │   │   │   ├── *_service.py          # External API integrations
 │   │   │   └── tenant_provisioner.py # Tenant database management
 │   │   ├── middleware/               # Request processing middleware
@@ -151,6 +157,7 @@ qualix/
 │   │   │   ├── user-stories/         # User story management
 │   │   │   ├── generate/             # AI test case generation
 │   │   │   ├── projects/             # Project management
+│   │   │   ├── ProjectSummariesPage.tsx # AI-powered project summaries (super admin)
 │   │   │   ├── api-integrations/     # External tool integrations
 │   │   │   ├── settings/             # Application settings
 │   │   │   ├── profile/              # User profile management
@@ -413,6 +420,13 @@ MongoDB Instance
 
 ### Recent Feature Additions
 
+#### AI Project Summarization System
+- **Intelligent Analysis**: AI-powered project summaries generated from user stories using Ollama/Gemma models
+- **Cross-Tenant Overview**: Super admin interface to view and manage project summaries across all tenants
+- **Smart Insights**: Automated identification of key features, open questions, and strategic recommendations
+- **Approval Workflow**: Project manager approval system with notes and status tracking
+- **Memory Management**: Project intelligence storage with versioning and confidence scoring
+
 #### Tenant Management System
 - **Admin UI**: Complete tenant creation and management interface for super admins
 - **Logo Upload**: Base64 image upload with 300KB size limit and MIME type validation
@@ -599,6 +613,7 @@ Each tenant has its own dedicated MongoDB database with the following collection
 - `projects` - Project information and metadata 
 - `user_stories` - User story details with project relationships
 - `generated_testcases` - AI-generated and manual test cases with validation status
+- `project_summaries` - AI-generated project summaries with approval workflow and versioning
 - `requests` - Access requests for role assignments and approvals
 - `sprint_mappings` - Sprint planning and mapping data
 - `releases` - Release version information
@@ -847,6 +862,16 @@ POST   /api/v1/integrations/github/sync         # Sync with GitHub
 GET    /api/v1/integrations/gitlab              # GitLab integration
 POST   /api/v1/integrations/asana/sync          # Sync with Asana
 GET    /api/v1/integrations/notion              # Notion integration
+```
+
+#### 🧠 AI Project Intelligence
+```http
+GET    /api/v1/memory/projects/{id}/summary     # Get AI-generated project summary
+POST   /api/v1/memory/projects/{id}/summary/generate # Generate new project summary
+PUT    /api/v1/memory/projects/{id}/summary/status   # Update summary approval status
+GET    /api/v1/memory/project-summaries         # Get all project summaries (super admin)
+GET    /api/v1/memory/projects/{id}/patterns    # Get project patterns and insights
+POST   /api/v1/memory/projects/{id}/feedback    # Submit feedback on AI suggestions
 ```
 
 #### 🔍 Search & Discovery
