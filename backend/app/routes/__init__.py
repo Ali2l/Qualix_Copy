@@ -14,7 +14,9 @@ from . import (
     admin_tenants,
     auth_api,
     generation_jobs_api,
-    dropdown_options_api
+    dropdown_options_api,
+    mongodb_ai_api,
+    project_memory_api
     # Other routes temporarily disabled to fix import issues
 )
 from ..api import jira_integration, gitlab_integration, asana_integration, notion_integration, azure_devops_integration, github_integration, ai_providers_integration
@@ -39,6 +41,8 @@ def register_routes(app) -> None:
     app.include_router(auth_api.router)
     app.include_router(generation_jobs_api.router)
     app.include_router(dropdown_options_api.router)
+    app.include_router(mongodb_ai_api.router)
+    app.include_router(project_memory_api.router)  # New AI memory API
     app.include_router(jira_integration.router)
     app.include_router(gitlab_integration.router)
     app.include_router(asana_integration.router)

@@ -12,6 +12,7 @@ import asyncio
 from ..db.tenant_router import tenant_router
 from .ollama_service import ollama_service
 from .mongodb_data_service import MongoDBDataService
+from .project_memory_service import ProjectMemoryService
 
 logger = logging.getLogger(__name__)
 
@@ -284,14 +285,20 @@ class MongoDBGenerationJobsService:
                     logger.info(f"Retrieved user story: {user_story['title'][:50]}...")
                     logger.info(f"Story description: {user_story['description'][:100]}...")
                     logger.info(f"Acceptance criteria count: {len(user_story.get('acceptance_criteria', []))}")
-                    logger.info(f"Calling Ollama with model {job['model_id']}")
+                    logger.info(f"Calling Ollama with model {job['model_id']} and AI memory context")
                     
-                    # Generate test cases using Ollama
+                    # Initialize memory service for context-aware generation
+                    master_db = await tenant_router.get_master_db()
+                    memory_service = ProjectMemoryService(db, master_db)
+                    
+                    # Generate test cases using Ollama with memory context
                     test_cases_data = await ollama_service.generate_test_cases(
                         user_story=user_story,
                         model=job["model_id"],
                         temperature=job["params"].get("temperature", 0.7),
-                        max_tokens=job["params"].get("maxTokens", 2000)
+                        max_tokens=job["params"].get("maxTokens", 2000),
+                        memory_service=memory_service,
+                        tenant_id=job["tenant_id"]
                     )
                     
                     logger.info(f"Ollama returned {len(test_cases_data)} test cases")

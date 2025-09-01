@@ -1,0 +1,550 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Card,
+  Row,
+  Col,
+  Typography,
+  Button,
+  Badge,
+  Spin,
+  message,
+  Modal,
+  Input,
+  Select,
+  Divider,
+  Tag,
+  Space,
+  Tooltip,
+  Alert
+} from 'antd';
+import {
+  EyeOutlined,
+  EditOutlined,
+  CheckOutlined,
+  CloseOutlined,
+  QuestionCircleOutlined,
+  RobotOutlined,
+  BulbOutlined,
+  ExclamationCircleOutlined
+} from '@ant-design/icons';
+import { useNavigate } from 'react-router-dom';
+import { useRoleAccess } from '../hooks/useRoleAccess';
+import { projectMemoryService, ProjectSummary, OpenQuestion } from '../services/projectMemoryService';
+import { apiClient } from '../services/api';
+
+const { Title, Text, Paragraph } = Typography;
+const { TextArea } = Input;
+const { Option } = Select;
+
+interface Project {
+  id: string;
+  name: string;
+  description: string;
+  status: string;
+}
+
+interface Tenant {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+}
+
+const ProjectSummariesPage: React.FC = () => {
+  const navigate = useNavigate();
+  const { isSuperAdmin } = useRoleAccess();
+  
+  const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [selectedTenant, setSelectedTenant] = useState<string>('');
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [summaries, setSummaries] = useState<Record<string, ProjectSummary>>({});
+  const [loading, setLoading] = useState(true);
+  const [loadingProjects, setLoadingProjects] = useState(false);
+  const [selectedSummary, setSelectedSummary] = useState<ProjectSummary | null>(null);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [editMode, setEditMode] = useState(false);
+  const [pmNotes, setPmNotes] = useState('');
+  const [generating, setGenerating] = useState<Record<string, boolean>>({});
+
+  // Check if user can manage summaries
+  const canManage = isSuperAdmin();
+  const canViewProjects = isSuperAdmin();
+  const canApprove = canManage;
+
+  useEffect(() => {
+    loadTenants();
+  }, []);
+
+  useEffect(() => {
+    if (selectedTenant) {
+      loadProjectsForTenant(selectedTenant);
+    }
+  }, [selectedTenant]);
+
+  const loadTenants = async () => {
+    try {
+      setLoading(true);
+      const response = await apiClient.get<{tenants: Tenant[]}>('/api/v1/admin/dashboard/tenants');
+      setTenants(response.data.tenants || []);
+    } catch (error) {
+      console.error('Failed to load tenants:', error);
+      message.error('Failed to load tenants');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadProjectsForTenant = async (tenantSlug: string) => {
+    try {
+      setLoadingProjects(true);
+      // Load projects for specific tenant using admin dashboard endpoint
+      const response = await apiClient.get<{projects: Project[]}>(`/api/v1/admin/dashboard/projects?tenant_slug=${tenantSlug}`);
+      // Filter out "All Projects" option which shouldn't be displayed as a project
+      const validProjects = (response.data.projects || []).filter(p => p.id !== 'all' && p.name !== 'All Projects');
+      setProjects(validProjects);
+
+      // Load summaries for each project (only for valid projects)
+      const summariesData: Record<string, ProjectSummary> = {};
+      
+      for (const project of validProjects) {
+        try {
+          const summary = await projectMemoryService.getProjectSummary(project.id);
+          summariesData[project.id] = summary;
+        } catch (error) {
+          // Summary doesn't exist yet - that's ok
+          console.log(`No summary found for project ${project.id}`);
+        }
+      }
+      
+      setSummaries(summariesData);
+    } catch (error) {
+      console.error('Failed to load projects:', error);
+      message.error('Failed to load projects for tenant');
+    } finally {
+      setLoadingProjects(false);
+    }
+  };
+
+  const handleGenerateSummary = async (projectId: string) => {
+    try {
+      setGenerating(prev => ({ ...prev, [projectId]: true }));
+      
+      await projectMemoryService.generateProjectSummary(projectId);
+      
+      message.success('Project summary generation started');
+      
+      // Reload summaries after a brief delay
+      setTimeout(() => {
+        loadProjectsForTenant(selectedTenant);
+      }, 2000);
+      
+    } catch (error) {
+      console.error('Failed to generate summary:', error);
+      message.error('Failed to generate project summary');
+    } finally {
+      setGenerating(prev => ({ ...prev, [projectId]: false }));
+    }
+  };
+
+  const handleViewSummary = (summary: ProjectSummary) => {
+    setSelectedSummary(summary);
+    setPmNotes(summary.pm_notes || '');
+    setEditMode(false);
+    setModalVisible(true);
+  };
+
+  const handleApproveSummary = async (summary: ProjectSummary, status: 'approved' | 'rejected') => {
+    try {
+      await projectMemoryService.updateSummaryStatus(
+        summary.project_id,
+        status,
+        pmNotes
+      );
+      
+      message.success(
+        status === 'approved' ? 'Summary approved successfully' : 'Summary rejected successfully'
+      );
+      
+      // Reload projects to show new summary
+      if (selectedTenant) {
+        loadProjectsForTenant(selectedTenant);
+      }
+    } catch (error) {
+      console.error('Failed to update summary status:', error);
+      message.error('Failed to update summary status');
+    }
+  };
+
+  const getStatusColor = (status: string): string => {
+    switch (status) {
+      case 'approved': return 'green';
+      case 'rejected': return 'red';
+      case 'pending_review': return 'orange';
+      case 'draft': return 'blue';
+      default: return 'gray';
+    }
+  };
+
+  const getQuestionCategoryIcon = (category: string) => {
+    switch (category) {
+      case 'requirements': return <QuestionCircleOutlined style={{ color: '#1890ff' }} />;
+      case 'technical': return <BulbOutlined style={{ color: '#52c41a' }} />;
+      case 'edge_cases': return <ExclamationCircleOutlined style={{ color: '#faad14' }} />;
+      default: return <QuestionCircleOutlined />;
+    }
+  };
+
+  const renderSummaryCard = (project: Project) => {
+    const summary = summaries[project.id];
+    const isGenerating = generating[project.id];
+
+    return (
+      <Col xs={24} sm={12} lg={8} key={project.id}>
+        <Card
+          className="project-summary-card"
+          style={{ 
+            height: '100%',
+            borderRadius: '12px',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
+          }}
+          actions={
+            summary ? [
+              <Button
+                key="view"
+                type="link"
+                icon={<EyeOutlined />}
+                onClick={() => handleViewSummary(summary)}
+              >
+                View Details
+              </Button>,
+              ...(canManage ? [
+                <Button
+                  key="regenerate"
+                  type="link"
+                  icon={<RobotOutlined />}
+                  loading={isGenerating}
+                  onClick={() => handleGenerateSummary(project.id)}
+                >
+                  Regenerate
+                </Button>
+              ] : [])
+            ] : (
+              canManage ? [
+                <Button
+                  key="generate"
+                  type="primary"
+                  icon={<RobotOutlined />}
+                  loading={isGenerating}
+                  onClick={() => handleGenerateSummary(project.id)}
+                >
+                  Generate Summary
+                </Button>
+              ] : []
+            )
+          }
+        >
+          <div style={{ minHeight: '200px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
+              <Title level={4} style={{ margin: 0, flex: 1 }}>
+                {project.name}
+              </Title>
+              {summary && (
+                <Badge
+                  color={getStatusColor(summary.status)}
+                  text={summary.status.replace('_', ' ').toUpperCase()}
+                  style={{ marginLeft: '8px' }}
+                />
+              )}
+            </div>
+
+            {summary ? (
+              <>
+                <Paragraph
+                  ellipsis={{ rows: 3, expandable: false }}
+                  style={{ color: '#666', marginBottom: '12px' }}
+                >
+                  {summary.overview}
+                </Paragraph>
+
+                <div style={{ marginBottom: '12px' }}>
+                  <Text strong>Key Features:</Text>
+                  <div style={{ marginTop: '4px' }}>
+                    {summary.key_features.slice(0, 3).map((feature, index) => (
+                      <Tag key={index} color="blue" style={{ marginBottom: '4px' }}>
+                        {feature}
+                      </Tag>
+                    ))}
+                    {summary.key_features.length > 3 && (
+                      <Tag color="default">+{summary.key_features.length - 3} more</Tag>
+                    )}
+                  </div>
+                </div>
+
+                {summary.open_questions.length > 0 && (
+                  <div style={{ marginBottom: '12px' }}>
+                    <Text strong style={{ color: '#faad14' }}>
+                      <QuestionCircleOutlined /> {summary.open_questions.length} Open Questions
+                    </Text>
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', color: '#999' }}>
+                  <span>
+                    <RobotOutlined /> AI Confidence: {Math.round(summary.confidence_score * 100)}%
+                  </span>
+                  <span>
+                    v{summary.version}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <div style={{ textAlign: 'center', color: '#999', padding: '40px 0' }}>
+                <RobotOutlined style={{ fontSize: '32px', marginBottom: '12px', opacity: 0.5 }} />
+                <div>No AI summary generated yet</div>
+                <div style={{ fontSize: '12px', marginTop: '4px' }}>
+                  Generate one to get insights about this project
+                </div>
+              </div>
+            )}
+          </div>
+        </Card>
+      </Col>
+    );
+  };
+
+  const renderSummaryModal = () => {
+    if (!selectedSummary) return null;
+
+    return (
+      <Modal
+        title={
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span>{selectedSummary.title}</span>
+            <Badge
+              color={getStatusColor(selectedSummary.status)}
+              text={selectedSummary.status.replace('_', ' ').toUpperCase()}
+            />
+          </div>
+        }
+        open={modalVisible}
+        onCancel={() => setModalVisible(false)}
+        width={800}
+        footer={
+          canApprove && selectedSummary.status !== 'approved' ? [
+            <Button key="cancel" onClick={() => setModalVisible(false)}>
+              Close
+            </Button>,
+            <Button
+              key="reject"
+              danger
+              icon={<CloseOutlined />}
+              onClick={() => handleApproveSummary(selectedSummary, 'rejected')}
+            >
+              Reject
+            </Button>,
+            <Button
+              key="approve"
+              type="primary"
+              icon={<CheckOutlined />}
+              onClick={() => handleApproveSummary(selectedSummary, 'approved')}
+            >
+              Approve
+            </Button>
+          ] : [
+            <Button key="close" onClick={() => setModalVisible(false)}>
+              Close
+            </Button>
+          ]
+        }
+      >
+        <div style={{ maxHeight: '70vh', overflowY: 'auto' }}>
+          {/* Overview Section */}
+          <div style={{ marginBottom: '24px' }}>
+            <Title level={5}>Project Overview</Title>
+            <Paragraph>{selectedSummary.overview}</Paragraph>
+          </div>
+
+          {/* Key Features */}
+          <div style={{ marginBottom: '24px' }}>
+            <Title level={5}>Key Features</Title>
+            <div>
+              {selectedSummary.key_features.map((feature, index) => (
+                <Tag key={index} color="blue" style={{ marginBottom: '8px' }}>
+                  {feature}
+                </Tag>
+              ))}
+            </div>
+          </div>
+
+          {/* Business Context */}
+          {selectedSummary.business_context && (
+            <div style={{ marginBottom: '24px' }}>
+              <Title level={5}>Business Context</Title>
+              <Paragraph>{selectedSummary.business_context}</Paragraph>
+            </div>
+          )}
+
+          {/* Technical Details */}
+          {Object.keys(selectedSummary.technical_details).length > 0 && (
+            <div style={{ marginBottom: '24px' }}>
+              <Title level={5}>Technical Details</Title>
+              {Object.entries(selectedSummary.technical_details).map(([key, value]) => (
+                <div key={key} style={{ marginBottom: '8px' }}>
+                  <Text strong>{key}:</Text> <Text>{value}</Text>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Open Questions */}
+          {selectedSummary.open_questions.length > 0 && (
+            <div style={{ marginBottom: '24px' }}>
+              <Title level={5}>Open Questions</Title>
+              <Alert
+                message="These questions need review and clarification"
+                type="warning"
+                style={{ marginBottom: '16px' }}
+              />
+              
+              {['requirements', 'technical', 'edge_cases'].map(category => {
+                const categoryQuestions = selectedSummary.open_questions.filter(q => q.category === category);
+                if (categoryQuestions.length === 0) return null;
+
+                return (
+                  <div key={category} style={{ marginBottom: '16px' }}>
+                    <Title level={5} style={{ textTransform: 'capitalize', color: '#1890ff' }}>
+                      {getQuestionCategoryIcon(category)} {category.replace('_', ' ')} Questions
+                    </Title>
+                    {categoryQuestions.map((question, index) => (
+                      <div key={index} style={{ marginBottom: '12px', paddingLeft: '24px' }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start' }}>
+                          <Tag color={question.priority === 'high' ? 'red' : question.priority === 'medium' ? 'orange' : 'green'}>
+                            {question.priority}
+                          </Tag>
+                          <Text style={{ flex: 1, marginLeft: '8px' }}>
+                            {question.question}
+                          </Text>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* PM Notes Section */}
+          {canApprove && (
+            <div style={{ marginBottom: '24px' }}>
+              <Title level={5}>Project Manager Notes</Title>
+              <TextArea
+                value={pmNotes}
+                onChange={(e) => setPmNotes(e.target.value)}
+                placeholder="Add notes about this summary..."
+                rows={4}
+                disabled={selectedSummary.status === 'approved'}
+              />
+            </div>
+          )}
+
+          {/* Metadata */}
+          <Divider />
+          <div style={{ fontSize: '12px', color: '#999' }}>
+            <Row gutter={16}>
+              <Col span={12}>
+                <div>AI Confidence: {Math.round(selectedSummary.confidence_score * 100)}%</div>
+                <div>Generated from {selectedSummary.generated_from_stories.length} stories</div>
+              </Col>
+              <Col span={12}>
+                <div>Version: {selectedSummary.version}</div>
+                <div>Last Updated: {new Date(selectedSummary.last_updated).toLocaleDateString()}</div>
+              </Col>
+            </Row>
+          </div>
+        </div>
+      </Modal>
+    );
+  };
+
+  if (loading) {
+    return (
+      <div style={{ textAlign: 'center', padding: '100px 0' }}>
+        <Spin size="large" />
+        <div style={{ marginTop: '16px' }}>Loading project summaries...</div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ padding: '24px' }}>
+      <div style={{ marginBottom: '24px' }}>
+        <Title level={2}>
+          <RobotOutlined style={{ marginRight: '12px', color: '#1890ff' }} />
+          AI Project Summaries
+        </Title>
+        <Paragraph style={{ fontSize: '16px', color: '#666' }}>
+          AI-generated insights and summaries for all projects. Project managers can review open questions 
+          and approve summaries for team visibility.
+        </Paragraph>
+      </div>
+
+      {/* Tenant Selection Dropdown for Super Admin */}
+      {isSuperAdmin() && (
+        <div style={{ marginBottom: '24px' }}>
+          <Card>
+            <Title level={4} style={{ marginBottom: '16px' }}>Select Tenant</Title>
+            <Select
+              placeholder="Choose a tenant to view their projects"
+              style={{ width: '100%', minWidth: '300px' }}
+              value={selectedTenant}
+              onChange={setSelectedTenant}
+              loading={loading}
+              showSearch
+              optionFilterProp="children"
+            >
+              {tenants.map(tenant => (
+                <Option key={tenant.slug} value={tenant.slug}>
+                  {tenant.name} ({tenant.slug})
+                </Option>
+              ))}
+            </Select>
+          </Card>
+        </div>
+      )}
+
+      {/* Projects Display */}
+      {selectedTenant && (
+        <>
+          <div style={{ marginBottom: '16px' }}>
+            <Title level={3}>Projects for {tenants.find(t => t.slug === selectedTenant)?.name}</Title>
+            {loadingProjects && <Spin style={{ marginLeft: '12px' }} />}
+          </div>
+
+          <Row gutter={[16, 16]}>
+            {projects.map(project => renderSummaryCard(project))}
+          </Row>
+
+          {projects.length === 0 && !loadingProjects && (
+            <div style={{ textAlign: 'center', padding: '100px 0', color: '#999' }}>
+              <RobotOutlined style={{ fontSize: '64px', opacity: 0.3, marginBottom: '16px' }} />
+              <Title level={4} style={{ color: '#999' }}>No Projects Found</Title>
+              <Paragraph>This tenant has no projects yet.</Paragraph>
+            </div>
+          )}
+        </>
+      )}
+
+      {!selectedTenant && isSuperAdmin() && (
+        <div style={{ textAlign: 'center', padding: '100px 0', color: '#999' }}>
+          <RobotOutlined style={{ fontSize: '64px', opacity: 0.3, marginBottom: '16px' }} />
+          <Title level={4} style={{ color: '#999' }}>Select a Tenant</Title>
+          <Paragraph>Choose a tenant from the dropdown above to view their project summaries.</Paragraph>
+        </div>
+      )}
+
+      {renderSummaryModal()}
+    </div>
+  );
+};
+
+export default ProjectSummariesPage;

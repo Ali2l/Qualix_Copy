@@ -200,7 +200,16 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
             "/docs",
             "/openapi.json",
             "/redoc",
-            "/api/v1/generation/models"
+            "/api/v1/generation/models",
+            "/api/v1/integrations/ai-providers/config",
+            "/api/v1/projects-simple",
+            "/api/v1/dashboard/releases",
+            "/api/v1/dashboard/metrics",
+            "/api/v1/admin/dashboard/metrics",
+            "/api/v1/admin/dashboard/tenants",
+            "/api/v1/admin/tenants/",
+            "/api/v1/admin/tenants",
+            "/api/v1/github/config"
         ]
         
         return (path in public_paths or

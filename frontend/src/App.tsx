@@ -52,6 +52,7 @@ import SupportPage from './pages/support/SupportPage';
 import ReportsPage from './pages/reports/ReportsPage';
 import SearchResultsPage from './pages/search/SearchResultsPage';
 import ActivityLogsPage from './pages/admin/ActivityLogsPage';
+import ProjectSummariesPage from './pages/ProjectSummariesPage';
 
 import { RequireAuth, RequireRole, LoginForm, RegisterForm } from './components/auth';
 import GlobalSearchBar from './components/search/GlobalSearchBar';
@@ -119,6 +120,15 @@ const getMenuData = (userRole?: string): MenuDataItem[] => {
       path: '/user-stories',
       name: 'User Stories',
       icon: <FileTextOutlined />,
+    });
+  }
+
+  // Projects - super_admin only (for cross-tenant project summaries)
+  if (hasAccess(role, ['super_admin'])) {
+    menu.push({
+      path: '/projects',
+      name: 'Projects',
+      icon: <BranchesOutlined />,
     });
   }
 
@@ -443,10 +453,17 @@ const AppWithTheme: React.FC = () => {
                       </RequireRole>
                     } />
 
-                    {/* View User Stories - accessible to qa_engineer and above */}
+                    {/* User Stories - accessible to qa_engineer and above */}
                     <Route path="/user-stories" element={
                       <RequireRole minimumRole="qa_engineer">
                         <UserStoriesPage />
+                      </RequireRole>
+                    } />
+
+                    {/* Projects - super_admin only (for cross-tenant project summaries) */}
+                    <Route path="/projects" element={
+                      <RequireRole allowedRoles={['super_admin']}>
+                        <ProjectSummariesPage />
                       </RequireRole>
                     } />
 

@@ -1,38 +1,57 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { PageContainer } from '@ant-design/pro-components';
-import { 
-  Card, 
-  Form, 
-  Input, 
-  Button, 
-  Select, 
-  Typography, 
-  Space, 
-  Row, 
+import {
+  Card,
+  Button,
+  Typography,
+  Form,
+  Select,
+  Space,
+  Row,
   Col,
-  InputNumber,
+  Modal,
+  Table,
+  Tag,
+  Checkbox,
+  Divider,
+  Progress,
+  Alert,
   message,
   Spin,
-  Alert,
+  Dropdown,
+  Menu,
+  Tooltip,
   Badge,
-  Divider,
-  Empty,
-  Modal,
-  Progress,
-  Tag
+  List,
+  Popover,
+  Switch,
+  Collapse,
+  Descriptions,
+  Input,
+  InputNumber,
+  Empty
 } from 'antd';
-import { 
-  SearchOutlined, 
-  ClearOutlined, 
-  ExperimentOutlined,
-  FileTextOutlined,
-  RocketOutlined,
-  BulbOutlined,
+import {
+  PlusOutlined,
+  PlayCircleOutlined,
+  StopOutlined,
+  DownloadOutlined,
+  ReloadOutlined,
+  DeleteOutlined,
   EyeOutlined,
   CheckOutlined,
   CloseOutlined,
   SyncOutlined,
-  RobotOutlined
+  RobotOutlined,
+  SearchOutlined,
+  ClearOutlined,
+  ExperimentOutlined,
+  FileTextOutlined,
+  RocketOutlined,
+  BulbOutlined,
+  DatabaseOutlined,
+  HistoryOutlined,
+  InfoCircleOutlined
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { userStoriesService } from '../../services/userStories';
@@ -40,9 +59,11 @@ import TenantSelect from '../../components/admin/TenantSelect';
 import ProjectSelect from '../../components/admin/ProjectSelect';
 import { generationJobsService } from '../../services/generationJobs';
 import { aiProvidersService } from '../../services/aiProvidersService';
+import { projectMemoryService, GenerationContext } from '../../services/projectMemoryService';
 
 const { Text, Paragraph } = Typography;
 const { Option } = Select;
+const { Panel } = Collapse;
 
 interface UserStory {
   id: string;
@@ -152,8 +173,6 @@ const GenerateTestCasesPage: React.FC = () => {
   const navigate = useNavigate();
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
-  const [generatingStories, setGeneratingStories] = useState<Set<string>>(new Set());
-  const [generatingAll, setGeneratingAll] = useState(false);
   const [userStories, setUserStories] = useState<UserStory[]>([]);
   const [selectedTenant, setSelectedTenant] = useState<string | undefined>(undefined);
   const [selectedProject, setSelectedProject] = useState<string>('');
@@ -170,6 +189,120 @@ const GenerateTestCasesPage: React.FC = () => {
   const [generatedTestCases, setGeneratedTestCases] = useState<TestCase[]>([]);
   const [selectedTestCases, setSelectedTestCases] = useState<Set<string>>(new Set());
   
+  // AI Memory Context
+  const [generationContext, setGenerationContext] = useState<GenerationContext | null>(null);
+  const [contextLoading, setContextLoading] = useState(false);
+  
+  // Generation state
+  const [generatingStories, setGeneratingStories] = useState<Set<string>>(new Set());
+  const [generatingAll, setGeneratingAll] = useState(false);
+  
+
+  // Load generation context for AI memory indicators
+  const loadGenerationContext = async (storyId: string, projectId: string) => {
+    if (!storyId || !projectId) return;
+    
+    setContextLoading(true);
+    try {
+      const context = await projectMemoryService.getGenerationContext(storyId, projectId);
+      setGenerationContext(context);
+    } catch (error) {
+      console.error('Failed to load generation context:', error);
+      message.error('Failed to load AI memory context');
+    } finally {
+      setContextLoading(false);
+    }
+  };
+
+  // AI Memory Context Display Component
+  const AIMemoryContextCard: React.FC<{ storyId: string; projectId: string }> = ({ storyId, projectId }) => {
+    useEffect(() => {
+      if (storyId && projectId) {
+        loadGenerationContext(storyId, projectId);
+      }
+    }, [storyId, projectId]);
+
+    if (!generationContext && !contextLoading) return null;
+
+    return (
+      <Card 
+        size="small" 
+        title={
+          <Space>
+            <RobotOutlined style={{ color: '#1890ff' }} />
+            <Text strong>AI Memory Context</Text>
+            {contextLoading && <Spin size="small" />}
+          </Space>
+        }
+        style={{ marginBottom: 16 }}
+      >
+        <Collapse ghost size="small">
+          <Panel 
+            header={
+              <Space>
+                <DatabaseOutlined />
+                <Text>Project Knowledge ({(generationContext as any)?.project_context?.business_rules?.length || 0} facts)</Text>
+              </Space>
+            } 
+            key="facts"
+          >
+            {(generationContext as any)?.project_context?.business_rules?.map((fact: string, index: number) => (
+              <Tag key={index} style={{ marginBottom: 4 }}>{fact}</Tag>
+            ))}
+          </Panel>
+          
+          <Panel 
+            header={
+              <Space>
+                <HistoryOutlined />
+                <Text>Related Stories ({generationContext?.story_context?.related_stories?.length || 0} stories)</Text>
+              </Space>
+            } 
+            key="stories"
+          >
+            {generationContext?.story_context?.related_stories?.map((story: any, index: number) => (
+              <div key={index} style={{ marginBottom: 8 }}>
+                <Text strong>{story.title || 'Related Story'}</Text>
+                <br />
+                <Text type="secondary" style={{ fontSize: '12px' }}>
+                  Score: {story.similarity_score?.toFixed(2) || 'N/A'}
+                </Text>
+              </div>
+            ))}
+          </Panel>
+          
+          <Panel 
+            header={
+              <Space>
+                <InfoCircleOutlined />
+                <Text>Test Patterns ({generationContext?.global_patterns?.length || 0} patterns)</Text>
+              </Space>
+            } 
+            key="patterns"
+          >
+            {generationContext?.global_patterns?.map((pattern: any, index: number) => (
+              <div key={index} style={{ marginBottom: 8 }}>
+                <Badge 
+                  count={pattern.success_rate ? `${Math.round(pattern.success_rate * 100)}%` : '100%'} 
+                  style={{ backgroundColor: '#52c41a' }}
+                />
+                <Text style={{ marginLeft: 8 }}>{pattern.pattern_name || 'Test Pattern'}</Text>
+              </div>
+            ))}
+          </Panel>
+        </Collapse>
+        
+        {generationContext && (
+          <div style={{ marginTop: 12, padding: '8px 12px', backgroundColor: '#f6ffed', borderRadius: 4 }}>
+            <Text type="secondary" style={{ fontSize: '12px' }}>
+              <CheckOutlined style={{ color: '#52c41a', marginRight: 4 }} />
+              AI will use this context to generate more accurate and consistent test cases
+            </Text>
+          </div>
+        )}
+      </Card>
+    );
+  };
 
   // Generate test cases using AI model
   const generateTestCases = async (storyIds: string[], modelId: string, tenantSlug?: string) => {
@@ -1179,6 +1312,12 @@ const GenerateTestCasesPage: React.FC = () => {
               <Typography.Title level={5}>Description</Typography.Title>
               <Paragraph>{selectedStory.description}</Paragraph>
             </div>
+
+            {/* AI Memory Context */}
+            <AIMemoryContextCard 
+              storyId={selectedStory.id} 
+              projectId={selectedStory.projectId} 
+            />
 
             {/* Acceptance Criteria */}
             <div>
