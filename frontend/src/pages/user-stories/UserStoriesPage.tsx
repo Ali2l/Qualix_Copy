@@ -14,7 +14,6 @@ import {
   message,
   Modal,
   Badge,
-  Divider,
   Empty,
   Form
 } from 'antd';
@@ -398,8 +397,9 @@ const UserStoriesPage: React.FC = () => {
   // Clear filters
   const handleClearFilters = () => {
     form.resetFields();
+    setSelectedTenant(undefined);
     setSelectedProject('');
-    setSearchText('');
+    setSelectedProjectName('');
     setSelectedSprint('');
     setSelectedRelease('');
     setUserStories([]);
@@ -527,8 +527,11 @@ const UserStoriesPage: React.FC = () => {
                 <Select
                   placeholder="Filter by sprint"
                   allowClear
-                  disabled={!selectedProject}
+                  disabled={!selectedProject || userStories.length === 0}
                   options={availableSprints}
+                  value={selectedSprint}
+                  onChange={(value) => setSelectedSprint(value || '')}
+                  notFoundContent={userStories.length === 0 ? "Load stories first" : "No sprints found"}
                 />
               </Form.Item>
             </Col>
@@ -538,8 +541,11 @@ const UserStoriesPage: React.FC = () => {
                 <Select
                   placeholder="Filter by release"
                   allowClear
-                  disabled={!selectedProject}
+                  disabled={!selectedProject || userStories.length === 0}
                   options={availableReleases}
+                  value={selectedRelease}
+                  onChange={(value) => setSelectedRelease(value || '')}
+                  notFoundContent={userStories.length === 0 ? "Load stories first" : "No releases found"}
                 />
               </Form.Item>
             </Col>
@@ -568,7 +574,7 @@ const UserStoriesPage: React.FC = () => {
             </Col>
             <Col>
               <Text type="secondary">
-                {!selectedProject ? (isSuperAdmin() ? 'Select a tenant and project to enable filters' : 'Select a project to enable filters') : ''}
+                {!selectedProject ? (isSuperAdmin() ? 'Select a tenant and project to enable search' : 'Select a project to enable search') : ''}
               </Text>
             </Col>
           </Row>
@@ -582,135 +588,222 @@ const UserStoriesPage: React.FC = () => {
             {userStories.map(story => (
               <Col xs={24} lg={12} xl={8} key={story.id}>
                 <Card
-                  size="small"
-                  title={
-                    <Space>
-                      <Badge count={story.id} style={{ backgroundColor: '#1890ff' }} />
-                      <Text
-                        strong
+                  style={{ 
+                    height: '480px', 
+                    borderRadius: '12px',
+                    boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    transition: 'all 0.3s ease',
+                    border: '1px solid #e8e8e8',
+                    background: '#fafafa'
+                  }}
+                  bodyStyle={{ 
+                    flex: 1, 
+                    display: 'flex', 
+                    flexDirection: 'column',
+                    padding: '20px'
+                  }}
+                  hoverable
+                >
+                  {/* Card Header */}
+                  <div style={{ 
+                    display: 'flex', 
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    marginBottom: '16px',
+                    gap: '12px'
+                  }}>
+                    {/* Left: Story ID and Title */}
+                    <div style={{ 
+                      display: 'flex', 
+                      alignItems: 'center',
+                      gap: '8px',
+                      flex: 1,
+                      minWidth: 0,
+                      overflow: 'hidden'
+                    }}>
+                      <Badge count={story.id} style={{ backgroundColor: '#1890ff', flexShrink: 0 }} />
+                      <div
                         style={{
                           fontSize: '14px',
+                          fontWeight: 600,
                           cursor: 'pointer',
-                          color: '#1890ff'
+                          color: '#1890ff',
+                          lineHeight: '1.3',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          flex: 1
                         }}
                         onClick={() => handleShowStoryDetails(story)}
+                        title={story.title}
                       >
                         {story.title}
-                      </Text>
-                    </Space>
-                  }
-                  extra={
-                    <Space>
-                      <Tag color={getStatusColor(story.status)}>
-                        {story.status.toUpperCase()}
+                      </div>
+                    </div>
+                    
+                    {/* Right: Status and Priority Tags */}
+                    <div style={{ 
+                      display: 'flex', 
+                      flexDirection: 'row',
+                      gap: '6px',
+                      flexShrink: 0,
+                      alignItems: 'flex-start'
+                    }}>
+                      <Tag color={getStatusColor(story.status)} style={{ margin: 0, fontSize: '9px', padding: '2px 6px' }}>
+                        {story.status.replace('_', ' ').toUpperCase()}
                       </Tag>
-                      <Tag color={getPriorityColor(story.priority)}>
+                      <Tag color={getPriorityColor(story.priority)} style={{ margin: 0, fontSize: '9px', padding: '2px 6px' }}>
                         {story.priority.toUpperCase()}
                       </Tag>
-                    </Space>
-                  }
-                  actions={[
-                    <Button
-                      key="details"
-                      type="link"
-                      size="small"
-                      icon={<InfoCircleOutlined />}
-                      onClick={() => handleShowStoryDetails(story)}
-                      style={{ padding: '4px 8px' }}
-                    >
-                      Details
-                    </Button>,
-                    <Button
-                      key="view"
-                      type="link"
-                      size="small"
-                      icon={<EyeOutlined />}
-                      onClick={() => handleViewTestCases(story)}
-                      style={{ padding: '4px 8px' }}
-                    >
-                      View Test Cases
-                    </Button>,
-                    ...(canRegenerate() ? [
-                      <Button
-                        key="regenerate"
-                        type="link"
-                        size="small"
-                        icon={<ReloadOutlined />}
-                        loading={regeneratingStories.has(story.id)}
-                        onClick={() => handleRegenerate(story.id)}
-                        style={{ padding: '4px 8px' }}
-                      >
-                        Regenerate
-                      </Button>
-                    ] : []),
-                    ...(canDelete() ? [
-                      <Button
-                        key="delete"
-                        type="link"
-                        size="small"
-                        danger
-                        icon={<DeleteOutlined />}
-                        loading={deletingStories.has(story.id)}
-                        onClick={() => handleDelete(story)}
-                        style={{ padding: '4px 8px' }}
-                      >
-                        Delete
-                      </Button>
-                    ] : [])
-                  ].slice(0, 4)} // Limit to 4 actions to prevent overflow
-                  style={{ height: '100%' }}
-                >
-                  <Space direction="vertical" size="small" style={{ width: '100%' }}>
+                    </div>
+                  </div>
+                  
+                  {/* Card Content */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     {/* Sprint & Release Badges */}
-                    <div>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                       <Badge
                         count={story.sprint}
-                        style={{ backgroundColor: '#52c41a', fontSize: '10px' }}
+                        style={{ backgroundColor: '#52c41a', fontSize: '8px' }}
                       />
-                      <Divider type="vertical" />
                       <Badge
                         count={story.release}
-                        style={{ backgroundColor: '#722ed1', fontSize: '10px' }}
+                        style={{ backgroundColor: '#722ed1', fontSize: '8px' }}
                       />
                     </div>
 
                     {/* Project Name */}
                     <div>
-                      <Text type="secondary" style={{ fontSize: '12px' }}>
+                      <Text type="secondary" style={{ fontSize: '11px' }}>
                         <FileTextOutlined /> {selectedProjectName || 'Selected Project'}
                       </Text>
                     </div>
-
+                  </div>
+                  
+                  {/* Description Section with Border */}
+                  <div style={{ 
+                    borderTop: '1px solid #f0f0f0', 
+                    marginTop: '8px', 
+                    paddingTop: '8px',
+                    flex: 1,
+                    display: 'flex',
+                    flexDirection: 'column'
+                  }}>
                     {/* Description */}
-                    <div style={{ height: '80px', overflow: 'auto' }}>
+                    <div style={{ flex: 1, minHeight: '140px', maxHeight: '140px', overflow: 'hidden', marginBottom: '12px' }}>
                       <Paragraph
+                        ellipsis={{ rows: 7, expandable: false }}
                         style={{
-                          fontSize: '12px',
+                          fontSize: '13px',
                           margin: 0,
-                          lineHeight: '1.4'
+                          lineHeight: '1.5',
+                          color: '#666'
                         }}
                       >
                         {story.description}
                       </Paragraph>
                     </div>
-
-                    {/* Test Cases Count */}
-                    <div>
-                      <Space>
-                        <CheckSquareOutlined style={{ color: '#1890ff' }} />
-                        <Text style={{ fontSize: '12px' }}>
-                          {story.testCasesCount} test cases
+                    
+                    {/* Metadata at bottom */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
+                      {/* Test Cases Count */}
+                      <div>
+                        <Space>
+                          <CheckSquareOutlined style={{ color: '#1890ff' }} />
+                          <Text style={{ fontSize: '12px' }}>
+                            {story.testCasesCount} test cases
+                          </Text>
+                        </Space>
+                      </div>
+                      
+                      {/* Created Date */}
+                      <div>
+                        <Text type="secondary" style={{ fontSize: '11px' }}>
+                          Created: {new Date(story.createdAt).toLocaleDateString()}
                         </Text>
-                      </Space>
+                      </div>
                     </div>
-
-                    {/* Created Date */}
-                    <div>
-                      <Text type="secondary" style={{ fontSize: '11px' }}>
-                        Created: {new Date(story.createdAt).toLocaleDateString()}
-                      </Text>
-                    </div>
-                  </Space>
+                  </div>
+                  
+                  {/* Card Actions - Always at bottom in one line */}
+                  <div style={{ 
+                    borderTop: '1px solid #f0f0f0', 
+                    marginTop: '20px', 
+                    paddingTop: '16px',
+                    display: 'flex',
+                    gap: '8px',
+                    justifyContent: 'space-between'
+                  }}>
+                    <Button
+                      size="middle"
+                      icon={<InfoCircleOutlined />}
+                      onClick={() => handleShowStoryDetails(story)}
+                      style={{ 
+                        borderRadius: '8px', 
+                        flex: 1, 
+                        fontSize: '12px', 
+                        padding: '6px 8px',
+                        height: '32px',
+                        fontWeight: 500
+                      }}
+                    >
+                      Details
+                    </Button>
+                    <Button
+                      size="middle"
+                      icon={<EyeOutlined />}
+                      onClick={() => handleViewTestCases(story)}
+                      style={{ 
+                        borderRadius: '8px', 
+                        flex: 1, 
+                        fontSize: '12px', 
+                        padding: '6px 8px',
+                        height: '32px',
+                        fontWeight: 500
+                      }}
+                    >
+                      View Tests
+                    </Button>
+                    {canRegenerate() && (
+                      <Button
+                        size="middle"
+                        icon={<ReloadOutlined />}
+                        loading={regeneratingStories.has(story.id)}
+                        onClick={() => handleRegenerate(story.id)}
+                        style={{ 
+                          borderRadius: '8px', 
+                          flex: 1, 
+                          fontSize: '12px', 
+                          padding: '6px 8px',
+                          height: '32px',
+                          fontWeight: 500
+                        }}
+                      >
+                        Regenerate
+                      </Button>
+                    )}
+                    {canDelete() && (
+                      <Button
+                        size="middle"
+                        danger
+                        icon={<DeleteOutlined />}
+                        loading={deletingStories.has(story.id)}
+                        onClick={() => handleDelete(story)}
+                        style={{ 
+                          borderRadius: '8px', 
+                          flex: 1, 
+                          fontSize: '12px', 
+                          padding: '6px 8px',
+                          height: '32px',
+                          fontWeight: 500
+                        }}
+                      >
+                        Delete
+                      </Button>
+                    )}
+                  </div>
                 </Card>
               </Col>
             ))}
