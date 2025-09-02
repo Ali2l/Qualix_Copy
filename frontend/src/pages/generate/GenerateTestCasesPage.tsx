@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { PageContainer } from '@ant-design/pro-components';
 import {
   Card,
@@ -10,48 +10,33 @@ import {
   Row,
   Col,
   Modal,
-  Table,
   Tag,
-  Checkbox,
   Divider,
   Progress,
   Alert,
   message,
   Spin,
-  Dropdown,
-  Menu,
-  Tooltip,
   Badge,
-  List,
-  Popover,
-  Switch,
   Collapse,
-  Descriptions,
   Input,
   InputNumber,
   Empty
 } from 'antd';
 import {
-  PlusOutlined,
-  PlayCircleOutlined,
-  StopOutlined,
-  DownloadOutlined,
-  ReloadOutlined,
-  DeleteOutlined,
   EyeOutlined,
-  CheckOutlined,
-  CloseOutlined,
-  SyncOutlined,
-  RobotOutlined,
-  SearchOutlined,
+  InfoCircleOutlined,
   ClearOutlined,
+  SearchOutlined,
   ExperimentOutlined,
   FileTextOutlined,
-  RocketOutlined,
-  BulbOutlined,
+  RobotOutlined,
+  CheckOutlined,
+  SyncOutlined,
+  CloseOutlined,
   DatabaseOutlined,
   HistoryOutlined,
-  InfoCircleOutlined
+  RocketOutlined,
+  BulbOutlined
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { userStoriesService } from '../../services/userStories';
@@ -60,6 +45,7 @@ import ProjectSelect from '../../components/admin/ProjectSelect';
 import { generationJobsService } from '../../services/generationJobs';
 import { aiProvidersService } from '../../services/aiProvidersService';
 import { projectMemoryService, GenerationContext } from '../../services/projectMemoryService';
+import { useAdminDashboardProjects } from '../../hooks/queries/useAdminDashboard';
 
 const { Text, Paragraph } = Typography;
 const { Option } = Select;
@@ -75,6 +61,9 @@ interface UserStory {
   projectId: string;
   priority: 'low' | 'medium' | 'high' | 'critical';
   acceptanceCriteria: string[];
+  testCasesCount?: number;
+  createdAt?: string;
+  created_at?: string;
 }
 
 interface FilterForm {
@@ -176,6 +165,10 @@ const GenerateTestCasesPage: React.FC = () => {
   const [userStories, setUserStories] = useState<UserStory[]>([]);
   const [selectedTenant, setSelectedTenant] = useState<string | undefined>(undefined);
   const [selectedProject, setSelectedProject] = useState<string>('');
+  const [selectedProjectName, setSelectedProjectName] = useState<string>('');
+  
+  // Get projects data to resolve project names
+  const { data: projects = [] } = useAdminDashboardProjects(selectedTenant);
   
   // Modal state
   const [modalVisible, setModalVisible] = useState(false);
@@ -186,40 +179,49 @@ const GenerateTestCasesPage: React.FC = () => {
   const [availableModels, setAvailableModels] = useState<AIModel[]>([]);
   const [selectedModel, setSelectedModel] = useState<string>('');
   const [currentJob, setCurrentJob] = useState<GenerationJob | null>(null);
-  const [generatedTestCases, setGeneratedTestCases] = useState<TestCase[]>([]);
-  const [selectedTestCases, setSelectedTestCases] = useState<Set<string>>(new Set());
+  // const [generatedTestCases, setGeneratedTestCases] = useState<TestCase[]>([]);
+  // const [selectedTestCases, setSelectedTestCases] = useState<Set<string>>(new Set());
   
-  // AI Memory Context
-  const [generationContext, setGenerationContext] = useState<GenerationContext | null>(null);
-  const [contextLoading, setContextLoading] = useState(false);
+  // AI Memory Context - removed global state as each card should have its own context
   
   // Generation state
   const [generatingStories, setGeneratingStories] = useState<Set<string>>(new Set());
   const [generatingAll, setGeneratingAll] = useState(false);
+
+  // Update project name when projects data loads and we have a selected project
+  useEffect(() => {
+    if (selectedProject && projects.length > 0) {
+      const project = projects.find(p => p.id === selectedProject);
+      if (project && project.name !== selectedProjectName) {
+        setSelectedProjectName(project.name);
+      }
+    }
+  }, [projects, selectedProject, selectedProjectName]);
   
 
-  // Load generation context for AI memory indicators
-  const loadGenerationContext = async (storyId: string, projectId: string) => {
-    if (!storyId || !projectId) return;
-    
-    setContextLoading(true);
-    try {
-      const context = await projectMemoryService.getGenerationContext(storyId, projectId);
-      setGenerationContext(context);
-    } catch (error) {
-      console.error('Failed to load generation context:', error);
-      message.error('Failed to load AI memory context');
-    } finally {
-      setContextLoading(false);
-    }
-  };
 
   // AI Memory Context Display Component
-  const AIMemoryContextCard: React.FC<{ storyId: string; projectId: string }> = ({ storyId, projectId }) => {
+  const AIMemoryContextCard: React.FC<{ storyId: string; projectId: string }> = React.memo(({ storyId, projectId }) => {
+    const [generationContext, setGenerationContext] = useState<GenerationContext | null>(null);
+    const [contextLoading, setContextLoading] = useState(false);
+
     useEffect(() => {
-      if (storyId && projectId) {
-        loadGenerationContext(storyId, projectId);
-      }
+      const loadContext = async () => {
+        if (!storyId || !projectId) return;
+        
+        setContextLoading(true);
+        try {
+          const context = await projectMemoryService.getGenerationContext(storyId, projectId);
+          setGenerationContext(context);
+        } catch (error) {
+          console.error('Failed to load generation context:', error);
+          message.error('Failed to load AI memory context');
+        } finally {
+          setContextLoading(false);
+        }
+      };
+
+      loadContext();
     }, [storyId, projectId]);
 
     if (!generationContext && !contextLoading) return null;
@@ -302,7 +304,7 @@ const GenerateTestCasesPage: React.FC = () => {
         )}
       </Card>
     );
-  };
+  });
 
   // Generate test cases using AI model
   const generateTestCases = async (storyIds: string[], modelId: string, tenantSlug?: string) => {
@@ -326,7 +328,7 @@ const GenerateTestCasesPage: React.FC = () => {
         
         // Set the existing test cases to display them immediately
         if (job.existingTestCases) {
-          setGeneratedTestCases(job.existingTestCases);
+          // Existing test cases are handled by the generation job status
         }
         
         // Navigate to generated test cases page even when existing test cases found
@@ -446,11 +448,11 @@ const GenerateTestCasesPage: React.FC = () => {
         
         // Load test cases if job completed
         if (updatedJob.status === 'completed' && updatedJob.id) {
-          const testCases = await generationJobsService.getJobTestCases(
+          await generationJobsService.getJobTestCases(
             updatedJob.id,
             selectedTenant ? { tenantSlug: selectedTenant } : undefined
           );
-          setGeneratedTestCases(testCases);
+          // Test cases are handled by the generation job status
         }
       } catch (error) {
         console.error('Error polling job status:', error);
@@ -500,14 +502,26 @@ const GenerateTestCasesPage: React.FC = () => {
   };
 
   // Handle project change - reset dependent fields
-  const handleProjectChange = async (projectId: string) => {
+  const handleProjectChange = async (projectId: string, projectName?: string) => {
     if (!projectId) {
       setSelectedProject('');
+      setSelectedProjectName('');
       setUserStories([]);
       return;
     }
 
     setSelectedProject(projectId);
+    
+    // Set project name - try to get it from projects data
+    const project = projects.find(p => p.id === projectId);
+    if (project) {
+      setSelectedProjectName(project.name);
+    } else if (projectName) {
+      setSelectedProjectName(projectName);
+    } else {
+      // Use a fallback project name
+      setSelectedProjectName(`Project ${projectId.slice(-8)}`);
+    }
     
     // Reset form fields except project and maxResults
     form.setFieldsValue({
@@ -672,56 +686,18 @@ const GenerateTestCasesPage: React.FC = () => {
     setSelectedTenant(undefined);
     setSelectedProject('');
     setCurrentJob(null);
-    setGeneratedTestCases([]);
-    setSelectedTestCases(new Set());
+    // setGeneratedTestCases([]);
+    // setSelectedTestCases(new Set());
     message.info('Results cleared');
   };
 
-  // Handle test case approval
-  const handleTestCaseApproval = async (testCaseId: string, approved: boolean) => {
-    try {
-      await generationJobsService.updateTestCaseApproval(
-        testCaseId,
-        approved,
-        selectedTenant ? { tenantSlug: selectedTenant } : undefined
-      );
-      
-      // Update local state
-      setGeneratedTestCases(prev => 
-        prev.map(tc => tc.id === testCaseId ? { ...tc, approved } : tc)
-      );
-      
-      message.success(`Test case ${approved ? 'approved' : 'rejected'}`);
-    } catch (error) {
-      message.error('Failed to update test case approval');
-    }
-  };
-
-  // Bulk approve/reject selected test cases
-  const handleBulkApproval = async (approved: boolean) => {
-    if (selectedTestCases.size === 0) {
-      message.warning('Please select test cases first');
-      return;
-    }
-    
-    try {
-      await generationJobsService.bulkUpdateTestCaseApproval(
-        Array.from(selectedTestCases),
-        approved,
-        selectedTenant ? { tenantSlug: selectedTenant } : undefined
-      );
-      
-      // Update local state
-      setGeneratedTestCases(prev => 
-        prev.map(tc => selectedTestCases.has(tc.id) ? { ...tc, approved } : tc)
-      );
-      
-      setSelectedTestCases(new Set());
-      message.success(`${selectedTestCases.size} test cases ${approved ? 'approved' : 'rejected'}`);
-    } catch (error) {
-      message.error('Failed to update test cases approval');
-    }
-  };
+  // Test case approval handlers - placeholder for future implementation
+  // const handleTestCaseApproval = async (testCaseId: string, approved: boolean) => {
+  //   // Implementation will be added when approval functionality is needed
+  // };
+  // const handleBulkApproval = async (approved: boolean) => {
+  //   // Implementation will be added when bulk approval functionality is needed
+  // };
 
   // Get status color - handle various JIRA status formats
   const getStatusColor = (status: string) => {
@@ -877,12 +853,19 @@ const GenerateTestCasesPage: React.FC = () => {
             </Space>
           </Col>
           <Col xs={24} md={12} lg={16}>
-            <Alert
-              message="Model Selection Tips"
-              description="Default uses your tenant's preferred model. OpenAI/Anthropic require API keys. Local models run on your infrastructure."
-              type="info"
-              showIcon
-            />
+            <div style={{ 
+              background: 'linear-gradient(135deg, #f0f8ff 0%, #e6f3ff 100%)',
+              border: '1px solid #91caff',
+              borderRadius: '8px',
+              padding: '12px 16px'
+            }}>
+              <Space direction="vertical" size="small">
+                <Text strong style={{ color: '#1890ff' }}>💡 Model Selection Tips</Text>
+                <Text style={{ fontSize: '13px', color: '#595959' }}>
+                  Default uses your tenant's preferred model. OpenAI/Anthropic require API keys. Local models run on your infrastructure.
+                </Text>
+              </Space>
+            </div>
           </Col>
         </Row>
       </Card>
@@ -1053,7 +1036,7 @@ const GenerateTestCasesPage: React.FC = () => {
                 loading={generatingAll}
                 disabled={!selectedModel}
               >
-                Generate All with AI
+                Generate All Test Cases
               </Button>
               <Button 
                 icon={<ClearOutlined />}
@@ -1071,37 +1054,20 @@ const GenerateTestCasesPage: React.FC = () => {
                 <Col xs={24} xl={12} key={story.id}>
                   <Card
                     size="default"
-                    style={{ height: '100%' }}
-                    title={
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', maxWidth: 'calc(100% - 120px)' }}>
-                          <Badge 
-                            count={story.id} 
-                            style={{ backgroundColor: '#1890ff' }}
-                          />
-                          <Text 
-                            strong 
-                            style={{ cursor: 'pointer', color: '#1890ff', fontSize: '16px', lineHeight: '22px' }}
-                            onClick={() => handleShowStoryDetails(story)}
-                            ellipsis={{ tooltip: story.title }}
-                          >
-                            {story.title}
-                          </Text>
-                        </div>
-                        <div>
-                          <Space>
-                            <Badge 
-                              count={story.status.toUpperCase()} 
-                              color={getStatusColor(story.status)}
-                            />
-                            <Badge 
-                              count={story.priority.toUpperCase()} 
-                              color={getPriorityColor(story.priority)}
-                            />
-                          </Space>
-                        </div>
-                      </div>
-                    }
+                    style={{
+                      height: '520px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      borderRadius: '12px',
+                      boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
+                      border: '1px solid #e8e8e8'
+                    }}
+                    bodyStyle={{
+                      flex: 1,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      padding: '16px'
+                    }}
                     actions={[
                       <Button
                         key="view"
@@ -1120,51 +1086,107 @@ const GenerateTestCasesPage: React.FC = () => {
                         disabled={!selectedModel || availableModels.length === 0}
                         onClick={() => handleGenerateForStory(story.id)}
                       >
-                        Generate with AI
+                        Generate Test Cases
                       </Button>
                     ]}
                   >
-                    <Space direction="vertical" size="middle" style={{ width: '100%', padding: '8px 0' }}>
-                      <div>
-                        <Space wrap>
-                          <div>
-                            <Text type="secondary">Sprint:</Text> <Text>{story.sprint || 'N/A'}</Text>
-                          </div>
-                          <Divider type="vertical" />
-                          <div>
-                            <Text type="secondary">Release:</Text> <Text>{story.release || 'N/A'}</Text>
-                          </div>
-                        </Space>
+                    {/* Card Header */}
+                    <div style={{ 
+                      display: 'flex', 
+                      justifyContent: 'space-between', 
+                      alignItems: 'flex-start',
+                      marginBottom: '8px'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', maxWidth: 'calc(100% - 120px)' }}>
+                        <Badge 
+                          count={story.id} 
+                          style={{ backgroundColor: '#1890ff' }}
+                        />
+                        <Text 
+                          strong 
+                          style={{ cursor: 'pointer', color: '#1890ff', fontSize: '16px', lineHeight: '22px' }}
+                          onClick={() => handleShowStoryDetails(story)}
+                          ellipsis={{ tooltip: story.title }}
+                        >
+                          {story.title}
+                        </Text>
                       </div>
-                      
-                      <div>
-                        <Text strong>Description:</Text>
-                        <Paragraph 
-                          ellipsis={{ rows: 3, expandable: true, symbol: 'more' }}
-                          style={{ marginTop: 4, marginBottom: 8 }}
+                      <div style={{
+                        display: 'flex',
+                        gap: '6px',
+                        flexShrink: 0,
+                        alignItems: 'flex-start'
+                      }}>
+                        <Tag color={getStatusColor(story.status)} style={{ margin: 0, fontSize: '9px', padding: '2px 6px' }}>
+                          {story.status.replace('_', ' ').toUpperCase()}
+                        </Tag>
+                        <Tag color={getPriorityColor(story.priority)} style={{ margin: 0, fontSize: '9px', padding: '2px 6px' }}>
+                          {story.priority.toUpperCase()}
+                        </Tag>
+                      </div>
+                    </div>
+                    
+                    {/* Project Name with Sprint & Release Badges */}
+                    <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <Text type="secondary" style={{ fontSize: '11px' }}>
+                        <FileTextOutlined /> {selectedProjectName || 'Project'}
+                      </Text>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        <Badge
+                          count={story.sprint || 'N/A'}
+                          style={{ backgroundColor: '#52c41a', fontSize: '8px' }}
+                        />
+                        <Badge
+                          count={story.release || 'N/A'}
+                          style={{ backgroundColor: '#722ed1', fontSize: '8px' }}
+                        />
+                      </div>
+                    </div>
+                    
+                    {/* Description Section with Border */}
+                    <div style={{ 
+                      borderTop: '1px solid #f0f0f0', 
+                      marginTop: '8px', 
+                      paddingTop: '8px',
+                      flex: 1,
+                      display: 'flex',
+                      flexDirection: 'column'
+                    }}>
+                      {/* Description */}
+                      <div style={{ flex: 1, minHeight: '140px', maxHeight: '140px', overflow: 'hidden', marginBottom: '12px' }}>
+                        <Paragraph
+                          ellipsis={{ rows: 7, expandable: false }}
+                          style={{
+                            fontSize: '13px',
+                            margin: 0,
+                            lineHeight: '1.5',
+                            color: '#666'
+                          }}
                         >
                           {story.description}
                         </Paragraph>
                       </div>
                       
-                      <div>
-                        <Text strong>Acceptance Criteria:</Text>
-                        <ul style={{ marginTop: 8, paddingLeft: 20, marginBottom: 0 }}>
-                          {story.acceptanceCriteria.slice(0, 2).map((criterion, index) => (
-                            <li key={index}>
-                              <Text style={{ lineHeight: '20px', display: 'block' }}>{criterion}</Text>
-                            </li>
-                          ))}
-                          {story.acceptanceCriteria.length > 2 && (
-                            <li>
-                              <Text type="secondary" style={{ fontSize: '12px' }}>
-                                +{story.acceptanceCriteria.length - 2} more criteria...
-                              </Text>
-                            </li>
-                          )}
-                        </ul>
+                      {/* Metadata at bottom */}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
+                        {/* Test Cases Count */}
+                        <div>
+                          <Space>
+                            <ExperimentOutlined style={{ color: '#1890ff' }} />
+                            <Text style={{ fontSize: '12px' }}>
+                              {story.testCasesCount || 0} test cases
+                            </Text>
+                          </Space>
+                        </div>
+                        
+                        {/* Created Date */}
+                        <div>
+                          <Text type="secondary" style={{ fontSize: '11px' }}>
+                            Created: {new Date(story.createdAt || story.created_at || Date.now()).toLocaleDateString()}
+                          </Text>
+                        </div>
                       </div>
-                    </Space>
+                    </div>
                   </Card>
                 </Col>
               ))}
@@ -1243,17 +1265,35 @@ const GenerateTestCasesPage: React.FC = () => {
       {/* User Story Details Modal */}
       <Modal
         title={
-          <Space>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <Badge 
               count={selectedStory?.id} 
               style={{ backgroundColor: '#1890ff' }}
             />
-            <span>User Story Details</span>
-          </Space>
+            <Text strong style={{ fontSize: '16px' }}>User Story Details</Text>
+            {selectedStory && (
+              <div style={{ marginLeft: 'auto' }}>
+                <Space>
+                  <Tag 
+                    color={getStatusColor(selectedStory.status)}
+                    style={{ borderRadius: '12px' }}
+                  >
+                    {selectedStory.status.replace('_', ' ').toUpperCase()}
+                  </Tag>
+                  <Tag 
+                    color={getPriorityColor(selectedStory.priority)}
+                    style={{ borderRadius: '12px' }}
+                  >
+                    {selectedStory.priority.toUpperCase()}
+                  </Tag>
+                </Space>
+              </div>
+            )}
+          </div>
         }
         open={modalVisible}
         onCancel={() => setModalVisible(false)}
-        width={800}
+        width={900}
         footer={[
           <Button key="cancel" onClick={() => setModalVisible(false)}>
             Cancel
@@ -1266,51 +1306,62 @@ const GenerateTestCasesPage: React.FC = () => {
             disabled={!selectedModel}
             onClick={handleGenerateFromModal}
           >
-            Generate with AI
+            Generate Test Cases
           </Button>
         ]}
       >
         {selectedStory && (
-          <Space direction="vertical" size="large" style={{ width: '100%' }}>
-            {/* Story Header */}
-            <div>
-              <Space>
-                <Badge 
-                  count={selectedStory.status.toUpperCase()} 
-                  color={getStatusColor(selectedStory.status)}
-                />
-                <Badge 
-                  count={selectedStory.priority.toUpperCase()} 
-                  color={getPriorityColor(selectedStory.priority)}
-                />
-              </Space>
-              <Typography.Title level={4} style={{ marginTop: 8, marginBottom: 0 }}>
+          <div style={{ padding: '8px 0' }}>
+            {/* Story Title */}
+            <div style={{ marginBottom: '20px' }}>
+              <Typography.Title level={4} style={{ marginTop: 0, marginBottom: 8, color: '#1890ff' }}>
                 {selectedStory.title}
               </Typography.Title>
             </div>
 
             {/* Story Metadata */}
-            <Row gutter={[16, 8]}>
-              <Col span={12}>
-                <Text strong>Sprint:</Text> <Text>{selectedStory.sprint}</Text>
+            <Row gutter={[24, 12]} style={{ marginBottom: '20px' }}>
+              <Col span={6}>
+                <Text strong>Sprint:</Text>
+                <div><Text>{selectedStory.sprint}</Text></div>
               </Col>
-              <Col span={12}>
-                <Text strong>Release:</Text> <Text>{selectedStory.release}</Text>
+              <Col span={6}>
+                <Text strong>Release:</Text>
+                <div><Text>{selectedStory.release}</Text></div>
               </Col>
-              <Col span={12}>
-                <Text strong>Priority:</Text> <Text>{selectedStory.priority}</Text>
+              <Col span={6}>
+                <Text strong>Priority:</Text>
+                <div><Tag color={getPriorityColor(selectedStory.priority)} style={{ borderRadius: '12px' }}>{selectedStory.priority.toUpperCase()}</Tag></div>
               </Col>
-              <Col span={12}>
-                <Text strong>Status:</Text> <Text>{selectedStory.status}</Text>
+              <Col span={6}>
+                <Text strong>Status:</Text>
+                <div><Tag color={getStatusColor(selectedStory.status)} style={{ borderRadius: '12px' }}>{selectedStory.status.replace('_', ' ').toUpperCase()}</Tag></div>
               </Col>
             </Row>
 
             <Divider />
 
-            {/* Story Description */}
-            <div>
-              <Typography.Title level={5}>Description</Typography.Title>
-              <Paragraph>{selectedStory.description}</Paragraph>
+            {/* Story Description - Enhanced */}
+            <div style={{ marginBottom: '20px' }}>
+              <Typography.Title level={5} style={{ marginBottom: '12px' }}>Description</Typography.Title>
+              <div style={{
+                padding: '16px',
+                background: '#fafafa',
+                borderRadius: '8px',
+                border: '1px solid #f0f0f0',
+                minHeight: '200px',
+                maxHeight: '300px',
+                overflow: 'auto'
+              }}>
+                <Paragraph style={{ 
+                  margin: 0, 
+                  fontSize: '14px', 
+                  lineHeight: '1.6',
+                  whiteSpace: 'pre-wrap'
+                }}>
+                  {selectedStory.description}
+                </Paragraph>
+              </div>
             </div>
 
             {/* AI Memory Context */}
@@ -1318,19 +1369,7 @@ const GenerateTestCasesPage: React.FC = () => {
               storyId={selectedStory.id} 
               projectId={selectedStory.projectId} 
             />
-
-            {/* Acceptance Criteria */}
-            <div>
-              <Typography.Title level={5}>Acceptance Criteria</Typography.Title>
-              <ul style={{ paddingLeft: 20 }}>
-                {selectedStory.acceptanceCriteria.map((criteria, index) => (
-                  <li key={index} style={{ marginBottom: 8 }}>
-                    <Text>{criteria}</Text>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </Space>
+          </div>
         )}
       </Modal>
     </PageContainer>

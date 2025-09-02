@@ -205,45 +205,18 @@ const ProjectSummariesPage: React.FC = () => {
           style={{ 
             height: '100%',
             borderRadius: '12px',
-            boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
+            boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
+            display: 'flex',
+            flexDirection: 'column'
           }}
-          actions={
-            summary ? [
-              <Button
-                key="view"
-                type="link"
-                icon={<EyeOutlined />}
-                onClick={() => handleViewSummary(summary)}
-              >
-                View Details
-              </Button>,
-              ...(canManage ? [
-                <Button
-                  key="regenerate"
-                  type="link"
-                  icon={<RobotOutlined />}
-                  loading={isGenerating}
-                  onClick={() => handleGenerateSummary(project.id)}
-                >
-                  Regenerate
-                </Button>
-              ] : [])
-            ] : (
-              canManage ? [
-                <Button
-                  key="generate"
-                  type="primary"
-                  icon={<RobotOutlined />}
-                  loading={isGenerating}
-                  onClick={() => handleGenerateSummary(project.id)}
-                >
-                  Generate Summary
-                </Button>
-              ] : []
-            )
-          }
+          bodyStyle={{ 
+            flex: 1, 
+            display: 'flex', 
+            flexDirection: 'column',
+            padding: '16px'
+          }}
         >
-          <div style={{ minHeight: '200px' }}>
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
               <Title level={4} style={{ margin: 0, flex: 1 }}>
                 {project.name}
@@ -268,14 +241,39 @@ const ProjectSummariesPage: React.FC = () => {
 
                 <div style={{ marginBottom: '12px' }}>
                   <Text strong>Key Features:</Text>
-                  <div style={{ marginTop: '4px' }}>
+                  <div style={{ 
+                    marginTop: '4px',
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '4px',
+                    maxWidth: '100%',
+                    overflow: 'hidden'
+                  }}>
                     {summary.key_features.slice(0, 3).map((feature, index) => (
-                      <Tag key={index} color="blue" style={{ marginBottom: '4px' }}>
+                      <Tag 
+                        key={index} 
+                        color="blue" 
+                        style={{ 
+                          marginBottom: '0',
+                          maxWidth: '100%',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
                         {feature}
                       </Tag>
                     ))}
                     {summary.key_features.length > 3 && (
-                      <Tag color="default">+{summary.key_features.length - 3} more</Tag>
+                      <Tag 
+                        color="default"
+                        style={{
+                          marginBottom: '0',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        +{summary.key_features.length - 3} more
+                      </Tag>
                     )}
                   </div>
                 </div>
@@ -298,13 +296,59 @@ const ProjectSummariesPage: React.FC = () => {
                 </div>
               </>
             ) : (
-              <div style={{ textAlign: 'center', color: '#999', padding: '40px 0' }}>
+              <div style={{ textAlign: 'center', color: '#999', padding: '40px 0', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                 <RobotOutlined style={{ fontSize: '32px', marginBottom: '12px', opacity: 0.5 }} />
                 <div>No AI summary generated yet</div>
                 <div style={{ fontSize: '12px', marginTop: '4px' }}>
                   Generate one to get insights about this project
                 </div>
               </div>
+            )}
+          </div>
+          
+          {/* Card Actions - Always at bottom */}
+          <div style={{ 
+            borderTop: '1px solid #f0f0f0', 
+            marginTop: '16px', 
+            paddingTop: '12px',
+            display: 'flex',
+            justifyContent: 'center',
+            gap: '8px'
+          }}>
+            {summary ? (
+              <>
+                <Button
+                  type="default"
+                  icon={<EyeOutlined />}
+                  onClick={() => handleViewSummary(summary)}
+                  style={{ borderRadius: '6px' }}
+                >
+                  View Details
+                </Button>
+                {canManage && (
+                  <Button
+                    type="default"
+                    icon={<RobotOutlined />}
+                    loading={isGenerating}
+                    onClick={() => handleGenerateSummary(project.id)}
+                    style={{ borderRadius: '6px' }}
+                  >
+                    Regenerate
+                  </Button>
+                )}
+              </>
+            ) : (
+              canManage && (
+                <Button
+                  type="primary"
+                  icon={<RobotOutlined />}
+                  loading={isGenerating}
+                  onClick={() => handleGenerateSummary(project.id)}
+                  style={{ borderRadius: '6px' }}
+                >
+                  Generate Summary
+                </Button>
+              )
             )}
           </div>
         </Card>
@@ -480,35 +524,40 @@ const ProjectSummariesPage: React.FC = () => {
       <div style={{ marginBottom: '24px' }}>
         <Title level={2}>
           <RobotOutlined style={{ marginRight: '12px', color: '#1890ff' }} />
-          AI Project Summaries
+          Projects
         </Title>
         <Paragraph style={{ fontSize: '16px', color: '#666' }}>
-          AI-generated insights and summaries for all projects. Project managers can review open questions 
-          and approve summaries for team visibility.
+          Manage and oversee your QA projects with AI-powered insights and comprehensive summaries.
         </Paragraph>
       </div>
 
       {/* Tenant Selection Dropdown for Super Admin */}
       {isSuperAdmin() && (
-        <div style={{ marginBottom: '24px' }}>
-          <Card>
-            <Title level={4} style={{ marginBottom: '16px' }}>Select Tenant</Title>
-            <Select
-              placeholder="Choose a tenant to view their projects"
-              style={{ width: '100%', minWidth: '300px' }}
-              value={selectedTenant}
-              onChange={setSelectedTenant}
-              loading={loading}
-              showSearch
-              optionFilterProp="children"
-            >
-              {tenants.map(tenant => (
-                <Option key={tenant.slug} value={tenant.slug}>
-                  {tenant.name} ({tenant.slug})
-                </Option>
-              ))}
-            </Select>
-          </Card>
+        <div style={{ marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <Text strong style={{ fontSize: '16px', color: '#595959', whiteSpace: 'nowrap' }}>
+            Select Tenant:
+          </Text>
+          <Select
+            placeholder="Choose a tenant to view their projects"
+            style={{ 
+              minWidth: '280px', 
+              maxWidth: '400px',
+              borderRadius: '8px'
+            }}
+            size="large"
+            value={selectedTenant}
+            onChange={setSelectedTenant}
+            loading={loading}
+            showSearch
+            optionFilterProp="children"
+          >
+            {tenants.map(tenant => (
+              <Option key={tenant.slug} value={tenant.slug}>
+                <span style={{ fontWeight: 500 }}>{tenant.name}</span>
+                <span style={{ color: '#8c8c8c', marginLeft: '8px' }}>({tenant.slug})</span>
+              </Option>
+            ))}
+          </Select>
         </div>
       )}
 
@@ -528,7 +577,7 @@ const ProjectSummariesPage: React.FC = () => {
             <div style={{ textAlign: 'center', padding: '100px 0', color: '#999' }}>
               <RobotOutlined style={{ fontSize: '64px', opacity: 0.3, marginBottom: '16px' }} />
               <Title level={4} style={{ color: '#999' }}>No Projects Found</Title>
-              <Paragraph>This tenant has no projects yet.</Paragraph>
+              <Paragraph>This tenant doesn't have any projects yet. Create your first project to get started with Qualix.</Paragraph>
             </div>
           )}
         </>
@@ -538,7 +587,7 @@ const ProjectSummariesPage: React.FC = () => {
         <div style={{ textAlign: 'center', padding: '100px 0', color: '#999' }}>
           <RobotOutlined style={{ fontSize: '64px', opacity: 0.3, marginBottom: '16px' }} />
           <Title level={4} style={{ color: '#999' }}>Select a Tenant</Title>
-          <Paragraph>Choose a tenant from the dropdown above to view their project summaries.</Paragraph>
+          <Paragraph>Choose a tenant from the dropdown above to view and manage their projects.</Paragraph>
         </div>
       )}
 
