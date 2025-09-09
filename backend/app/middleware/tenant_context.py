@@ -201,7 +201,6 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
             "/openapi.json",
             "/redoc",
             "/api/v1/generation/models",
-            "/api/v1/integrations/ai-providers/config",
             "/api/v1/projects-simple",
             "/api/v1/dashboard/releases",
             "/api/v1/dashboard/metrics",

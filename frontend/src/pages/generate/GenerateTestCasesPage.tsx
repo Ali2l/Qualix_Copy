@@ -425,7 +425,7 @@ const GenerateTestCasesPage: React.FC = () => {
     };
     
     loadModels();
-  }, [selectedTenant, selectedModel]);
+  }, [selectedTenant]);
 
   // Poll current job status if there's an active job
   useEffect(() => {

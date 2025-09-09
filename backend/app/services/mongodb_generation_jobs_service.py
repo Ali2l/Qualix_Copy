@@ -288,10 +288,11 @@ class MongoDBGenerationJobsService:
                     logger.info(f"Calling Ollama with model {job['model_id']} and AI memory context")
                     
                     # Initialize memory service for context-aware generation
-                    master_db = await tenant_router.get_master_db()
+                    master_db = tenant_router.get_master_db()
                     memory_service = ProjectMemoryService(db, master_db)
                     
                     # Generate test cases using Ollama with memory context
+                    logger.info(f"Calling ollama_service.generate_test_cases for story {story_id}")
                     test_cases_data = await ollama_service.generate_test_cases(
                         user_story=user_story,
                         model=job["model_id"],
@@ -302,12 +303,15 @@ class MongoDBGenerationJobsService:
                     )
                     
                     logger.info(f"Ollama returned {len(test_cases_data)} test cases")
+                    logger.info(f"Test cases data: {test_cases_data}")
                     
                     # Get user story details for additional fields
                     user_story_details = await self._get_user_story_details(db, story_id)
                     
                     # Format and insert test cases
-                    for tc_data in test_cases_data:
+                    logger.info(f"Processing {len(test_cases_data)} test cases for insertion")
+                    for idx, tc_data in enumerate(test_cases_data):
+                        logger.info(f"Processing test case {idx + 1}: {tc_data}")
                         test_case = {
                             "_id": str(ObjectId()),
                             "job_id": job_id,
@@ -325,7 +329,9 @@ class MongoDBGenerationJobsService:
                             "created_at": datetime.utcnow().isoformat(),
                             "tenant_id": job["tenant_id"]
                         }
-                        await db.generated_testcases.insert_one(test_case)
+                        logger.info(f"Inserting test case into database: {test_case['_id']}")
+                        result = await db.generated_testcases.insert_one(test_case)
+                        logger.info(f"Inserted test case with ID: {result.inserted_id}")
                     
                     success_count += 1
                     logger.info(f"Generated {len(test_cases_data)} test cases for story {story_id}")
