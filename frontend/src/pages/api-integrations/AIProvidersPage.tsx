@@ -111,12 +111,13 @@ const AIProvidersPage: React.FC = () => {
             result.providers!.forEach((config: any) => {
               const providerId = config.provider_id;
               if (updatedProviders[providerId]) {
+                // If there's a saved configuration, enable the provider and show as connected
                 updatedProviders[providerId] = {
                   ...updatedProviders[providerId],
-                  enabled: config.enabled,
+                  enabled: true, // Always enable if there's a saved config
                   apiKey: config.api_key ? '••••••••••••••••' : '',
                   baseUrl: config.base_url || updatedProviders[providerId].baseUrl,
-                  status: config.enabled ? 'connected' : 'disconnected',
+                  status: 'connected', // Show as connected if config exists
                   availableModels: config.models || []
                 };
                 updatedTokens[providerId] = !!config.api_key;

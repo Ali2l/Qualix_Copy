@@ -222,12 +222,19 @@ async def get_ai_providers_config(
     Get all AI provider configurations
     """
     try:
+        logger.info("GET /config: Starting to get AI provider configs")
+        
         # Get tenant database
         db = await tenant_router.get_tenant_db_from_request(request)
         tenant_id = request.state.tenant_info["tenant_id"]
+        db_name = db.name
+        
+        logger.info(f"GET /config: tenant_id={tenant_id} db={db_name}")
         
         ai_providers_service = AIProvidersService(db)
         configs = await ai_providers_service.get_all_ai_provider_configs()
+        
+        logger.info(f"GET /config: Found {len(configs)} configs")
         
         return AIProviderResponse(
             success=True,
@@ -236,7 +243,7 @@ async def get_ai_providers_config(
         )
         
     except Exception as e:
-        logger.error(f"Error getting AI provider configs: {str(e)}")
+        logger.error(f"Error getting AI provider configs: {str(e)}", exc_info=True)
         return AIProviderResponse(
             success=False,
             message="Failed to retrieve AI provider configurations"

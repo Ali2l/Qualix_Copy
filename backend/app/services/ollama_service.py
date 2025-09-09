@@ -63,6 +63,7 @@ class OllamaService:
             prompt = self._create_context_aware_prompt(user_story, context)
             
             # Generate test cases using Ollama
+            logger.info(f"Calling Ollama API with model {model_name}")
             response_text = await self._call_ollama_generate(
                 model=model_name,
                 prompt=prompt,
@@ -70,8 +71,12 @@ class OllamaService:
                 max_tokens=max_tokens
             )
             
+            logger.info(f"Ollama response received, length: {len(response_text)} chars")
+            logger.info(f"Ollama response: {response_text[:500]}...")  # First 500 chars
+            
             # Parse the response into structured test cases
             test_cases = self._parse_test_cases_response(response_text, user_story['id'])
+            logger.info(f"Parsed {len(test_cases)} test cases from response")
             
             # Update memory with generated test cases if memory service is available
             if memory_service and tenant_id and test_cases:
@@ -242,34 +247,65 @@ Generate the test cases now:"""
     def _parse_test_cases_response(self, response_text: str, story_id: str) -> List[Dict[str, Any]]:
         """Parse Ollama response into structured test cases."""
         try:
-            # Try to extract JSON from the response
-            json_start = response_text.find('[')
-            json_end = response_text.rfind(']') + 1
+            # Try to extract JSON from the response - look for both array and object formats
+            json_start_array = response_text.find('[')
+            json_end_array = response_text.rfind(']') + 1
+            json_start_object = response_text.find('{')
+            json_end_object = response_text.rfind('}') + 1
             
-            if json_start == -1 or json_end == 0:
-                # Fallback: parse unstructured response
+            json_str = None
+            test_cases_data = None
+            
+            # Try array format first (expected format)
+            if json_start_array != -1 and json_end_array > 0:
+                json_str = response_text[json_start_array:json_end_array]
+                logger.info(f"Found JSON array in response: {json_str[:200]}...")
+                test_cases_data = json.loads(json_str)
+            # Try object format (fallback)
+            elif json_start_object != -1 and json_end_object > 0:
+                json_str = response_text[json_start_object:json_end_object]
+                logger.info(f"Found JSON object in response: {json_str[:200]}...")
+                parsed_obj = json.loads(json_str)
+                # Look for test_cases array in the object
+                if isinstance(parsed_obj, dict) and 'test_cases' in parsed_obj:
+                    test_cases_data = parsed_obj['test_cases']
+                    logger.info(f"Extracted test_cases array with {len(test_cases_data)} items")
+                else:
+                    # Try to convert single object to array
+                    test_cases_data = [parsed_obj] if isinstance(parsed_obj, dict) else []
+            else:
+                logger.warning("No JSON found in response, using fallback parsing")
                 return self._parse_unstructured_response(response_text, story_id)
-            
-            json_str = response_text[json_start:json_end]
-            test_cases_data = json.loads(json_str)
             
             # Validate and format test cases
             formatted_test_cases = []
-            for i, tc in enumerate(test_cases_data):
+            logger.info(f"Processing {len(test_cases_data) if test_cases_data else 0} test cases for formatting")
+            
+            for i, tc in enumerate(test_cases_data or []):
                 if isinstance(tc, dict):
+                    logger.info(f"Processing test case {i}: {tc}")
+                    
+                    # Handle different field naming conventions from Ollama
+                    title = tc.get("title") or tc.get("description") or tc.get("case_id") or f"Test Case {i+1}"
+                    steps = tc.get("steps", [])
+                    expected = tc.get("expected") or tc.get("expected_output") or tc.get("expected_result") or "Expected result"
+                    
+                    # Convert steps to list if it's a string
+                    if isinstance(steps, str):
+                        steps = [steps]
+                    elif not steps:
+                        steps = ["Step 1: Execute the test scenario"]
+                    
                     formatted_tc = {
-                        "title": tc.get("title", f"Test Case {i+1}"),
-                        "steps": tc.get("steps", ["Step 1: Execute test"]),
-                        "expected": tc.get("expected", "Expected result"),
+                        "title": title,
+                        "steps": steps,
+                        "expected": expected,
                         "priority": tc.get("priority", "medium"),
                         "type": tc.get("type", "functional"),
                         "story_id": story_id
                     }
                     
-                    # Ensure steps is a list
-                    if isinstance(formatted_tc["steps"], str):
-                        formatted_tc["steps"] = [formatted_tc["steps"]]
-                    
+                    logger.info(f"Formatted test case: {formatted_tc}")
                     formatted_test_cases.append(formatted_tc)
             
             return formatted_test_cases if formatted_test_cases else self._create_fallback_test_case(story_id)
