@@ -203,5 +203,38 @@ export const dashboardService = {
       console.error('Error fetching available releases:', error);
       return [];
     }
+  },
+
+  // Get all projects from all dev tool sources
+  async getAllProjects(options?: { tenantSlug?: string }): Promise<any[]> {
+    try {
+      const response = await apiClient.get<{ projects: any[] }>(
+        `/api/v1/dashboard/projects/all`,
+        options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+      );
+      return response.data.projects;
+    } catch (error) {
+      console.error('Error fetching all projects:', error);
+      return [];
+    }
+  },
+
+  // Get cross-tool analytics
+  async getCrossToolAnalytics(projectId?: string, options?: { tenantSlug?: string }): Promise<any> {
+    try {
+      const params = new URLSearchParams();
+      if (projectId && projectId !== 'all') {
+        params.append('project_id', projectId);
+      }
+
+      const response = await apiClient.get(
+        `/api/v1/dashboard/analytics/cross-tool?${params.toString()}`,
+        options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+      );
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching cross-tool analytics:', error);
+      return null;
+    }
   }
 };

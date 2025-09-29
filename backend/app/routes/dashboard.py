@@ -162,3 +162,33 @@ async def get_available_releases(
     )
     
     return {"releases": releases}
+
+
+@router.get("/projects/all")
+async def get_all_projects(
+    request: Request
+):
+    """Get all projects from all dev tool sources."""
+    user = get_current_user(request)
+    service = MongoDBDashboardService()
+    
+    projects = await service.get_all_projects(request=request)
+    
+    return {"projects": projects}
+
+
+@router.get("/analytics/cross-tool")
+async def get_cross_tool_analytics(
+    request: Request,
+    project_id: Optional[str] = None
+):
+    """Get cross-tool analytics and metrics."""
+    user = get_current_user(request)
+    service = MongoDBDashboardService()
+    
+    analytics = await service.get_cross_tool_analytics(
+        request=request,
+        project_id=project_id
+    )
+    
+    return analytics
