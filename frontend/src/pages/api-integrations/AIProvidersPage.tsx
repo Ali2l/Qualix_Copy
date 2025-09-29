@@ -66,7 +66,7 @@ const AIProvidersPage: React.FC = () => {
       category: 'cloud'
     },
     ollama: {
-      name: 'Ollama (Local)',
+      name: 'Local LLM Models',
       enabled: false,
       apiKey: '',
       baseUrl: 'http://localhost:11434',
@@ -159,7 +159,8 @@ const AIProvidersPage: React.FC = () => {
       return;
     }
 
-    setLoading({ ...loading, [providerId]: true });
+    setLoading(prev => ({ ...prev, [providerId]: true }));
+    message.loading(`Testing ${provider.name} connection...`, 2);
     
     try {
       const result = await aiProvidersService.testConnection(
@@ -176,69 +177,77 @@ const AIProvidersPage: React.FC = () => {
           availableModels: result.models || []
         };
         
-        setProviders({
-          ...providers,
+        setProviders(prev => ({
+          ...prev,
           [providerId]: updatedProvider
-        });
+        }));
         
+        message.destroy();
         message.success(`${provider.name} connected successfully. Found ${result.modelsCount || 0} models.`);
       } else {
-        setProviders({
-          ...providers,
+        setProviders(prev => ({
+          ...prev,
           [providerId]: { ...provider, status: 'error' }
-        });
+        }));
+        message.destroy();
         message.error(result.message);
       }
     } catch (error) {
-      setProviders({
-        ...providers,
+      setProviders(prev => ({
+        ...prev,
         [providerId]: { ...provider, status: 'error' }
-      });
+      }));
+      message.destroy();
       message.error(`Failed to connect to ${provider.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
     } finally {
-      setLoading({ ...loading, [providerId]: false });
+      setLoading(prev => ({ ...prev, [providerId]: false }));
     }
   };
 
   const handleProviderUpdate = async (providerId: string, field: string, value: any) => {
     // Handle toggle off (disconnect) - delete configuration from database
     if (field === 'enabled' && value === false) {
-      setLoading({ ...loading, [providerId]: true });
+      setLoading(prev => ({ ...prev, [providerId]: true }));
       try {
         const result = await aiProvidersService.deleteConfig(providerId);
         if (result.success) {
           message.success(`${providers[providerId].name} integration disabled successfully`);
-          setProviders({
-            ...providers,
+          setProviders(prev => ({
+            ...prev,
             [providerId]: { 
-              ...providers[providerId], 
+              ...prev[providerId], 
               enabled: false,
               apiKey: '',
               status: 'disconnected',
               availableModels: []
             }
-          });
+          }));
           // Clear the existing token flag
-          setHasExistingTokens({
-            ...hasExistingTokens,
+          setHasExistingTokens(prev => ({
+            ...prev,
             [providerId]: false
-          });
+          }));
+          // Clear the form
+          const form = forms[providerId];
+          if (form) {
+            form.resetFields();
+          }
         } else {
           message.error(result.message || `Failed to disable ${providers[providerId].name} integration`);
         }
       } catch (error) {
         message.error(`Failed to disable ${providers[providerId].name} integration`);
       } finally {
-        setLoading({ ...loading, [providerId]: false });
+        setLoading(prev => ({ ...prev, [providerId]: false }));
       }
       return;
     }
     
     // Handle other field updates
-    setProviders({
-      ...providers,
-      [providerId]: { ...providers[providerId], [field]: value }
-    });
+    setProviders(prev => ({
+      ...prev,
+      [providerId]: { ...prev[providerId], [field]: value }
+    }));
   };
 
   const saveConfiguration = async (providerId: string) => {
@@ -248,7 +257,8 @@ const AIProvidersPage: React.FC = () => {
       return;
     }
 
-    setLoading({ ...loading, [providerId]: true });
+    setLoading(prev => ({ ...prev, [providerId]: true }));
+    message.loading(`Saving ${provider.name} configuration...`, 2);
     
     try {
       const result = await aiProvidersService.saveConfig({
@@ -262,14 +272,17 @@ const AIProvidersPage: React.FC = () => {
       });
 
       if (result.success) {
-        message.success(result.message);
+        message.destroy();
+        message.success(result.message || `${provider.name} configuration saved successfully!`);
       } else {
-        message.error(result.message);
+        message.destroy();
+        message.error(result.message || `Failed to save ${provider.name} configuration`);
       }
     } catch (error) {
+      message.destroy();
       message.error(`Failed to save configuration: ${error instanceof Error ? error.message : 'Unknown error'}`);
     } finally {
-      setLoading({ ...loading, [providerId]: false });
+      setLoading(prev => ({ ...prev, [providerId]: false }));
     }
   };
 
