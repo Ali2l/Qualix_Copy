@@ -60,7 +60,7 @@ class JIRAService:
             JIRAConnectionError: If connection fails
         """
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            async with httpx.AsyncClient(timeout=90.0) as client:
                 url = f"{self.base_url}/rest/api/3/myself"
                 logger.info(f"Testing JIRA connection to: {url}")
                 
@@ -78,8 +78,8 @@ class JIRAService:
                     raise JIRAConnectionError(f"JIRA connection failed: {response.status_code}")
                     
         except httpx.TimeoutException:
-            logger.error("JIRA connection timeout")
-            raise JIRAConnectionError("Connection timeout - JIRA server unreachable")
+            logger.error("JIRA connection timeout (90s)")
+            raise JIRAConnectionError("Connection timeout (90s) - JIRA server unreachable")
         except httpx.RequestError as e:
             logger.error(f"JIRA connection error: {e}")
             raise JIRAConnectionError(f"Connection error: {str(e)}")
@@ -95,7 +95,7 @@ class JIRAService:
             JIRAConnectionError: If request fails
         """
         try:
-            async with httpx.AsyncClient(timeout=60.0) as client:
+            async with httpx.AsyncClient(timeout=90.0) as client:
                 url = f"{self.base_url}/rest/api/3/project"
                 logger.info(f"Fetching JIRA projects from: {url}")
                 
@@ -132,7 +132,7 @@ class JIRAService:
             JIRAConnectionError: If request fails
         """
         try:
-            async with httpx.AsyncClient(timeout=120.0) as client:
+            async with httpx.AsyncClient(timeout=150.0) as client:
                 url = f"{self.base_url}/rest/api/3/search"
                 params = {
                     "jql": jql,
@@ -231,7 +231,7 @@ class JIRAService:
             JIRAConnectionError: If request fails
         """
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            async with httpx.AsyncClient(timeout=90.0) as client:
                 url = f"{self.base_url}/rest/api/3/issue/{issue_key}"
                 logger.info(f"Fetching JIRA issue: {issue_key}")
                 
@@ -263,7 +263,7 @@ class JIRAService:
             JIRAConnectionError: If request fails
         """
         try:
-            async with httpx.AsyncClient(timeout=60.0) as client:
+            async with httpx.AsyncClient(timeout=90.0) as client:
                 url = f"{self.base_url}/rest/agile/1.0/board"
                 logger.info(f"Fetching JIRA boards from: {url}")
                 
@@ -299,7 +299,7 @@ class JIRAService:
             JIRAConnectionError: If request fails
         """
         try:
-            async with httpx.AsyncClient(timeout=60.0) as client:
+            async with httpx.AsyncClient(timeout=90.0) as client:
                 url = f"{self.base_url}/rest/agile/1.0/board/{board_id}/sprint"
                 logger.info(f"Fetching sprints for board {board_id} from: {url}")
                 
@@ -335,7 +335,7 @@ class JIRAService:
             JIRAConnectionError: If request fails
         """
         try:
-            async with httpx.AsyncClient(timeout=60.0) as client:
+            async with httpx.AsyncClient(timeout=90.0) as client:
                 url = f"{self.base_url}/rest/api/2/project/{project_key}/versions"
                 logger.info(f"Fetching versions for project {project_key} from: {url}")
                 
@@ -376,7 +376,7 @@ class JIRAService:
         
         while True:
             try:
-                async with httpx.AsyncClient(timeout=120.0) as client:
+                async with httpx.AsyncClient(timeout=180.0) as client:
                     url = f"{self.base_url}/rest/api/3/search"
                     
                     payload = {

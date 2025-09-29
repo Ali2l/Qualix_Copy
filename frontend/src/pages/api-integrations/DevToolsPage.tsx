@@ -114,6 +114,15 @@ const DevToolsPage: React.FC = () => {
   // Load existing configurations on component mount
   useEffect(() => {
     const loadConfigs = async () => {
+      // Set loading state to prevent premature rendering with default values
+      setLoading({ 
+        jira: true, 
+        gitlab: true, 
+        asana: true, 
+        notion: true, 
+        azuredevops: true, 
+        github: true 
+      });
       // Load JIRA config
       try {
         const jiraResult = await jiraService.getConfig();
@@ -190,7 +199,7 @@ const DevToolsPage: React.FC = () => {
             asana: {
               ...prev.asana,
               enabled: isEnabled,
-              baseUrl: asanaResult.config?.base_url || 'https://app.asana.com',
+              baseUrl: asanaResult.config?.base_url || '',
               apiKey: hasToken ? '••••••••••••••••' : '',
               status: isEnabled ? 'connected' : 'disconnected'
             }
@@ -198,7 +207,7 @@ const DevToolsPage: React.FC = () => {
           
           // Update form values
           asanaForm.setFieldsValue({
-            baseUrl: asanaResult.config?.base_url || 'https://app.asana.com',
+            baseUrl: asanaResult.config?.base_url || '',
             apiKey: hasToken ? '••••••••••••••••' : ''
           });
         }
@@ -220,7 +229,7 @@ const DevToolsPage: React.FC = () => {
             notion: {
               ...prev.notion,
               enabled: isEnabled,
-              baseUrl: notionResult.config?.base_url || 'https://api.notion.com',
+              baseUrl: notionResult.config?.base_url || '',
               apiKey: hasToken ? '••••••••••••••••' : '',
               status: isEnabled ? 'connected' : 'disconnected'
             }
@@ -228,7 +237,7 @@ const DevToolsPage: React.FC = () => {
           
           // Update form values
           notionForm.setFieldsValue({
-            baseUrl: notionResult.config?.base_url || 'https://api.notion.com',
+            baseUrl: notionResult.config?.base_url || '',
             apiKey: hasToken ? '••••••••••••••••' : ''
           });
         }
@@ -266,7 +275,7 @@ const DevToolsPage: React.FC = () => {
         console.error('Error loading Azure DevOps config:', error);
       }
 
-      // Load GitHub config
+      // Load GitHub config - Always check database for current state
       try {
         const githubResult = await githubService.getConfig();
         if (githubResult.success && githubResult.config) {
@@ -280,21 +289,49 @@ const DevToolsPage: React.FC = () => {
             github: {
               ...prev.github,
               enabled: isEnabled,
-              baseUrl: githubResult.config?.base_url || prev.github.baseUrl,
+              baseUrl: githubResult.config?.base_url || '',
               apiKey: hasToken ? '••••••••••••••••' : '',
-              status: isEnabled ? 'connected' : 'disconnected'
+              status: isEnabled && hasToken ? 'connected' : 'disconnected'
             }
           }));
           
-          // Update form values
+          // Update form values only if config exists
           githubForm.setFieldsValue({
-            baseUrl: githubResult.config?.base_url,
+            baseUrl: githubResult.config?.base_url || '',
             apiKey: hasToken ? '••••••••••••••••' : ''
           });
+        } else {
+          // No saved config - ensure GitHub is disabled
+          setTools(prev => ({
+            ...prev,
+            github: {
+              ...prev.github,
+              enabled: false,
+              baseUrl: '',
+              organization: '',
+              apiKey: '',
+              status: 'disconnected'
+            }
+          }));
+          
+          setHasExistingGitHubToken(false);
+          githubForm.resetFields();
         }
       } catch (error) {
         console.error('Error loading GitHub config:', error);
+        // On error, ensure GitHub is disabled
+        setTools(prev => ({
+          ...prev,
+          github: {
+            ...prev.github,
+            enabled: false,
+            status: 'disconnected'
+          }
+        }));
       }
+
+      // Clear loading state after all configs are loaded
+      setLoading({});
     };
     
     loadConfigs();

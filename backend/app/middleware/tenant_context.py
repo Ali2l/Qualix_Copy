@@ -207,8 +207,7 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
             "/api/v1/admin/dashboard/metrics",
             "/api/v1/admin/dashboard/tenants",
             "/api/v1/admin/tenants/",
-            "/api/v1/admin/tenants",
-            "/api/v1/github/config"
+            "/api/v1/admin/tenants"
         ]
         
         return (path in public_paths or

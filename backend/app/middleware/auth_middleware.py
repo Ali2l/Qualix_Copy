@@ -26,7 +26,7 @@ def initialize_firebase():
     if firebase_admin._apps:
         FIREBASE_INITIALIZED = True
         return
-    
+        
     try:
         project_id = os.getenv("FIREBASE_PROJECT_ID", "qualix-app-54546")
 
@@ -187,18 +187,24 @@ class AuthMiddleware:
             "/openapi.json"
         ]
         
-        # JIRA integration endpoints require their own authentication
-        jira_paths = [
+        # Integration endpoints require their own authentication
+        integration_paths = [
             "/api/v1/jira/config/test",
             "/api/v1/jira/config/save", 
             "/api/v1/jira/config",
             "/api/v1/jira/sync/projects",
             "/api/v1/jira/sync/issues",
-            "/api/v1/jira/sync/all"
+            "/api/v1/jira/sync/all",
+            "/api/v1/github/config/test",
+            "/api/v1/github/config/save",
+            "/api/v1/github/config",
+            "/api/v1/github/sync/repositories",
+            "/api/v1/github/sync/issues",
+            "/api/v1/github/sync/all"
         ]
         
         return (path in public_paths or 
-                path in jira_paths or
+                path in integration_paths or
                 path.startswith("/docs") or 
                 path.startswith("/openapi"))
 
