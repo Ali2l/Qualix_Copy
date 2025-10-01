@@ -218,10 +218,26 @@ const GeneratedTestCasesPage: React.FC = () => {
 
     try {
       const values = await form.validateFields();
+      
+      // Validate that fields are not empty
+      if (!values.title?.trim() || !values.steps?.trim() || !values.expectedResult?.trim()) {
+        message.error('All fields must be filled');
+        return;
+      }
+      
       const steps = values.steps.split('\n').filter((step: string) => step.trim());
       
-      // For generated test cases, we'll just update locally for now
-      // In a full implementation, this would call an update API
+      // Update test case in backend with edited flag
+      await generationJobsService.updateTestCase(
+        editingTestCase,
+        {
+          title: values.title,
+          steps,
+          expected: values.expectedResult,
+          edited: true
+        },
+        tenantSlug ? { tenantSlug } : undefined
+      );
 
       setTestCases(prev => prev.map(tc => 
         tc.id === editingTestCase ? {
@@ -234,8 +250,9 @@ const GeneratedTestCasesPage: React.FC = () => {
       ));
 
       setEditingTestCase(null);
-      message.success('Test case updated');
+      message.success('Test case updated and marked as edited');
     } catch (error) {
+      console.error('Failed to update test case:', error);
       message.error('Failed to update test case');
     }
   };
@@ -246,49 +263,54 @@ const GeneratedTestCasesPage: React.FC = () => {
     form.resetFields();
   };
 
-  // Handle approve all
+  // Handle approve all - directly approve without modal
   const handleApproveAll = async () => {
     const unapprovedTestCases = testCases.filter(tc => !tc.approved);
+    
     if (unapprovedTestCases.length === 0) {
       message.info('All test cases are already approved');
       return;
     }
 
-    Modal.confirm({
-      title: 'Approve All Test Cases',
-      content: `Are you sure you want to approve all ${unapprovedTestCases.length} test cases?`,
-      onOk: async () => {
-        try {
-          const testCaseIds = unapprovedTestCases.map(tc => tc.id);
-          await generationJobsService.bulkUpdateTestCaseApproval(
-            testCaseIds,
-            true,
-            tenantSlug ? { tenantSlug } : undefined
-          );
-          
-          setTestCases(prev => prev.map(tc => ({ ...tc, approved: true })));
-          message.success(`Approved ${unapprovedTestCases.length} test cases`);
-        } catch (error) {
-          message.error('Failed to approve all test cases');
-        }
-      }
-    });
+    try {
+      const testCaseIds = unapprovedTestCases.map(tc => tc.id);
+      console.log('Approving test case IDs:', testCaseIds);
+      
+      // Show loading message
+      const hide = message.loading(`Approving ${unapprovedTestCases.length} test cases...`, 0);
+      
+      const result = await generationJobsService.bulkUpdateTestCaseApproval(
+        testCaseIds,
+        true,
+        tenantSlug ? { tenantSlug } : undefined
+      );
+      
+      hide();
+      console.log('Bulk approval result:', result);
+      
+      // Update UI to show all as approved
+      setTestCases(prev => prev.map(tc => ({ ...tc, approved: true })));
+      message.success(`Successfully approved ${unapprovedTestCases.length} test cases`);
+    } catch (error) {
+      console.error('Approve all error:', error);
+      message.error('Failed to approve all test cases. Please try again.');
+    }
   };
 
-  // Handle push to Zephyr (placeholder)
-  const handlePushToZephyr = () => {
+  // Handle push to GitLab
+  const handlePushToGitLab = () => {
     const approvedTestCases = testCases.filter(tc => tc.approved);
     if (approvedTestCases.length === 0) {
-      message.warning('No approved test cases to push to Zephyr');
+      message.warning('No approved test cases to push to GitLab');
       return;
     }
 
     Modal.confirm({
-      title: 'Push to Zephyr',
-      content: `Push ${approvedTestCases.length} approved test cases to Zephyr?`,
+      title: 'Push to GitLab',
+      content: `Push ${approvedTestCases.length} approved test cases to GitLab?`,
       onOk: () => {
-        // Placeholder for Zephyr integration
-        message.success(`${approvedTestCases.length} test cases pushed to Zephyr`);
+        // Placeholder for GitLab integration
+        message.success(`${approvedTestCases.length} test cases pushed to GitLab`);
       }
     });
   };
@@ -483,12 +505,7 @@ const GeneratedTestCasesPage: React.FC = () => {
       subTitle={
         <Space>
           <span>{`${testCases.length} test cases from ${userStories.length} user ${userStories.length === 1 ? 'story' : 'stories'}`}</span>
-          {jobInfo && (
-            <Tag color="blue">
-              Job: {jobInfo.id} ({jobInfo.status})
-            </Tag>
-          )}
-          {jobInfo && (
+          {jobInfo && jobInfo.modelName && (
             <Tag color="green">
               Model: {jobInfo.modelName}
             </Tag>
@@ -505,11 +522,11 @@ const GeneratedTestCasesPage: React.FC = () => {
           Approve All
         </Button>,
         <Button
-          key="push-zephyr"
+          key="push-gitlab"
           icon={<ExportOutlined />}
-          onClick={handlePushToZephyr}
+          onClick={handlePushToGitLab}
         >
-          Push to Zephyr
+          Push to GitLab
         </Button>
       ]}
     >

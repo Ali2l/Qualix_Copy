@@ -225,9 +225,10 @@ Please format your response as a JSON array where each test case follows this st
   {{
     "title": "Clear, descriptive test case title",
     "steps": [
-      "Step 1: Detailed instruction",
-      "Step 2: Detailed instruction", 
-      "Step 3: Detailed instruction"
+      "Navigate to the login page",
+      "Enter valid username and password", 
+      "Click the login button",
+      "Verify successful login"
     ],
     "expected": "Clear description of expected outcome",
     "priority": "high|medium|low",
@@ -235,6 +236,8 @@ Please format your response as a JSON array where each test case follows this st
   }}
 ]
 ```
+
+**IMPORTANT:** Do NOT include step numbers (like "1.", "Step 1:", etc.) in the steps array. Write steps as plain action descriptions.
 
 Generate the test cases now:"""
         

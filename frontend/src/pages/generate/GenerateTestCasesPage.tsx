@@ -18,15 +18,13 @@ import {
   Spin,
   Badge,
   Collapse,
-  Input,
-  InputNumber,
-  Empty
+  Empty,
+  Pagination
 } from 'antd';
 import {
   EyeOutlined,
   InfoCircleOutlined,
   ClearOutlined,
-  SearchOutlined,
   ExperimentOutlined,
   FileTextOutlined,
   RobotOutlined,
@@ -68,11 +66,6 @@ interface UserStory {
 
 interface FilterForm {
   project: string;
-  userStoryId?: string;
-  status?: string;
-  sprint?: string;
-  release?: string;
-  maxResults: number;
 }
 
 interface AIModel {
@@ -118,17 +111,11 @@ const fetchUserStories = async (filters: FilterForm, tenantSlug?: string): Promi
       throw new Error('Project selection is required');
     }
     
-    // Create query parameters with AND logic
+    // Create query parameters - only project_id needed now
     const queryParams: any = {
       project_id: filters.project,
-      limit: filters.maxResults
+      limit: 100 // Fetch all for pagination on frontend
     };
-    
-    // Only add filters that have values (AND logic)
-    if (filters.userStoryId) queryParams.search = filters.userStoryId;
-    if (filters.status) queryParams.status = filters.status;
-    if (filters.sprint) queryParams.sprint = filters.sprint;
-    if (filters.release) queryParams.release = filters.release;
     
     const response = await userStoriesService.getUserStories(
       queryParams,
@@ -144,6 +131,7 @@ const fetchUserStories = async (filters: FilterForm, tenantSlug?: string): Promi
       release: story.release,
       projectId: story.project_id,
       priority: story.priority,
+      testCasesCount: story.testCasesCount || 0,
       acceptanceCriteria: [
         'Acceptance criteria will be loaded from the database',
         'Multiple criteria can be defined per story',
@@ -175,8 +163,10 @@ const GenerateTestCasesPage: React.FC = () => {
   const [selectedStory, setSelectedStory] = useState<UserStory | null>(null);
   const [generatingFromModal, setGeneratingFromModal] = useState(false);
   
-  // AI Model and Job Management
-  const [availableModels, setAvailableModels] = useState<AIModel[]>([]);
+  // AI Provider and Model Management
+  const [availableProviders, setAvailableProviders] = useState<any[]>([]);
+  const [selectedProvider, setSelectedProvider] = useState<string>('');
+  const [availableModels, setAvailableModels] = useState<any[]>([]);
   const [selectedModel, setSelectedModel] = useState<string>('');
   const [currentJob, setCurrentJob] = useState<GenerationJob | null>(null);
   // const [generatedTestCases, setGeneratedTestCases] = useState<TestCase[]>([]);
@@ -187,6 +177,12 @@ const GenerateTestCasesPage: React.FC = () => {
   // Generation state
   const [generatingStories, setGeneratingStories] = useState<Set<string>>(new Set());
   const [generatingAll, setGeneratingAll] = useState(false);
+  const [generationProgress, setGenerationProgress] = useState({ current: 0, total: 0 });
+  const [showProgressModal, setShowProgressModal] = useState(false);
+  
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
 
   // Update project name when projects data loads and we have a selected project
   useEffect(() => {
@@ -366,66 +362,67 @@ const GenerateTestCasesPage: React.FC = () => {
   };
 
 
-  // Load available AI models from saved AI provider configurations
+  // Load available AI providers
   useEffect(() => {
-    const loadModels = async () => {
+    const loadProviders = async () => {
       try {
-        console.log('Loading AI models from saved provider configurations...');
-        const savedModels = await aiProvidersService.getAvailableModelsForGeneration();
+        console.log('Loading AI providers...');
+        const providers = await aiProvidersService.getEnabledProviders();
         
-        // Also get fallback models from generation service
-        const fallbackModels = await generationJobsService.getAvailableModels(
-          selectedTenant ? { tenantSlug: selectedTenant } : undefined
-        );
+        console.log('Received providers:', providers);
         
-        console.log('Received saved models:', savedModels);
-        console.log('Received fallback models:', fallbackModels);
-        
-        // Map saved models to AIModel interface format
-        const mappedSavedModels: AIModel[] = savedModels.map(model => ({
-          id: model.id,
-          name: model.name,
-          provider: model.provider === 'openai' ? 'openai' : 
-                   model.provider === 'anthropic' ? 'anthropic' : 
-                   model.provider === 'local' ? 'local' : 'default',
-          description: model.description,
-          enabled: model.enabled
-        }));
-
-        // Combine saved models with fallback models
-        const allModels: AIModel[] = [
-          ...mappedSavedModels,
-          ...fallbackModels.filter((fallback: any) => 
-            !mappedSavedModels.find(saved => saved.id === fallback.id)
-          )
-        ];
-        
-        if (allModels && allModels.length > 0) {
-          const enabledModels = allModels.filter((m: any) => m.enabled !== false);
-          setAvailableModels(enabledModels);
-          
-          // Auto-select first available model if none selected
-          if (enabledModels.length > 0 && !selectedModel) {
-            setSelectedModel(enabledModels[0].id);
-            console.log('Auto-selected model:', enabledModels[0].id);
-          }
-          
-          const savedCount = savedModels.length;
-          const fallbackCount = enabledModels.length - savedCount;
-          message.success(`Loaded ${savedCount} models from saved configurations${fallbackCount > 0 ? ` + ${fallbackCount} fallback models` : ''}`);
+        if (providers && providers.length > 0) {
+          setAvailableProviders(providers);
+          message.success(`Loaded ${providers.length} AI provider(s)`);
         } else {
-          setAvailableModels([]);
-          message.warning('No AI models available. Please configure AI providers in the AI Providers page.');
+          setAvailableProviders([]);
+          message.warning('No AI providers available. Please configure AI providers in the AI Providers page.');
         }
       } catch (error) {
-        console.error('Failed to load AI models:', error);
+        console.error('Failed to load AI providers:', error);
+        setAvailableProviders([]);
+        message.error('Failed to load AI providers.');
+      }
+    };
+    
+    loadProviders();
+  }, [selectedTenant]);
+
+  // Load models when provider changes
+  useEffect(() => {
+    const loadModels = async () => {
+      if (!selectedProvider) {
         setAvailableModels([]);
-        message.error('Failed to load AI models. Please check your AI provider configurations.');
+        setSelectedModel('');
+        return;
+      }
+      
+      try {
+        console.log('Loading models for provider:', selectedProvider);
+        const models = await aiProvidersService.getProviderModelsForGeneration(selectedProvider);
+        
+        console.log('Received models:', models);
+        
+        if (models && models.length > 0) {
+          setAvailableModels(models);
+          // Auto-select first model
+          setSelectedModel(models[0].id);
+          message.success(`Loaded ${models.length} model(s)`);
+        } else {
+          setAvailableModels([]);
+          setSelectedModel('');
+          message.warning('No models available for this provider.');
+        }
+      } catch (error) {
+        console.error('Failed to load models:', error);
+        setAvailableModels([]);
+        setSelectedModel('');
+        message.error('Failed to load models.');
       }
     };
     
     loadModels();
-  }, [selectedTenant]);
+  }, [selectedProvider]);
 
   // Poll current job status if there's an active job
   useEffect(() => {
@@ -463,28 +460,12 @@ const GenerateTestCasesPage: React.FC = () => {
     return () => clearInterval(interval);
   }, [currentJob, selectedTenant]);
 
-  // Get unique sprints and releases from user stories data
-  const availableSprints = useMemo(() => {
-    const sprints = new Set<string>();
-    userStories.forEach(story => {
-      if (story.sprint) sprints.add(story.sprint);
-    });
-    return Array.from(sprints).map(sprint => ({
-      value: sprint,
-      label: sprint
-    }));
-  }, [userStories]);
-
-  const availableReleases = useMemo(() => {
-    const releases = new Set<string>();
-    userStories.forEach(story => {
-      if (story.release) releases.add(story.release);
-    });
-    return Array.from(releases).map(release => ({
-      value: release,
-      label: release
-    }));
-  }, [userStories]);
+  // Paginated user stories
+  const paginatedStories = useMemo(() => {
+    const startIndex = (currentPage - 1) * pageSize;
+    const endIndex = startIndex + pageSize;
+    return userStories.slice(startIndex, endIndex);
+  }, [userStories, currentPage, pageSize]);
 
   // Handle tenant change - reset dependent fields
   const handleTenantChange = async (tenant?: string) => {
@@ -492,12 +473,9 @@ const GenerateTestCasesPage: React.FC = () => {
     // Reset project and dependent fields
     setSelectedProject('');
     setUserStories([]);
+    setCurrentPage(1);
     form.setFieldsValue({
-      project: undefined,
-      userStoryId: undefined,
-      status: undefined,
-      sprint: undefined,
-      release: undefined,
+      project: undefined
     });
   };
 
@@ -523,20 +501,12 @@ const GenerateTestCasesPage: React.FC = () => {
       setSelectedProjectName(`Project ${projectId.slice(-8)}`);
     }
     
-    // Reset form fields except project and maxResults
-    form.setFieldsValue({
-      userStoryId: undefined,
-      status: undefined,
-      sprint: undefined,
-      release: undefined
-    });
-
     setLoading(true);
+    setCurrentPage(1);
     try {
-      // Fetch user stories for selected project only (no other filters)
+      // Fetch user stories for selected project
       const stories = await fetchUserStories({ 
-        project: projectId,
-        maxResults: form.getFieldValue('maxResults') || 25 
+        project: projectId
       }, selectedTenant);
       setUserStories(stories);
       
@@ -553,39 +523,6 @@ const GenerateTestCasesPage: React.FC = () => {
     }
   };
 
-  // Fetch user stories
-  const handleFetchStories = async (values: FilterForm) => {
-    if (!values.project) {
-      message.error('Please select a project first');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      // Log the applied filters for debugging
-      console.log('Applying filters:', {
-        project: values.project,
-        userStoryId: values.userStoryId || 'not filtered',
-        status: values.status || 'not filtered',
-        sprint: values.sprint || 'not filtered',
-        release: values.release || 'not filtered'
-      });
-      
-      const stories = await fetchUserStories(values, selectedTenant);
-      setUserStories(stories);
-      
-      if (stories.length === 0) {
-        message.info('No user stories found matching your criteria');
-      } else {
-        message.success(`Found ${stories.length} user stories`);
-      }
-    } catch (error) {
-      message.error('Failed to fetch user stories');
-      console.error('Error fetching stories:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   // Generate test cases for single story
   const handleGenerateForStory = async (storyId: string) => {
@@ -648,7 +585,7 @@ const GenerateTestCasesPage: React.FC = () => {
     }
   };
 
-  // Generate test cases for all stories
+  // Generate test cases for all stories sequentially with progress tracking
   const handleGenerateAll = async () => {
     if (userStories.length === 0) {
       message.warning('No user stories to generate test cases for');
@@ -660,22 +597,80 @@ const GenerateTestCasesPage: React.FC = () => {
       return;
     }
 
+    const totalStories = userStories.length;
+    const failedStories: string[] = [];
+    
     setGeneratingAll(true);
+    setShowProgressModal(true);
+    setGenerationProgress({ current: 0, total: totalStories });
+
     try {
-      const storyIds = userStories.map(s => s.id);
-      const job = await generateTestCases(storyIds, selectedModel, selectedTenant);
-      message.success(`AI generation started for ${storyIds.length} stories! Redirecting to results...`);
-      
-      // Navigate to generated test cases page with job ID (skip if existing test cases found)
-      if (job.status !== 'existing_found') {
-        setTimeout(() => {
-          navigate(`/generated-testcases?job_id=${job.id}&tenant=${selectedTenant}`);
-        }, 1000);
+      for (let i = 0; i < userStories.length; i++) {
+        const story = userStories[i];
+        setGenerationProgress({ current: i + 1, total: totalStories });
+        
+        let retryCount = 0;
+        let success = false;
+        
+        // Try generating, retry once if failed
+        while (retryCount < 2 && !success) {
+          try {
+            await generateTestCases([story.id], selectedModel, selectedTenant);
+            success = true;
+          } catch (error) {
+            retryCount++;
+            if (retryCount === 2) {
+              // Failed after retry
+              failedStories.push(story.title || story.id);
+              console.error(`Failed to generate test cases for story ${story.id} after retry:`, error);
+            } else {
+              // Wait before retry
+              await new Promise(resolve => setTimeout(resolve, 1000));
+            }
+          }
+        }
+        
+        // Small delay between stories
+        if (i < userStories.length - 1) {
+          await new Promise(resolve => setTimeout(resolve, 500));
+        }
       }
+      
+      // Show completion message
+      if (failedStories.length === 0) {
+        message.success(`Successfully generated test cases for all ${totalStories} user stories!`);
+      } else {
+        message.warning(`Generated test cases for ${totalStories - failedStories.length} out of ${totalStories} stories. ${failedStories.length} failed.`);
+        Modal.error({
+          title: 'Some stories failed to generate',
+          content: (
+            <div>
+              <p>The following user stories failed to generate test cases:</p>
+              <ul>
+                {failedStories.map((story, index) => (
+                  <li key={index}>{story}</li>
+                ))}
+              </ul>
+            </div>
+          )
+        });
+      }
+      
+      // Navigate to test cases page
+      setTimeout(() => {
+        navigate(`/generated-testcases?tenant=${selectedTenant}`);
+      }, 2000);
+      
     } catch (error) {
-      message.error('Failed to generate test cases for stories');
+      message.error('Failed to generate test cases');
+      console.error('Error in batch generation:', error);
     } finally {
       setGeneratingAll(false);
+      // Keep modal open briefly to show completion
+      setTimeout(() => {
+        setShowProgressModal(false);
+        setGenerationProgress({ current: 0, total: 0 });
+      }, 3000);
     }
   };
 
@@ -822,47 +817,70 @@ const GenerateTestCasesPage: React.FC = () => {
         </Card>
       )}
       
-      {/* AI Model Selection */}
-      <Card title="AI Model Selection" style={{ marginBottom: 24 }}>
-        <Row gutter={[16, 16]} align="middle">
-          <Col xs={24} md={12} lg={8}>
+      {/* AI Provider and Model Selection */}
+      <Card title="AI Provider & Model Selection" style={{ marginBottom: 24 }}>
+        <Row gutter={[16, 16]}>
+          <Col xs={24} md={8}>
+            <Space direction="vertical" size="small" style={{ width: '100%' }}>
+              <Text strong>Select AI Provider</Text>
+              <Select
+                value={selectedProvider}
+                onChange={setSelectedProvider}
+                style={{ width: '100%' }}
+                placeholder="Choose AI provider"
+              >
+                {availableProviders.map(provider => (
+                  <Option key={provider.id} value={provider.id}>
+                    <Space>
+                      {provider.id === 'local_ollama' ? (
+                        <DatabaseOutlined style={{ color: '#52c41a' }} />
+                      ) : (
+                        <RobotOutlined />
+                      )}
+                      {provider.name}
+                      <Tag color={provider.status === 'connected' ? 'green' : 'orange'}>
+                        {provider.models_count} models
+                      </Tag>
+                    </Space>
+                  </Option>
+                ))}
+              </Select>
+            </Space>
+          </Col>
+          
+          <Col xs={24} md={8}>
             <Space direction="vertical" size="small" style={{ width: '100%' }}>
               <Text strong>Select AI Model</Text>
               <Select
                 value={selectedModel}
                 onChange={setSelectedModel}
                 style={{ width: '100%' }}
-                placeholder="Choose AI model for test generation"
+                placeholder="Choose AI model"
+                disabled={!selectedProvider}
               >
                 {availableModels.map(model => (
                   <Option key={model.id} value={model.id}>
-                    <Space>
-                      <Tag color={model.provider === 'default' ? 'blue' : model.provider === 'openai' ? 'green' : model.provider === 'anthropic' ? 'orange' : 'purple'}>
-                        {model.provider.toUpperCase()}
-                      </Tag>
-                      {model.name}
-                    </Space>
+                    {model.name}
                   </Option>
                 ))}
               </Select>
-              {selectedModel && availableModels.find(m => m.id === selectedModel) && (
-                <Text type="secondary" style={{ fontSize: '12px' }}>
-                  {availableModels.find(m => m.id === selectedModel)?.description}
-                </Text>
-              )}
             </Space>
           </Col>
-          <Col xs={24} md={12} lg={16}>
+          
+          <Col xs={24} md={8}>
             <div style={{ 
               background: 'linear-gradient(135deg, #f0f8ff 0%, #e6f3ff 100%)',
               border: '1px solid #91caff',
               borderRadius: '8px',
-              padding: '12px 16px'
+              padding: '12px 16px',
+              height: '100%',
+              display: 'flex',
+              alignItems: 'center'
             }}>
               <Space direction="vertical" size="small">
-                <Text strong style={{ color: '#1890ff' }}>💡 Model Selection Tips</Text>
+                <Text strong style={{ color: '#1890ff' }}>💡 Tip</Text>
                 <Text style={{ fontSize: '13px', color: '#595959' }}>
-                  Default uses your tenant's preferred model. OpenAI/Anthropic require API keys. Local models run on your infrastructure.
+                  Select a provider first, then choose a model
                 </Text>
               </Space>
             </div>
@@ -870,17 +888,12 @@ const GenerateTestCasesPage: React.FC = () => {
         </Row>
       </Card>
 
-      {/* Filter Form */}
-      <Card title="Filter User Stories" style={{ marginBottom: 24 }}>
+      {/* Project Selection */}
+      <Card title="Select Project" style={{ marginBottom: 24 }}>
         <Form
           form={form}
-          layout="vertical" style={{ width: '100%' }}
-          onFinish={handleFetchStories}
-          initialValues={{
-            maxResults: 25,
-          }}
+          layout="vertical"
           onValuesChange={(changedValues) => {
-            // When project changes, reset the form and update selectedProject
             if (changedValues.project !== undefined) {
               handleProjectChange(changedValues.project);
             }
@@ -890,129 +903,46 @@ const GenerateTestCasesPage: React.FC = () => {
           }}
         >
           <Row gutter={[16, 16]}>
-            <Col xs={24} sm={12} md={12} lg={8} xl={6}>
+            <Col xs={24} sm={12} md={8}>
               <Form.Item
                 name="tenant"
                 label="Tenant"
                 rules={[{ required: true, message: 'Please select a tenant' }]}
               >
-                <TenantSelect value={selectedTenant} onChange={handleTenantChange} style={{ width: '100%' }} />
+                <TenantSelect 
+                  value={selectedTenant} 
+                  onChange={handleTenantChange} 
+                  style={{ width: '100%' }} 
+                />
               </Form.Item>
             </Col>
 
-            <Col xs={24} sm={12} md={12} lg={8} xl={6}>
+            <Col xs={24} sm={12} md={8}>
               <Form.Item
                 name="project"
                 label="Project"
                 rules={[{ required: true, message: 'Please select a project' }]}
               >
-                <ProjectSelect tenantSlug={selectedTenant} value={selectedProject} onChange={handleProjectChange} allowAll={false} disabled={!selectedTenant} style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-
-            <Col xs={24} sm={12} md={12} lg={8} xl={6}>
-              <Form.Item
-                name="sprint"
-                label="Sprint"
-              >
-                <Select 
-                  placeholder="Select sprint" 
-                  allowClear
-                  options={availableSprints}
-                  disabled={!selectedProject}
-                  style={{ width: '100%' }}
+                <ProjectSelect 
+                  tenantSlug={selectedTenant} 
+                  value={selectedProject} 
+                  onChange={handleProjectChange} 
+                  allowAll={false} 
+                  disabled={!selectedTenant} 
+                  style={{ width: '100%' }} 
                 />
               </Form.Item>
             </Col>
 
-            <Col xs={24} sm={12} md={12} lg={8} xl={6}>
-              <Form.Item
-                name="release"
-                label="Release"
+            <Col xs={24} md={8}>
+              <Button 
+                htmlType="button"
+                icon={<ClearOutlined />} 
+                onClick={handleClear}
+                style={{ marginTop: 30 }}
               >
-                <Select 
-                  placeholder="Select release" 
-                  allowClear
-                  options={availableReleases}
-                  disabled={!selectedProject}
-                  style={{ width: '100%' }}
-                />
-              </Form.Item>
-            </Col>
-
-            <Col xs={24} sm={12} md={12} lg={8} xl={6}>
-              <Form.Item
-                name="status"
-                label="Status"
-              >
-                <Select 
-                  placeholder="Select status" 
-                  allowClear 
-                  disabled={!selectedProject}
-                  style={{ width: '100%' }}
-                >
-                  <Option value="todo">To Do</Option>
-                  <Option value="in_progress">In Progress</Option>
-                  <Option value="done">Done</Option>
-                </Select>
-              </Form.Item>
-            </Col>
-
-            <Col xs={24} sm={12} md={12} lg={8} xl={6}>
-              <Form.Item
-                name="userStoryId"
-                label="User Story ID"
-              >
-                <Input
-                  placeholder="e.g., US-001"
-                  prefix={<SearchOutlined />}
-                  disabled={!selectedProject}
-                  style={{ width: '100%' }}
-                />
-              </Form.Item>
-            </Col>
-
-            <Col xs={24} sm={12} md={12} lg={8} xl={6}>
-              <Form.Item
-                name="maxResults"
-                label="Max Results"
-                rules={[{ required: true, message: 'Please enter max results' }]}
-              >
-                <InputNumber
-                  min={1}
-                  max={100}
-                  placeholder="25"
-                  style={{ width: '100%' }}
-                />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          <Row gutter={[16, 16]} style={{ marginTop: 8 }} justify="space-between" align="middle">
-            <Col>
-              <Space>
-                <Button 
-                  type="primary" 
-                  htmlType="submit"
-                  icon={<SearchOutlined />}
-                  loading={loading}
-                  disabled={!selectedProject}
-                >
-                  Search
-                </Button>
-                <Button 
-                  htmlType="button"
-                  icon={<ClearOutlined />} 
-                  onClick={handleClear}
-                >
-                  Clear
-                </Button>
-              </Space>
-            </Col>
-            <Col>
-              <Text type="secondary">
-                {!selectedProject ? 'Please select a tenant and project first' : ''}
-              </Text>
+                Clear Selection
+              </Button>
             </Col>
           </Row>
         </Form>
@@ -1024,7 +954,7 @@ const GenerateTestCasesPage: React.FC = () => {
           title={
             <Space>
               <FileTextOutlined />
-              <span>User Stories ({userStories.length})</span>
+              <span>User Stories ({userStories.length} total, showing {paginatedStories.length})</span>
             </Space>
           }
           extra={
@@ -1034,7 +964,7 @@ const GenerateTestCasesPage: React.FC = () => {
                 icon={<RocketOutlined />}
                 onClick={handleGenerateAll}
                 loading={generatingAll}
-                disabled={!selectedModel}
+                disabled={!selectedModel || !selectedProvider}
               >
                 Generate All Test Cases
               </Button>
@@ -1050,7 +980,7 @@ const GenerateTestCasesPage: React.FC = () => {
         >
           <Spin spinning={loading}>
             <Row gutter={[16, 16]}>
-              {userStories.map(story => (
+              {paginatedStories.map(story => (
                 <Col xs={24} xl={12} key={story.id}>
                   <Card
                     size="default"
@@ -1192,6 +1122,20 @@ const GenerateTestCasesPage: React.FC = () => {
               ))}
             </Row>
           </Spin>
+          
+          {/* Pagination */}
+          {userStories.length > pageSize && (
+            <div style={{ marginTop: 24, display: 'flex', justifyContent: 'center' }}>
+              <Pagination
+                current={currentPage}
+                total={userStories.length}
+                pageSize={pageSize}
+                onChange={setCurrentPage}
+                showSizeChanger={false}
+                showTotal={(total: number, range: [number, number]) => `${range[0]}-${range[1]} of ${total} items`}
+              />
+            </div>
+          )}
         </Card>
       )}
 
@@ -1371,6 +1315,47 @@ const GenerateTestCasesPage: React.FC = () => {
             />
           </div>
         )}
+      </Modal>
+
+      {/* Generation Progress Modal */}
+      <Modal
+        title={
+          <Space>
+            <SyncOutlined spin={generatingAll} />
+            <span>Generating Test Cases</span>
+          </Space>
+        }
+        open={showProgressModal}
+        closable={false}
+        maskClosable={false}
+        footer={null}
+        width={500}
+      >
+        <div style={{ padding: '20px 0' }}>
+          <Space direction="vertical" size="large" style={{ width: '100%' }}>
+            <div>
+              <Text strong style={{ fontSize: '16px' }}>
+                Generating... {generationProgress.current}/{generationProgress.total}
+              </Text>
+            </div>
+            
+            <Progress
+              percent={Math.round((generationProgress.current / generationProgress.total) * 100)}
+              status={generatingAll ? 'active' : 'success'}
+              strokeColor={{
+                '0%': '#108ee9',
+                '100%': '#87d068',
+              }}
+            />
+            
+            <Alert
+              message="Please wait"
+              description="Generating test cases for each user story. This process cannot be cancelled."
+              type="info"
+              showIcon
+            />
+          </Space>
+        </div>
       </Modal>
     </PageContainer>
   );
