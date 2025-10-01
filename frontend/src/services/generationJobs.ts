@@ -224,5 +224,47 @@ export const generationJobsService = {
       console.error('Error updating test case:', error);
       throw error;
     }
+  },
+
+  // Get test cases by story ID from generated_testcases collection
+  async getTestCasesByStoryId(storyId: string, options?: { tenantSlug?: string }): Promise<TestCase[]> {
+    try {
+      const response = await apiClient.get<{ testCases: TestCase[] }>(
+        `/api/v1/generation/test-cases/story/${storyId}`,
+        options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+      );
+      return response.data.testCases || [];
+    } catch (error) {
+      console.error('Error fetching test cases for story:', error);
+      return [];
+    }
+  },
+
+  // Get test case count for a story
+  async getTestCaseCountByStoryId(storyId: string, options?: { tenantSlug?: string }): Promise<number> {
+    try {
+      const response = await apiClient.get<{ count: number }>(
+        `/api/v1/generation/test-cases/story/${storyId}/count`,
+        options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+      );
+      return response.data.count || 0;
+    } catch (error) {
+      console.error('Error fetching test case count:', error);
+      return 0;
+    }
+  },
+
+  // Delete test cases for a story
+  async deleteTestCasesByStoryId(storyId: string, options?: { tenantSlug?: string }): Promise<number> {
+    try {
+      const response = await apiClient.delete<{ deleted: number }>(
+        `/api/v1/generation/test-cases/story/${storyId}`,
+        options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+      );
+      return response.data.deleted || 0;
+    } catch (error) {
+      console.error('Error deleting test cases for story:', error);
+      throw error;
+    }
   }
 };

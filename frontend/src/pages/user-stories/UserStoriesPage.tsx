@@ -1,11 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PageContainer } from '@ant-design/pro-components';
 import {
   Card,
   Button,
   Space,
   Tag,
-  Input,
   Select,
   Row,
   Col,
@@ -19,28 +18,32 @@ import {
 } from 'antd';
 import {
   EyeOutlined,
-  SearchOutlined,
   ReloadOutlined,
   DeleteOutlined,
   ExclamationCircleOutlined,
   FileTextOutlined,
   CheckSquareOutlined,
-  InfoCircleOutlined
+  InfoCircleOutlined,
+  RobotOutlined,
+  DatabaseOutlined,
+  CheckOutlined,
+  CloseOutlined,
+  GitlabOutlined
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { userStoriesService } from '../../services/userStories';
 import { projectsService } from '../../services/projects';
-import { testCasesService } from '../../services/testcases';
+import { generationJobsService } from '../../services/generationJobs';
+import { aiProvidersService } from '../../services/aiProvidersService';
 import { useRoleAccess } from '../../hooks/useRoleAccess';
 import TenantSelect from '../../components/admin/TenantSelect';
 import ProjectSelect from '../../components/admin/ProjectSelect';
 import StoryDetailsDrawer from '../../components/user-stories/StoryDetailsDrawer';
 
 const { Paragraph, Text } = Typography;
-const { confirm } = Modal;
+const { Option } = Select;
 
 // Interfaces
-
 interface UserStory {
   id: string;
   title: string;
@@ -58,29 +61,21 @@ interface UserStory {
 
 interface SearchFilters {
   project?: string;
-  search?: string;
-  sprint?: string;
-  release?: string;
 }
 
-// API functions using real services
+// API functions
 const fetchUserStories = async (filters: SearchFilters, tenantSlug?: string): Promise<UserStory[]> => {
   try {
-    // Ensure project is defined before making the API call
     if (!filters.project) {
       console.warn('Project selection is required to fetch user stories');
       return [];
     }
     
     const response = await userStoriesService.getUserStories({
-      project_id: filters.project, // Now filters.project is guaranteed to be a string
-      search: filters.search,
-      sprint: filters.sprint,
-      release: filters.release,
+      project_id: filters.project,
       limit: 100
     }, tenantSlug ? { tenantSlug } : undefined);
 
-    // Transform API response to match component interface
     return (response.data || []).map((story: any) => ({
       id: story.id,
       title: story.title,
@@ -90,8 +85,8 @@ const fetchUserStories = async (filters: SearchFilters, tenantSlug?: string): Pr
       sprint: story.sprint,
       release: story.release,
       projectId: story.project_id,
-      projectName: 'Loading...', // Will be populated by project lookup
-      testCasesCount: 0, // Will be populated by test cases lookup
+      projectName: 'Loading...',
+      testCasesCount: 0, // Will be populated
       createdAt: story.created_at,
       acceptanceCriteria: [
         'Acceptance criteria will be loaded from database',
@@ -100,17 +95,6 @@ const fetchUserStories = async (filters: SearchFilters, tenantSlug?: string): Pr
     }));
   } catch (error) {
     console.error('Error fetching user stories:', error);
-    throw error;
-  }
-};
-
-const regenerateTestCases = async (storyId: string, tenantSlug?: string): Promise<void> => {
-  try {
-    await userStoriesService.regenerateTestCases(storyId, tenantSlug ? { tenantSlug } : undefined);
-    message.success(`Test cases regenerated for ${storyId}`);
-  } catch (error) {
-    console.error('Error regenerating test cases:', error);
-    message.error(`Failed to regenerate test cases for ${storyId}`);
     throw error;
   }
 };
@@ -131,28 +115,30 @@ const UserStoriesPage: React.FC = () => {
   const { canDeleteResources, canGenerateTestCases, isSuperAdmin } = useRoleAccess();
   const [loading, setLoading] = useState(false);
   const [userStories, setUserStories] = useState<UserStory[]>([]);
-  const [regeneratingStories, setRegeneratingStories] = useState<Set<string>>(new Set());
   const [deletingStories, setDeletingStories] = useState<Set<string>>(new Set());
   const [selectedTenant, setSelectedTenant] = useState<string | undefined>(undefined);
   const [selectedProjectName, setSelectedProjectName] = useState<string>('');
-
-  // Filter states
   const [selectedProject, setSelectedProject] = useState<string>('');
-  const [searchText, setSearchText] = useState<string>('');
-  const [selectedSprint, setSelectedSprint] = useState<string>('');
-  const [selectedRelease, setSelectedRelease] = useState<string>('');
 
-  // Drawer/Modal states
+  // Modal states
   const [detailsDrawerOpen, setDetailsDrawerOpen] = useState(false);
   const [testCasesModalVisible, setTestCasesModalVisible] = useState(false);
+  const [regenerateModalVisible, setRegenerateModalVisible] = useState(false);
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [selectedStory, setSelectedStory] = useState<UserStory | null>(null);
   const [storyTestCases, setStoryTestCases] = useState<any[]>([]);
   const [loadingTestCases, setLoadingTestCases] = useState(false);
   const [generatingFromDrawer, setGeneratingFromDrawer] = useState(false);
   const [form] = Form.useForm();
   
+  // AI Provider states for regeneration
+  const [availableProviders, setAvailableProviders] = useState<any[]>([]);
+  const [selectedProvider, setSelectedProvider] = useState<string>('');
+  const [availableModels, setAvailableModels] = useState<any[]>([]);
+  const [selectedModel, setSelectedModel] = useState<string>('');
+  const [isRegenerating, setIsRegenerating] = useState(false);
 
-  // Helper to derive tenant slug from location (for non-super admins)
+  // Helper to derive tenant slug from location
   const getTenantSlugFromLocation = (): string | undefined => {
     try {
       const { hostname, href } = window.location;
@@ -170,7 +156,7 @@ const UserStoriesPage: React.FC = () => {
     }
   };
 
-  // Initialize tenant for non-super admin users from URL/subdomain
+  // Initialize tenant
   useEffect(() => {
     if (!isSuperAdmin()) {
       const slug = getTenantSlugFromLocation();
@@ -178,122 +164,129 @@ const UserStoriesPage: React.FC = () => {
     }
   }, [isSuperAdmin]);
 
-
-  // Get unique sprints and releases from user stories data
-  const availableSprints = useMemo(() => {
-    const sprints = new Set<string>();
-    userStories.forEach(story => {
-      if (story.sprint) sprints.add(story.sprint);
-    });
-    return Array.from(sprints).map(sprint => ({
-      value: sprint,
-      label: sprint
-    }));
-  }, [userStories]);
-
-  const availableReleases = useMemo(() => {
-    const releases = new Set<string>();
-    userStories.forEach(story => {
-      if (story.release) releases.add(story.release);
-    });
-    return Array.from(releases).map(release => ({
-      value: release,
-      label: release
-    }));
-  }, [userStories]);
-
-  // Projects are loaded via ProjectSelect when tenant is selected.
-
-  // Removed initial auto-search to avoid unnecessary fetch and fix lint dependency warning
-
-  // Permission checks using role access hook
-  const canRegenerate = () => {
-    return canGenerateTestCases(); // qa_engineer and above can generate/regenerate
-  };
-
-  const canDelete = () => {
-    return canDeleteResources(); // tenant_admin and super_admin can delete
-  };
-
-  // Handle search
-  const handleSearch = async () => {
-    setLoading(true);
-    try {
-      const filters: SearchFilters = {
-        project: selectedProject || undefined,
-        search: searchText || undefined,
-        sprint: selectedSprint || undefined,
-        release: selectedRelease || undefined
+  // Load AI providers when modal opens
+  useEffect(() => {
+    if (regenerateModalVisible) {
+      const loadProviders = async () => {
+        try {
+          const providers = await aiProvidersService.getEnabledProviders();
+          setAvailableProviders(providers || []);
+          if (providers && providers.length > 0) {
+            setSelectedProvider(providers[0].id);
+          }
+        } catch (error) {
+          console.error('Failed to load AI providers:', error);
+          message.error('Failed to load AI providers');
+        }
       };
+      loadProviders();
+    }
+  }, [regenerateModalVisible]);
 
-      const stories = await fetchUserStories(filters, selectedTenant);
-      setUserStories(stories);
+  // Load models when provider changes
+  useEffect(() => {
+    if (selectedProvider) {
+      const loadModels = async () => {
+        try {
+          const models = await aiProvidersService.getProviderModelsForGeneration(selectedProvider);
+          setAvailableModels(models || []);
+          if (models && models.length > 0) {
+            setSelectedModel(models[0].id);
+          }
+        } catch (error) {
+          console.error('Failed to load models:', error);
+          message.error('Failed to load models');
+        }
+      };
+      loadModels();
+    }
+  }, [selectedProvider]);
 
-      if (stories.length === 0) {
-        message.info('No user stories found matching your criteria');
-      }
+  // Permission checks
+  const canRegenerate = () => canGenerateTestCases();
+  const canDelete = () => {
+    const result = canDeleteResources();
+    console.log('canDelete() result:', result);
+    return result;
+  };
+
+  // Fetch test case counts for stories
+  const fetchTestCaseCounts = async (stories: UserStory[]) => {
+    try {
+      const storiesWithCounts = await Promise.all(
+        stories.map(async (story) => {
+          const count = await generationJobsService.getTestCaseCountByStoryId(
+            story.id,
+            selectedTenant ? { tenantSlug: selectedTenant } : undefined
+          );
+          return { ...story, testCasesCount: count };
+        })
+      );
+      setUserStories(storiesWithCounts);
     } catch (error) {
-      message.error('Failed to fetch user stories');
-      console.error('Error fetching stories:', error);
-    } finally {
-      setLoading(false);
+      console.error('Error fetching test case counts:', error);
     }
   };
 
   // Handle regenerate test cases
-  const handleRegenerate = async (storyId: string) => {
-    setRegeneratingStories(prev => new Set(prev).add(storyId));
+  const handleRegenerate = (story: UserStory) => {
+    setSelectedStory(story);
+    setRegenerateModalVisible(true);
+  };
+
+  // Handle confirm regeneration
+  const handleConfirmRegenerate = async () => {
+    if (!selectedStory || !selectedModel) {
+      message.error('Please select an AI model');
+      return;
+    }
+
+    setIsRegenerating(true);
+    const storyToRegenerate = selectedStory;
+    
     try {
-      await regenerateTestCases(storyId, selectedTenant);
-      // Update test cases count in the story
-      setUserStories(prev => prev.map(story =>
-        story.id === storyId
-          ? { ...story, testCasesCount: story.testCasesCount + Math.floor(Math.random() * 5) + 1 }
-          : story
+      // Delete existing test cases
+      await generationJobsService.deleteTestCasesByStoryId(
+        selectedStory.id,
+        selectedTenant ? { tenantSlug: selectedTenant } : undefined
+      );
+
+      // Generate new test cases
+      await generationJobsService.createJob(
+        {
+          modelId: selectedModel,
+          storyIds: [selectedStory.id],
+          params: { temperature: 0.7, maxTokens: 2000 }
+        },
+        selectedTenant ? { tenantSlug: selectedTenant } : undefined
+      );
+
+      message.success('Test cases regenerated successfully!');
+      setRegenerateModalVisible(false);
+      
+      // Wait a bit for generation to complete
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      
+      // Refresh test case count
+      const count = await generationJobsService.getTestCaseCountByStoryId(
+        selectedStory.id,
+        selectedTenant ? { tenantSlug: selectedTenant } : undefined
+      );
+      setUserStories(prev => prev.map(s => 
+        s.id === selectedStory.id ? { ...s, testCasesCount: count } : s
       ));
+      
+      // Show the newly regenerated test cases
+      await handleViewTestCases(storyToRegenerate);
     } catch (error) {
-      message.error(`Failed to regenerate test cases for ${storyId}`);
+      console.error('Error regenerating test cases:', error);
+      message.error('Failed to regenerate test cases');
     } finally {
-      setRegeneratingStories(prev => {
-        const newSet = new Set(prev);
-        newSet.delete(storyId);
-        return newSet;
-      });
+      setIsRegenerating(false);
     }
   };
 
-  // Handle delete user story
-  const handleDelete = (story: UserStory) => {
-    confirm({
-      title: 'Delete User Story',
-      icon: <ExclamationCircleOutlined />,
-      content: (
-        <div>
-          <p>Are you sure you want to delete this user story?</p>
-          <p><strong>{story.id}: {story.title}</strong></p>
-          <p>This action cannot be undone and will also delete all associated test cases.</p>
-        </div>
-      ),
-      okText: 'Delete',
-      okType: 'danger',
-      cancelText: 'Cancel',
-      onOk: async () => {
-        setDeletingStories(prev => new Set(prev).add(story.id));
-        try {
-          await deleteUserStory(story.id, selectedTenant);
-          setUserStories(prev => prev.filter(s => s.id !== story.id));
-        } catch (error) {
-          message.error(`Failed to delete user story ${story.id}`);
-        } finally {
-          setDeletingStories(prev => {
-            const newSet = new Set(prev);
-            newSet.delete(story.id);
-            return newSet;
-          });
-        }
-      }
-    });
-  };
+  // Removed unused handleDelete function - delete logic is inline in button onClick
 
   // Handle show story details
   const handleShowStoryDetails = (story: UserStory) => {
@@ -308,13 +301,10 @@ const UserStoriesPage: React.FC = () => {
     setTestCasesModalVisible(true);
 
     try {
-      const response = await testCasesService.getTestCasesByUserStory(
+      const testCases = await generationJobsService.getTestCasesByStoryId(
         story.id,
-        undefined,
         selectedTenant ? { tenantSlug: selectedTenant } : undefined
       );
-      // Handle both possible response structures
-      const testCases = response.data.testCases || response.data || [];
       setStoryTestCases(testCases);
     } catch (error) {
       console.error('Error loading test cases:', error);
@@ -322,6 +312,76 @@ const UserStoriesPage: React.FC = () => {
       setStoryTestCases([]);
     } finally {
       setLoadingTestCases(false);
+    }
+  };
+
+  // Handle approve test case
+  const handleApproveTestCase = async (testCaseId: string) => {
+    try {
+      await generationJobsService.updateTestCaseApproval(
+        testCaseId,
+        true,
+        selectedTenant ? { tenantSlug: selectedTenant } : undefined
+      );
+      
+      // Update local state
+      setStoryTestCases(prev => prev.map(tc => 
+        tc.id === testCaseId ? { ...tc, approved: true } : tc
+      ));
+      message.success('Test case approved');
+    } catch (error) {
+      console.error('Error approving test case:', error);
+      message.error('Failed to approve test case');
+    }
+  };
+
+  // Handle reject test case
+  const handleRejectTestCase = async (testCaseId: string) => {
+    try {
+      await generationJobsService.updateTestCaseApproval(
+        testCaseId,
+        false,
+        selectedTenant ? { tenantSlug: selectedTenant } : undefined
+      );
+      
+      // Update local state
+      setStoryTestCases(prev => prev.map(tc => 
+        tc.id === testCaseId ? { ...tc, approved: false } : tc
+      ));
+      message.success('Test case rejected');
+    } catch (error) {
+      console.error('Error rejecting test case:', error);
+      message.error('Failed to reject test case');
+    }
+  };
+
+  // Handle approve all test cases in modal
+  const handleApproveAllInModal = async () => {
+    const unapprovedTestCases = storyTestCases.filter(tc => !tc.approved);
+    
+    if (unapprovedTestCases.length === 0) {
+      message.info('All test cases are already approved');
+      return;
+    }
+
+    try {
+      const testCaseIds = unapprovedTestCases.map(tc => tc.id);
+      const hide = message.loading(`Approving ${unapprovedTestCases.length} test cases...`, 0);
+      
+      await generationJobsService.bulkUpdateTestCaseApproval(
+        testCaseIds,
+        true,
+        selectedTenant ? { tenantSlug: selectedTenant } : undefined
+      );
+      
+      hide();
+      
+      // Update local state
+      setStoryTestCases(prev => prev.map(tc => ({ ...tc, approved: true })));
+      message.success(`Successfully approved ${unapprovedTestCases.length} test cases`);
+    } catch (error) {
+      console.error('Error approving all test cases:', error);
+      message.error('Failed to approve all test cases');
     }
   };
 
@@ -337,16 +397,11 @@ const UserStoriesPage: React.FC = () => {
   // Handle project change
   const handleProjectChange = async (projectId: string) => {
     setSelectedProject(projectId);
-    // Clear dependent filters when project changes
-    setSelectedSprint('');
-    setSelectedRelease('');
-    setSearchText('');
     
-    // Automatically load user stories for the selected project
     if (projectId) {
       setLoading(true);
       try {
-        // Load project name for display
+        // Load project name
         try {
           const proj = await projectsService.getProject(
             projectId,
@@ -356,11 +411,12 @@ const UserStoriesPage: React.FC = () => {
         } catch (e) {
           setSelectedProjectName('');
         }
-        const filters: SearchFilters = {
-          project: projectId
-        };
+
+        const filters: SearchFilters = { project: projectId };
         const stories = await fetchUserStories(filters, selectedTenant);
-        setUserStories(stories);
+        
+        // Fetch test case counts
+        await fetchTestCaseCounts(stories);
         
         if (stories.length === 0) {
           message.info('No user stories found for this project');
@@ -372,251 +428,110 @@ const UserStoriesPage: React.FC = () => {
         setLoading(false);
       }
     } else {
-      // If no project selected, clear user stories
       setUserStories([]);
     }
   };
 
-  // Handle tenant change - reset dependent filters and selections
+  // Handle tenant change
   const handleTenantChange = (tenant?: string) => {
     setSelectedTenant(tenant);
     setSelectedProject('');
     setSelectedProjectName('');
-    setSelectedSprint('');
-    setSelectedRelease('');
-    setSearchText('');
     setUserStories([]);
-    form.setFieldsValue({
-      project: undefined,
-      search: undefined,
-      sprint: undefined,
-      release: undefined
-    });
+    form.setFieldsValue({ project: undefined });
   };
 
-  // Clear filters
-  const handleClearFilters = () => {
-    form.resetFields();
-    setSelectedTenant(undefined);
-    setSelectedProject('');
-    setSelectedProjectName('');
-    setSelectedSprint('');
-    setSelectedRelease('');
-    setUserStories([]);
-  };
-
-  // Get status color - handle various JIRA status formats
+  // Get color helpers
   const getStatusColor = (status: string) => {
-    if (!status) return 'default';
-    
-    const statusLower = status.toLowerCase().trim();
-    
-    // Map various JIRA status values to colors
-    if (statusLower.includes('done') || statusLower.includes('closed') || statusLower.includes('resolved') || statusLower.includes('complete')) {
-      return 'green';
-    }
-    if (statusLower.includes('progress') || statusLower.includes('review') || statusLower.includes('testing') || statusLower.includes('development')) {
-      return 'blue';
-    }
-    if (statusLower.includes('todo') || statusLower.includes('to do') || statusLower.includes('open') || statusLower.includes('new') || statusLower.includes('backlog')) {
-      return 'orange';
-    }
-    if (statusLower.includes('blocked') || statusLower.includes('hold') || statusLower.includes('waiting')) {
-      return 'red';
-    }
-    if (statusLower.includes('cancel') || statusLower.includes('reject') || statusLower.includes('invalid')) {
-      return 'volcano';
-    }
-    
-    // Default fallback - use a neutral color
-    return 'geekblue';
-  };
-
-  // Get priority color
-  const getPriorityColor = (priority: string) => {
-    const colorMap = {
-      low: 'blue',
-      medium: 'orange',
-      high: 'red',
-      critical: 'purple'
+    const colors: Record<string, string> = {
+      'todo': 'default',
+      'in_progress': 'processing',
+      'done': 'success'
     };
-    return colorMap[priority as keyof typeof colorMap] || 'default';
+    return colors[status] || 'default';
   };
 
-  // Project name is fetched per selection
+  const getPriorityColor = (priority: string) => {
+    const colors: Record<string, string> = {
+      'low': 'default',
+      'medium': 'blue',
+      'high': 'orange',
+      'critical': 'red'
+    };
+    return colors[priority] || 'default';
+  };
 
   return (
     <PageContainer
-      title="Browse User Stories"
-      subTitle="Search and manage user stories across all projects"
+      title="User Stories"
+      subTitle={
+        userStories.length > 0 ? (
+          <Text type="secondary">
+            Showing {userStories.length} user stories
+            {selectedProject && selectedProjectName && ` from ${selectedProjectName}`}
+          </Text>
+        ) : null
+      }
     >
-      {/* Filter Section */}
-      <Card style={{ marginBottom: 24 }}>
-        <Form
-          form={form}
-          layout="vertical"
-          style={{ width: '100%' }}
-          onFinish={handleSearch}
-          initialValues={{
-            tenant: selectedTenant || undefined,
-            project: selectedProject || undefined,
-            search: searchText || undefined,
-            sprint: selectedSprint || undefined,
-            release: selectedRelease || undefined
-          }}
-          onValuesChange={(changedValues) => {
-            if (changedValues.tenant !== undefined) {
-              handleTenantChange(changedValues.tenant);
-            }
-            if (changedValues.project !== undefined) {
-              handleProjectChange(changedValues.project);
-            }
-            if (changedValues.search !== undefined) {
-              setSearchText(changedValues.search || '');
-            }
-            if (changedValues.sprint !== undefined) {
-              setSelectedSprint(changedValues.sprint || '');
-            }
-            if (changedValues.release !== undefined) {
-              setSelectedRelease(changedValues.release || '');
-            }
-          }}
-        >
-          <Row gutter={[16, 16]}>
+      {/* Filters Section */}
+      <Card size="small" style={{ marginBottom: 16 }}>
+        <Form form={form} layout="vertical">
+          <Row gutter={16}>
             {isSuperAdmin() && (
-              <Col xs={24} sm={12} md={12} lg={6} xl={6}>
-                <Form.Item
-                  name="tenant"
-                  label="Tenant"
-                  rules={[{ required: true, message: 'Please select a tenant' }]}
-                >
-                  <TenantSelect value={selectedTenant} onChange={handleTenantChange} style={{ width: '100%' }} />
+              <Col xs={24} sm={12} md={8}>
+                <Form.Item label="Tenant" name="tenant">
+                  <TenantSelect
+                    value={selectedTenant}
+                    onChange={handleTenantChange}
+                  />
                 </Form.Item>
               </Col>
             )}
-            <Col xs={24} sm={12} md={12} lg={6} xl={6}>
-              <Form.Item
-                name="project"
-                label="Project"
-                rules={[{ required: true, message: 'Please select a project' }]}
-              >
+            <Col xs={24} sm={12} md={8}>
+              <Form.Item label="Project" name="project" rules={[{ required: true }]}>
                 <ProjectSelect
-                  tenantSlug={selectedTenant}
                   value={selectedProject}
                   onChange={handleProjectChange}
-                  allowAll={false}
-                  disabled={isSuperAdmin() && !selectedTenant}
-                  style={{ width: '100%' }}
+                  tenantSlug={selectedTenant}
                 />
               </Form.Item>
-            </Col>
-
-            <Col xs={24} sm={12} md={12} lg={6} xl={6}>
-              <Form.Item name="search" label="Search">
-                <Input
-                  placeholder="Search by ID, title, or description"
-                  prefix={<SearchOutlined />}
-                  allowClear
-                  disabled={!selectedProject}
-                />
-              </Form.Item>
-            </Col>
-
-            <Col xs={24} sm={12} md={12} lg={6} xl={6}>
-              <Form.Item name="sprint" label="Sprint">
-                <Select
-                  placeholder="Filter by sprint"
-                  allowClear
-                  disabled={!selectedProject || userStories.length === 0}
-                  options={availableSprints}
-                  value={selectedSprint}
-                  onChange={(value) => setSelectedSprint(value || '')}
-                  notFoundContent={userStories.length === 0 ? "Load stories first" : "No sprints found"}
-                />
-              </Form.Item>
-            </Col>
-
-            <Col xs={24} sm={12} md={12} lg={6} xl={6}>
-              <Form.Item name="release" label="Release Version">
-                <Select
-                  placeholder="Filter by release"
-                  allowClear
-                  disabled={!selectedProject || userStories.length === 0}
-                  options={availableReleases}
-                  value={selectedRelease}
-                  onChange={(value) => setSelectedRelease(value || '')}
-                  notFoundContent={userStories.length === 0 ? "Load stories first" : "No releases found"}
-                />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          <Row gutter={[16, 16]} justify="space-between" align="middle">
-            <Col>
-              <Space>
-                <Button
-                  type="primary"
-                  htmlType="submit"
-                  icon={<SearchOutlined />}
-                  loading={loading}
-                  disabled={!selectedProject}
-                >
-                  Search
-                </Button>
-                <Button
-                  icon={<ReloadOutlined />}
-                  htmlType="button"
-                  onClick={handleClearFilters}
-                >
-                  Clear Filters
-                </Button>
-              </Space>
-            </Col>
-            <Col>
-              <Text type="secondary">
-                {!selectedProject ? (isSuperAdmin() ? 'Select a tenant and project to enable search' : 'Select a project to enable search') : ''}
-              </Text>
             </Col>
           </Row>
         </Form>
       </Card>
 
-      {/* Results Section */}
+      {/* User Stories Grid */}
       <Spin spinning={loading}>
         {userStories.length > 0 ? (
           <Row gutter={[16, 16]}>
-            {userStories.map(story => (
-              <Col xs={24} lg={12} xl={8} key={story.id}>
+            {userStories.map((story) => (
+              <Col xs={24} sm={12} lg={8} key={story.id}>
                 <Card
-                  style={{ 
-                    height: '480px', 
-                    borderRadius: '12px',
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
+                  size="small"
+                  style={{
+                    height: '400px',
                     display: 'flex',
                     flexDirection: 'column',
-                    transition: 'all 0.3s ease',
-                    border: '1px solid #e8e8e8',
-                    background: '#fafafa'
+                    borderRadius: '12px',
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.06)'
                   }}
-                  bodyStyle={{ 
-                    flex: 1, 
-                    display: 'flex', 
+                  bodyStyle={{
+                    flex: 1,
+                    display: 'flex',
                     flexDirection: 'column',
                     padding: '20px'
                   }}
-                  hoverable
                 >
-                  {/* Card Header */}
-                  <div style={{ 
-                    display: 'flex', 
+                  {/* Header */}
+                  <div style={{
+                    display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'flex-start',
                     marginBottom: '16px',
                     gap: '12px'
                   }}>
-                    {/* Left: Story ID and Title */}
-                    <div style={{ 
-                      display: 'flex', 
+                    <div style={{
+                      display: 'flex',
                       alignItems: 'center',
                       gap: '8px',
                       flex: 1,
@@ -642,10 +557,8 @@ const UserStoriesPage: React.FC = () => {
                         {story.title}
                       </div>
                     </div>
-                    
-                    {/* Right: Status and Priority Tags */}
-                    <div style={{ 
-                      display: 'flex', 
+                    <div style={{
+                      display: 'flex',
                       flexDirection: 'row',
                       gap: '6px',
                       flexShrink: 0,
@@ -659,42 +572,32 @@ const UserStoriesPage: React.FC = () => {
                       </Tag>
                     </div>
                   </div>
-                  
-                  {/* Card Content */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    {/* Sprint & Release Badges */}
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                      <Badge
-                        count={story.sprint}
-                        style={{ backgroundColor: '#52c41a', fontSize: '8px' }}
-                      />
-                      <Badge
-                        count={story.release}
-                        style={{ backgroundColor: '#722ed1', fontSize: '8px' }}
-                      />
-                    </div>
 
-                    {/* Project Name */}
+                  {/* Content */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      <Badge count={story.sprint} style={{ backgroundColor: '#52c41a', fontSize: '8px' }} />
+                      <Badge count={story.release} style={{ backgroundColor: '#722ed1', fontSize: '8px' }} />
+                    </div>
                     <div>
                       <Text type="secondary" style={{ fontSize: '11px' }}>
                         <FileTextOutlined /> {selectedProjectName || 'Selected Project'}
                       </Text>
                     </div>
                   </div>
-                  
-                  {/* Description Section with Border */}
-                  <div style={{ 
-                    borderTop: '1px solid #f0f0f0', 
-                    marginTop: '8px', 
+
+                  {/* Description */}
+                  <div style={{
+                    borderTop: '1px solid #f0f0f0',
+                    marginTop: '8px',
                     paddingTop: '8px',
                     flex: 1,
                     display: 'flex',
                     flexDirection: 'column'
                   }}>
-                    {/* Description */}
-                    <div style={{ flex: 1, minHeight: '140px', maxHeight: '140px', overflow: 'hidden', marginBottom: '12px' }}>
+                    <div style={{ flex: 1, minHeight: '100px', maxHeight: '100px', overflow: 'hidden', marginBottom: '12px' }}>
                       <Paragraph
-                        ellipsis={{ rows: 7, expandable: false }}
+                        ellipsis={{ rows: 5, expandable: false }}
                         style={{
                           fontSize: '13px',
                           margin: 0,
@@ -705,10 +608,9 @@ const UserStoriesPage: React.FC = () => {
                         {story.description}
                       </Paragraph>
                     </div>
-                    
-                    {/* Metadata at bottom */}
+
+                    {/* Metadata */}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
-                      {/* Test Cases Count */}
                       <div>
                         <Space>
                           <CheckSquareOutlined style={{ color: '#1890ff' }} />
@@ -717,8 +619,6 @@ const UserStoriesPage: React.FC = () => {
                           </Text>
                         </Space>
                       </div>
-                      
-                      {/* Created Date */}
                       <div>
                         <Text type="secondary" style={{ fontSize: '11px' }}>
                           Created: {new Date(story.createdAt).toLocaleDateString()}
@@ -726,116 +626,82 @@ const UserStoriesPage: React.FC = () => {
                       </div>
                     </div>
                   </div>
-                  
-                  {/* Card Actions - Always at bottom in one line */}
-                  <div style={{ 
-                    borderTop: '1px solid #f0f0f0', 
-                    marginTop: '20px', 
-                    paddingTop: '16px',
-                    display: 'flex',
-                    gap: '8px',
-                    justifyContent: 'space-between'
-                  }}>
+
+                  {/* Actions */}
+                  <Space.Compact style={{ width: '100%', marginTop: '16px', paddingTop: '12px', borderTop: '1px solid #f0f0f0' }}>
                     <Button
-                      size="middle"
+                      size="small"
                       icon={<InfoCircleOutlined />}
                       onClick={() => handleShowStoryDetails(story)}
-                      style={{ 
-                        borderRadius: '8px', 
-                        flex: 1, 
-                        fontSize: '12px', 
-                        padding: '6px 8px',
-                        height: '32px',
-                        fontWeight: 500
-                      }}
+                      style={{ flex: 1, fontSize: '11px' }}
                     >
                       Details
                     </Button>
                     <Button
-                      size="middle"
+                      size="small"
                       icon={<EyeOutlined />}
                       onClick={() => handleViewTestCases(story)}
-                      style={{ 
-                        borderRadius: '8px', 
-                        flex: 1, 
-                        fontSize: '12px', 
-                        padding: '6px 8px',
-                        height: '32px',
-                        fontWeight: 500
-                      }}
+                      style={{ flex: 1, fontSize: '11px' }}
                     >
-                      View Tests
+                      Tests
                     </Button>
                     {canRegenerate() && (
                       <Button
-                        size="middle"
+                        size="small"
                         icon={<ReloadOutlined />}
-                        loading={regeneratingStories.has(story.id)}
-                        onClick={() => handleRegenerate(story.id)}
-                        style={{ 
-                          borderRadius: '8px', 
-                          flex: 1, 
-                          fontSize: '12px', 
-                          padding: '6px 8px',
-                          height: '32px',
-                          fontWeight: 500
-                        }}
+                        onClick={() => handleRegenerate(story)}
+                        style={{ flex: 1, fontSize: '11px' }}
                       >
-                        Regenerate
+                        Regen
                       </Button>
                     )}
                     {canDelete() && (
                       <Button
-                        size="middle"
+                        size="small"
                         danger
                         icon={<DeleteOutlined />}
                         loading={deletingStories.has(story.id)}
-                        onClick={() => handleDelete(story)}
-                        style={{ 
-                          borderRadius: '8px', 
-                          flex: 1, 
-                          fontSize: '12px', 
-                          padding: '6px 8px',
-                          height: '32px',
-                          fontWeight: 500
+                        onClick={() => {
+                          setSelectedStory(story);
+                          setDeleteModalVisible(true);
                         }}
+                        style={{ flex: 1, fontSize: '11px' }}
                       >
-                        Delete
+                        Del
                       </Button>
                     )}
-                  </div>
+                  </Space.Compact>
                 </Card>
               </Col>
             ))}
           </Row>
-        ) : !loading ? (
+        ) : !loading && selectedProject ? (
           <Card>
             <Empty
+              description="No user stories found for this project"
               image={Empty.PRESENTED_IMAGE_SIMPLE}
+            />
+          </Card>
+        ) : !loading && !selectedProject ? (
+          <Card>
+            <Empty
               description={
-                <Space direction="vertical">
-                  <Text type="secondary">No user stories found</Text>
-                  <Text type="secondary" style={{ fontSize: '12px' }}>
-                    Try adjusting your search filters or create a new user story
+                <div style={{ textAlign: 'center' }}>
+                  <Text strong style={{ fontSize: '16px', marginBottom: '12px', display: 'block' }}>
+                    Please select a project
                   </Text>
-                </Space>
+                  <Text type="secondary">
+                    User stories will appear here after you select a project
+                  </Text>
+                </div>
               }
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
             />
           </Card>
         ) : null}
       </Spin>
 
-      {/* Results Summary */}
-      {userStories.length > 0 && (
-        <Card size="small" style={{ marginTop: 16 }}>
-          <Text type="secondary">
-            Showing {userStories.length} user stories
-            {selectedProject && selectedProjectName && ` from ${selectedProjectName}`}
-            {searchText && ` matching "${searchText}"`}
-          </Text>
-        </Card>
-      )}
-      {/* User Story Details Drawer */}
+      {/* Story Details Drawer */}
       <StoryDetailsDrawer
         open={detailsDrawerOpen}
         story={selectedStory}
@@ -848,10 +714,10 @@ const UserStoriesPage: React.FC = () => {
           if (!canRegenerate()) return;
           setGeneratingFromDrawer(true);
           try {
-            await regenerateTestCases(id, selectedTenant);
-            message.success('Regeneration triggered');
-          } catch (e) {
-            // error handled in regenerateTestCases
+            const story = userStories.find(s => s.id === id);
+            if (story) {
+              handleRegenerate(story);
+            }
           } finally {
             setGeneratingFromDrawer(false);
           }
@@ -876,16 +742,24 @@ const UserStoriesPage: React.FC = () => {
             Close
           </Button>,
           <Button
-            key="view-full"
-            type="primary"
+            key="push-gitlab"
+            icon={<GitlabOutlined />}
             onClick={() => {
-              if (selectedStory) {
-                setTestCasesModalVisible(false);
-                handleNavigateToTestCases(selectedStory.id);
-              }
+              message.info('Push to GitLab feature coming soon!');
             }}
+            disabled={storyTestCases.length === 0}
+            style={{ marginLeft: 'auto' }}
           >
-            View Full Page
+            Push to GitLab
+          </Button>,
+          <Button
+            key="approve-all"
+            type="primary"
+            icon={<CheckOutlined />}
+            onClick={handleApproveAllInModal}
+            disabled={storyTestCases.length === 0}
+          >
+            Approve All
           </Button>
         ]}
       >
@@ -895,20 +769,42 @@ const UserStoriesPage: React.FC = () => {
               <Row gutter={[16, 16]}>
                 {storyTestCases.map((testCase, index) => (
                   <Col xs={24} key={testCase.id || index}>
-                    <Card size="small">
+                    <Card 
+                      size="small"
+                      extra={
+                        <Space size="small">
+                          <Button
+                            type="text"
+                            size="small"
+                            icon={<CheckOutlined style={{ color: testCase.approved ? '#52c41a' : '#8c8c8c' }} />}
+                            onClick={() => handleApproveTestCase(testCase.id)}
+                            style={{ 
+                              padding: '4px 8px',
+                              backgroundColor: testCase.approved ? '#f6ffed' : 'transparent'
+                            }}
+                            title="Approve"
+                          />
+                          <Button
+                            type="text"
+                            size="small"
+                            icon={<CloseOutlined style={{ color: testCase.approved === false ? '#ff4d4f' : '#8c8c8c' }} />}
+                            onClick={() => handleRejectTestCase(testCase.id)}
+                            style={{ 
+                              padding: '4px 8px',
+                              backgroundColor: testCase.approved === false ? '#fff1f0' : 'transparent'
+                            }}
+                            title="Reject"
+                          />
+                          <Tag color={testCase.approved ? 'green' : testCase.approved === false ? 'red' : 'orange'}>
+                            {testCase.approved ? 'Approved' : testCase.approved === false ? 'Rejected' : 'Pending'}
+                          </Tag>
+                        </Space>
+                      }
+                    >
                       <Space direction="vertical" size="small" style={{ width: '100%' }}>
                         <div>
                           <Text strong>{testCase.title}</Text>
-                          <div style={{ float: 'right' }}>
-                            <Tag color={testCase.status === 'approved' ? 'green' :
-                              testCase.status === 'rejected' ? 'red' : 'orange'}>
-                              {testCase.status || 'Not Validated'}
-                            </Tag>
-                          </div>
                         </div>
-                        <Text type="secondary" style={{ fontSize: '12px' }}>
-                          {testCase.description}
-                        </Text>
                         <div>
                           <Text strong style={{ fontSize: '12px' }}>Steps:</Text>
                           <ol style={{ fontSize: '12px', marginTop: 4, paddingLeft: 16 }}>
@@ -933,6 +829,154 @@ const UserStoriesPage: React.FC = () => {
             />
           ) : null}
         </Spin>
+      </Modal>
+
+      {/* Delete Confirmation Modal */}
+      <Modal
+        title={
+          <Space>
+            <ExclamationCircleOutlined style={{ color: '#ff4d4f' }} />
+            <span>Delete User Story</span>
+          </Space>
+        }
+        open={deleteModalVisible}
+        onCancel={() => setDeleteModalVisible(false)}
+        onOk={async () => {
+          if (!selectedStory) return;
+          
+          setDeletingStories(prev => new Set(prev).add(selectedStory.id));
+          try {
+            await deleteUserStory(selectedStory.id, selectedTenant);
+            setUserStories(prev => prev.filter(s => s.id !== selectedStory.id));
+            message.success(`User story ${selectedStory.id} deleted successfully`);
+            setDeleteModalVisible(false);
+          } catch (error) {
+            message.error('Failed to delete user story');
+          } finally {
+            setDeletingStories(prev => {
+              const newSet = new Set(prev);
+              newSet.delete(selectedStory.id);
+              return newSet;
+            });
+          }
+        }}
+        okText="Delete"
+        okType="danger"
+        okButtonProps={{ danger: true }}
+        cancelText="Cancel"
+        width={500}
+      >
+        <div style={{ marginTop: 16 }}>
+          <Text strong>Are you sure you want to delete this user story?</Text>
+          {selectedStory && (
+            <>
+              <div style={{ 
+                marginTop: 12, 
+                padding: 12, 
+                background: '#f5f5f5', 
+                borderRadius: 6,
+                borderLeft: '3px solid #1890ff'
+              }}>
+                <Text strong style={{ color: '#1890ff' }}>{selectedStory.id}</Text>
+                <br />
+                <Text>{selectedStory.title}</Text>
+              </div>
+              <div style={{ 
+                marginTop: 12, 
+                padding: 8, 
+                background: '#fff7e6', 
+                borderRadius: 4,
+                border: '1px solid #ffd591'
+              }}>
+                <Text type="warning" style={{ fontSize: 12 }}>
+                  <InfoCircleOutlined /> Note: Associated test cases will be kept but orphaned.
+                </Text>
+              </div>
+            </>
+          )}
+        </div>
+      </Modal>
+
+      {/* Regenerate Modal */}
+      <Modal
+        title={
+          <Space>
+            <ReloadOutlined />
+            <span>Regenerate Test Cases</span>
+          </Space>
+        }
+        open={regenerateModalVisible}
+        onCancel={() => setRegenerateModalVisible(false)}
+        onOk={handleConfirmRegenerate}
+        confirmLoading={isRegenerating}
+        okText="Regenerate"
+        cancelText="Cancel"
+        width={600}
+      >
+        <Space direction="vertical" size="large" style={{ width: '100%' }}>
+          <div>
+            <Text strong>User Story: {selectedStory?.id}</Text>
+            <br />
+            <Text type="secondary">{selectedStory?.title}</Text>
+          </div>
+
+          <div style={{
+            padding: '12px',
+            background: '#fff7e6',
+            border: '1px solid #ffd591',
+            borderRadius: '4px'
+          }}>
+            <Space>
+              <ExclamationCircleOutlined style={{ color: '#fa8c16' }} />
+              <Text type="warning">
+                <strong>Warning:</strong> All existing test cases for this story will be deleted and replaced with newly generated ones.
+              </Text>
+            </Space>
+          </div>
+
+          <div>
+            <Text strong style={{ marginBottom: '8px', display: 'block' }}>Select AI Provider</Text>
+            <Select
+              value={selectedProvider}
+              onChange={setSelectedProvider}
+              style={{ width: '100%' }}
+              placeholder="Choose AI provider"
+            >
+              {availableProviders.map(provider => (
+                <Option key={provider.id} value={provider.id}>
+                  <Space>
+                    {provider.id === 'local_ollama' ? (
+                      <DatabaseOutlined style={{ color: '#52c41a' }} />
+                    ) : (
+                      <RobotOutlined />
+                    )}
+                    {provider.name}
+                    <Tag color={provider.status === 'connected' ? 'green' : 'orange'}>
+                      {provider.models_count} models
+                    </Tag>
+                  </Space>
+                </Option>
+              ))}
+            </Select>
+          </div>
+
+          <div>
+            <Text strong style={{ marginBottom: '8px', display: 'block' }}>Select AI Model</Text>
+            <Select
+              value={selectedModel}
+              onChange={setSelectedModel}
+              style={{ width: '100%' }}
+              placeholder="Choose AI model"
+              disabled={!selectedProvider}
+            >
+              {availableModels.map(model => (
+                <Option key={model.id} value={model.id}>
+                  {model.name}
+                </Option>
+              ))}
+            </Select>
+          </div>
+        </Space>
       </Modal>
     </PageContainer>
   );

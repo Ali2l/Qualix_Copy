@@ -116,7 +116,7 @@ async def delete_user_story(
     story_id: str,
     request: Request
 ):
-    """Delete a user story and its associated test cases."""
+    """Delete a user story (test cases are kept but orphaned)."""
     user = get_current_user(request)
     
     # Check if user has permission to delete
@@ -128,8 +128,48 @@ async def delete_user_story(
             detail="Insufficient permissions to delete user story"
         )
     
-    # For now, just return success (implement actual deletion later)
-    return {
-        "message": f"User story {story_id} deleted successfully",
-        "deleted_id": story_id
-    }
+    # Get database connection
+    service = MongoDBDataService()
+    
+    try:
+        # Delete the user story from all collections
+        db = await service._get_db_from_request(request)
+        collections_to_search = ["raw_user_stories", "tasks", "bugs", "improvements", "features", "other_issues"]
+        
+        deleted = False
+        for collection_name in collections_to_search:
+            try:
+                collection = db[collection_name]
+                # Try to delete by jira_key
+                result = await collection.delete_one({"jira_key": story_id})
+                if result.deleted_count > 0:
+                    deleted = True
+                    break
+            except Exception as e:
+                import logging
+                logger = logging.getLogger(__name__)
+                logger.debug(f"Error deleting from {collection_name}: {e}")
+                continue
+        
+        if not deleted:
+            from fastapi import HTTPException, status
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"User story {story_id} not found"
+            )
+        
+        return {
+            "message": f"User story {story_id} deleted successfully",
+            "deleted_id": story_id
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        import logging
+        logger = logging.getLogger(__name__)
+        logger.error(f"Failed to delete user story {story_id}: {e}")
+        from fastapi import HTTPException, status
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to delete user story: {str(e)}"
+        )
