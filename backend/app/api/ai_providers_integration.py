@@ -347,3 +347,214 @@ async def get_provider_models(
             success=False,
             message=f"Failed to retrieve {provider_id} models"
         )
+
+
+@router.get("/enabled-providers")
+async def get_enabled_providers(request: Request):
+    """
+    Get all enabled AI providers with their models for test generation dropdown
+    """
+    try:
+        # Get tenant database
+        db = await tenant_router.get_tenant_db_from_request(request)
+        
+        ai_providers_service = AIProvidersService(db)
+        
+        # Get all enabled providers from database
+        providers_cursor = db.ai_providers_configs.find({"enabled": True})
+        providers = await providers_cursor.to_list(None)
+        
+        result = []
+        for provider in providers:
+            result.append({
+                "id": provider["provider_id"],
+                "name": provider["name"],
+                "models_count": provider.get("models_count", 0),
+                "status": provider.get("status", "unknown")
+            })
+        
+        # Always add Local Ollama as an option
+        try:
+            import subprocess
+            ollama_check = subprocess.run(
+                ["ollama", "list"],
+                capture_output=True,
+                text=True,
+                timeout=5
+            )
+            
+            if ollama_check.returncode == 0:
+                # Count available models
+                lines = ollama_check.stdout.strip().split('\n')[1:]
+                model_count = len([line for line in lines if line.strip()])
+                
+                result.append({
+                    "id": "local_ollama",
+                    "name": "Local Ollama",
+                    "models_count": model_count,
+                    "status": "connected"
+                })
+        except:
+            # Add Ollama even if check fails
+            result.append({
+                "id": "local_ollama",
+                "name": "Local Ollama",
+                "models_count": 0,
+                "status": "disconnected"
+            })
+        
+        return {
+            "success": True,
+            "providers": result
+        }
+        
+    except Exception as e:
+        logger.error(f"Error getting enabled providers: {str(e)}")
+        return {
+            "success": False,
+            "providers": [],
+            "message": "Failed to retrieve enabled providers"
+        }
+
+
+@router.get("/provider-models/{provider_id}")
+async def get_provider_models_for_generation(
+    provider_id: str,
+    request: Request
+):
+    """
+    Get models for a specific provider for test generation dropdown
+    """
+    try:
+        # Get tenant database
+        db = await tenant_router.get_tenant_db_from_request(request)
+        
+        # Handle local Ollama models
+        if provider_id == "local_ollama":
+            try:
+                import subprocess
+                result = subprocess.run(
+                    ["ollama", "list"],
+                    capture_output=True,
+                    text=True,
+                    timeout=10
+                )
+                
+                if result.returncode == 0:
+                    lines = result.stdout.strip().split('\n')[1:]  # Skip header
+                    models_list = []
+                    for line in lines:
+                        if line.strip():
+                            parts = line.split()
+                            model_name = parts[0] if parts else None
+                            if model_name:
+                                models_list.append({
+                                    "id": f"local_ollama:{model_name}",
+                                    "name": model_name,
+                                    "provider_id": "local_ollama",
+                                    "provider_name": "Local Ollama"
+                                })
+                    
+                    return {
+                        "success": True,
+                        "models": models_list
+                    }
+                else:
+                    logger.warning("Ollama command failed")
+                    return {
+                        "success": True,
+                        "models": []
+                    }
+            except FileNotFoundError:
+                logger.warning("Ollama not found in PATH")
+                return {
+                    "success": True,
+                    "models": []
+                }
+            except Exception as e:
+                logger.error(f"Error getting Ollama models: {str(e)}")
+                return {
+                    "success": True,
+                    "models": []
+                }
+        
+        # Get models from database for other providers
+        models_cursor = db.ai_provider_models.find({"provider_id": provider_id, "enabled": True})
+        models = await models_cursor.to_list(None)
+        
+        result = []
+        for model in models:
+            result.append({
+                "id": model["model_id"],
+                "name": model["model_name"],
+                "provider_id": model["provider_id"],
+                "provider_name": model.get("provider_name", "")
+            })
+        
+        return {
+            "success": True,
+            "models": result
+        }
+        
+    except Exception as e:
+        logger.error(f"Error getting models for {provider_id}: {str(e)}")
+        return {
+            "success": False,
+            "models": [],
+            "message": f"Failed to retrieve models for {provider_id}"
+        }
+
+
+@router.get("/local-ollama-models")
+async def get_local_ollama_models():
+    """
+    Get locally available Ollama models
+    """
+    try:
+        import subprocess
+        result = subprocess.run(
+            ["ollama", "list"],
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
+        
+        if result.returncode == 0:
+            lines = result.stdout.strip().split('\n')[1:]  # Skip header
+            models = []
+            for line in lines:
+                if line.strip():
+                    parts = line.split()
+                    if parts:
+                        models.append({
+                            "id": f"local_ollama:{parts[0]}",
+                            "name": parts[0],
+                            "size": parts[2] if len(parts) > 2 else "Unknown",
+                            "modified": " ".join(parts[3:]) if len(parts) > 3 else "Unknown"
+                        })
+            
+            return {
+                "success": True,
+                "models": models,
+                "count": len(models)
+            }
+        else:
+            return {
+                "success": False,
+                "models": [],
+                "message": "Ollama command failed"
+            }
+            
+    except FileNotFoundError:
+        return {
+            "success": False,
+            "models": [],
+            "message": "Ollama not found. Please ensure Ollama is installed and in PATH."
+        }
+    except Exception as e:
+        logger.error(f"Error getting local Ollama models: {str(e)}")
+        return {
+            "success": False,
+            "models": [],
+            "message": f"Failed to retrieve local Ollama models: {str(e)}"
+        }

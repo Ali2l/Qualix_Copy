@@ -200,5 +200,29 @@ export const generationJobsService = {
       console.error('Error bulk updating test case approval:', error);
       throw error;
     }
+  },
+
+  // Update test case
+  async updateTestCase(
+    testCaseId: string,
+    updates: {
+      title?: string;
+      steps?: string[];
+      expected?: string;
+      edited?: boolean;
+    },
+    options?: { tenantSlug?: string }
+  ): Promise<TestCase> {
+    try {
+      const response = await apiClient.put<TestCase>(
+        `/api/v1/generation/test-cases/${testCaseId}`,
+        updates,
+        options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+      );
+      return response.data;
+    } catch (error) {
+      console.error('Error updating test case:', error);
+      throw error;
+    }
   }
 };

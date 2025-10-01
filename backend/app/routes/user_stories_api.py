@@ -3,6 +3,7 @@
 from typing import Optional, List
 from fastapi import APIRouter, Depends, Request, Query
 from ..services.mongodb_data_service import MongoDBDataService
+from ..services.mongodb_dashboard_service import MongoDBDashboardService
 from ..middleware.auth_middleware import get_current_user
 from ..middleware.authorization import RoleHierarchy
 
@@ -91,6 +92,22 @@ async def get_stories_by_project(
         "data": stories,
         "total": len(stories),
         "project_id": project_id
+    }
+
+
+@router.get("/projects/all")
+async def get_all_projects_from_dev_tools(
+    request: Request
+):
+    """Get all projects from all dev tool collections for generation dropdown."""
+    user = get_current_user(request)
+    dashboard_service = MongoDBDashboardService()
+    
+    projects = await dashboard_service.get_all_projects(request=request)
+    
+    return {
+        "data": projects,
+        "total": len(projects)
     }
 
 

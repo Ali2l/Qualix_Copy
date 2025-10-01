@@ -195,6 +195,66 @@ class AIProvidersService {
       };
     }
   }
+
+  /**
+   * Get all enabled AI providers for test generation dropdown
+   */
+  async getEnabledProviders(): Promise<Array<{
+    id: string;
+    name: string;
+    models_count: number;
+    status: string;
+  }>> {
+    try {
+      const response = await apiClient.get<{
+        success: boolean;
+        providers: Array<{
+          id: string;
+          name: string;
+          models_count: number;
+          status: string;
+        }>;
+      }>(`${this.baseURL}/enabled-providers`);
+      
+      if (response.data.success) {
+        return response.data.providers;
+      }
+      return [];
+    } catch (error: any) {
+      console.error('Error getting enabled providers:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Get models for a specific provider for test generation
+   */
+  async getProviderModelsForGeneration(providerId: string): Promise<Array<{
+    id: string;
+    name: string;
+    provider_id: string;
+    provider_name: string;
+  }>> {
+    try {
+      const response = await apiClient.get<{
+        success: boolean;
+        models: Array<{
+          id: string;
+          name: string;
+          provider_id: string;
+          provider_name: string;
+        }>;
+      }>(`${this.baseURL}/provider-models/${providerId}`);
+      
+      if (response.data.success) {
+        return response.data.models;
+      }
+      return [];
+    } catch (error: any) {
+      console.error('Error getting provider models for generation:', error);
+      return [];
+    }
+  }
 }
 
 export const aiProvidersService = new AIProvidersService();

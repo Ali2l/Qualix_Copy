@@ -24,6 +24,12 @@ class BulkUpdateApprovalRequest(BaseModel):
     testCaseIds: List[str]
     approved: bool
 
+class UpdateTestCaseRequest(BaseModel):
+    title: Optional[str] = None
+    steps: Optional[List[str]] = None
+    expected: Optional[str] = None
+    edited: Optional[bool] = None
+
 # Available AI models endpoint  
 @router.get("/models")
 async def get_available_models(request: Request):
@@ -159,6 +165,21 @@ async def bulk_update_test_case_approval(
     
     return await service.bulk_update_test_case_approval(
         request, bulk_request.testCaseIds, bulk_request.approved
+    )
+
+# Update test case
+@router.put("/test-cases/{test_case_id}")
+async def update_test_case(
+    request: Request,
+    test_case_id: str,
+    update_request: UpdateTestCaseRequest
+):
+    """Update test case details and mark as edited."""
+    user = get_current_user(request)
+    service = MongoDBGenerationJobsService()
+    
+    return await service.update_test_case(
+        request, test_case_id, update_request.dict(exclude_none=True)
     )
 
 # Ollama health check endpoint

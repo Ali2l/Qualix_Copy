@@ -169,5 +169,19 @@ export const userStoriesService = {
       console.error('Error deleting user story:', error);
       throw error;
     }
+  },
+
+  // Get all projects from all dev tool collections
+  async getAllProjects(options?: RequestOptions): Promise<any[]> {
+    try {
+      const response = await apiClient.get<{ data: any[]; total: number }>(
+        '/api/v1/user-stories/projects/all',
+        options?.tenantSlug ? { headers: { 'X-Tenant-Slug': options.tenantSlug } } : undefined
+      );
+      return response.data.data || [];
+    } catch (error) {
+      console.error('Error fetching all projects:', error);
+      return [];
+    }
   }
 };

@@ -239,6 +239,46 @@ class MongoDBGenerationJobsService:
                 detail=f"Failed to bulk update test case approval: {str(e)}"
             )
     
+    async def update_test_case(
+        self,
+        request: Request,
+        test_case_id: str,
+        updates: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """Update test case fields and mark as edited."""
+        try:
+            db = await self._get_db_from_request(request)
+            
+            # Prepare update document
+            update_doc = {
+                **updates,
+                "updated_at": datetime.utcnow().isoformat()
+            }
+            
+            # Update the test case
+            result = await db.generated_testcases.find_one_and_update(
+                {"_id": test_case_id},
+                {"$set": update_doc},
+                return_document=True
+            )
+            
+            if not result:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Test case {test_case_id} not found"
+                )
+            
+            return self._format_test_case_response(result)
+            
+        except HTTPException:
+            raise
+        except Exception as e:
+            logger.error(f"Failed to update test case: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to update test case: {str(e)}"
+            )
+    
     async def _process_job_immediately(self, db: AsyncIOMotorDatabase, job_id: str):
         """Process generation job immediately using Ollama AI."""
         try:
@@ -293,9 +333,16 @@ class MongoDBGenerationJobsService:
                     
                     # Generate test cases using Ollama with memory context
                     logger.info(f"Calling ollama_service.generate_test_cases for story {story_id}")
+                    
+                    # Clean model ID - if it's from local_ollama provider, extract just the model name
+                    model_for_generation = job["model_id"]
+                    if model_for_generation.startswith("local_ollama:"):
+                        model_for_generation = model_for_generation.replace("local_ollama:", "")
+                        logger.info(f"Using local Ollama model: {model_for_generation}")
+                    
                     test_cases_data = await ollama_service.generate_test_cases(
                         user_story=user_story,
-                        model=job["model_id"],
+                        model=model_for_generation,
                         temperature=job["params"].get("temperature", 0.7),
                         max_tokens=job["params"].get("maxTokens", 2000),
                         memory_service=memory_service,
@@ -372,28 +419,71 @@ class MongoDBGenerationJobsService:
     async def _get_user_story_details(self, db: AsyncIOMotorDatabase, story_id: str) -> Optional[Dict[str, Any]]:
         """Get user story details for AI generation."""
         try:
-            # Try to get user story directly from database
-            user_story = await db.raw_all_issues.find_one({"_id": story_id})
-            if user_story:
-                return {
-                    "id": user_story.get("_id", story_id),
-                    "title": user_story.get("title", ""),
-                    "description": user_story.get("description", ""),
-                    "acceptance_criteria": user_story.get("acceptance_criteria", []),
-                    "priority": user_story.get("priority", "medium"),
-                    "status": user_story.get("status", "todo"),
-                    "sprint": user_story.get("sprint"),
-                    "project_id": user_story.get("project_id"), 
-                    "release": user_story.get("release")
-                }
+            # Search across multiple collections (same as get_user_stories)
+            collections_to_search = ["raw_user_stories", "tasks", "bugs", "improvements", "features", "other_issues"]
             
-            # Fallback to minimal story data
-            logger.warning(f"User story {story_id} not found in database, using fallback")
+            for collection_name in collections_to_search:
+                try:
+                    collection = db[collection_name]
+                    # Try to find by jira_key first (most common), then by _id
+                    user_story = await collection.find_one({"jira_key": story_id})
+                    
+                    if not user_story:
+                        # Try MongoDB ObjectId if story_id looks like one
+                        try:
+                            from bson import ObjectId
+                            if len(story_id) == 24:  # ObjectId length
+                                user_story = await collection.find_one({"_id": ObjectId(story_id)})
+                        except:
+                            pass
+                    
+                    if user_story:
+                        logger.info(f"Found user story {story_id} in collection {collection_name}")
+                        
+                        # Extract acceptance criteria from description if not present
+                        acceptance_criteria = user_story.get("acceptance_criteria", [])
+                        if not acceptance_criteria:
+                            description = user_story.get("description", "")
+                            # Try to extract acceptance criteria from description
+                            if "acceptance criteria" in description.lower() or "ac:" in description.lower():
+                                # Simple extraction - split by lines and find criteria
+                                lines = description.split('\n')
+                                criteria = []
+                                in_ac_section = False
+                                for line in lines:
+                                    line = line.strip()
+                                    if "acceptance criteria" in line.lower() or "ac:" in line.lower():
+                                        in_ac_section = True
+                                        continue
+                                    if in_ac_section and line and (line.startswith('-') or line.startswith('*') or line.startswith('•')):
+                                        criteria.append(line.lstrip('-*• '))
+                                    elif in_ac_section and line and not line.startswith('-'):
+                                        # Stop when we hit non-list item
+                                        break
+                                acceptance_criteria = criteria if criteria else ["Generated from user story description"]
+                        
+                        return {
+                            "id": user_story.get("jira_key", str(user_story.get("_id", story_id))),
+                            "title": user_story.get("title", user_story.get("summary", "")),
+                            "description": user_story.get("description", ""),
+                            "acceptance_criteria": acceptance_criteria if acceptance_criteria else ["Test the functionality described in the user story"],
+                            "priority": user_story.get("priority", "medium"),
+                            "status": user_story.get("status", "todo"),
+                            "sprint": user_story.get("sprint"),
+                            "project_id": user_story.get("project_key", user_story.get("project_id")), 
+                            "release": user_story.get("release")
+                        }
+                except Exception as e:
+                    logger.debug(f"Error searching {collection_name} for story {story_id}: {e}")
+                    continue
+            
+            # Fallback to minimal story data if not found
+            logger.warning(f"User story {story_id} not found in any collection, using fallback")
             return {
                 "id": story_id,
-                "title": f"User Story {story_id[:8]}",
-                "description": "User story description not available",
-                "acceptance_criteria": ["Acceptance criteria will be defined"],
+                "title": f"User Story {story_id}",
+                "description": "User story description not available. Please ensure the story exists in the database.",
+                "acceptance_criteria": ["Verify the functionality works as expected"],
                 "priority": "medium",
                 "status": "todo"
             }
@@ -423,12 +513,17 @@ class MongoDBGenerationJobsService:
     
     def _get_model_name(self, model_id: str) -> str:
         """Get human-readable model name."""
+        # Handle local_ollama prefix
+        clean_model_id = model_id
+        if model_id.startswith("local_ollama:"):
+            clean_model_id = model_id.replace("local_ollama:", "")
+        
         model_names = {
             "gemma3:1b": "Gemma 3 1B",
             "gemma3:4b": "Gemma 3 4B", 
             "qwen3:4b": "Qwen 3 4B"
         }
-        return model_names.get(model_id, model_id)
+        return model_names.get(clean_model_id, clean_model_id)
     
     def _format_job_response(self, job: Dict[str, Any]) -> Dict[str, Any]:
         """Format job document for API response."""
