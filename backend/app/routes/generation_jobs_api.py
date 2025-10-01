@@ -182,6 +182,45 @@ async def update_test_case(
         request, test_case_id, update_request.dict(exclude_none=True)
     )
 
+# Get test cases by story ID
+@router.get("/test-cases/story/{story_id}")
+async def get_test_cases_by_story(
+    request: Request,
+    story_id: str
+):
+    """Get all test cases for a specific user story."""
+    user = get_current_user(request)
+    service = MongoDBGenerationJobsService()
+    
+    test_cases = await service.get_test_cases_by_story_id(request, story_id)
+    return {"testCases": test_cases}
+
+# Get test case count by story ID
+@router.get("/test-cases/story/{story_id}/count")
+async def get_test_case_count_by_story(
+    request: Request,
+    story_id: str
+):
+    """Get count of test cases for a specific user story."""
+    user = get_current_user(request)
+    service = MongoDBGenerationJobsService()
+    
+    count = await service.get_test_case_count_by_story_id(request, story_id)
+    return {"count": count}
+
+# Delete test cases by story ID
+@router.delete("/test-cases/story/{story_id}")
+async def delete_test_cases_by_story(
+    request: Request,
+    story_id: str
+):
+    """Delete all test cases for a specific user story."""
+    user = get_current_user(request)
+    service = MongoDBGenerationJobsService()
+    
+    deleted_count = await service.delete_test_cases_by_story_id(request, story_id)
+    return {"deleted": deleted_count, "message": f"Deleted {deleted_count} test cases for story {story_id}"}
+
 # Ollama health check endpoint
 @router.get("/ollama/health")
 async def check_ollama_health(request: Request):

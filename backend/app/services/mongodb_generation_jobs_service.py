@@ -511,6 +511,48 @@ class MongoDBGenerationJobsService:
             logger.error(f"Error checking existing test cases: {e}")
             return {}
     
+    async def get_test_cases_by_story_id(self, request: Request, story_id: str) -> List[Dict[str, Any]]:
+        """Get all test cases for a specific user story."""
+        try:
+            db = await self._get_db_from_request(request)
+            
+            cursor = db.generated_testcases.find({"story_id": story_id})
+            test_cases = await cursor.to_list(length=None)
+            
+            return [self._format_test_case_response(tc) for tc in test_cases]
+            
+        except Exception as e:
+            logger.error(f"Failed to get test cases for story {story_id}: {e}")
+            return []
+    
+    async def get_test_case_count_by_story_id(self, request: Request, story_id: str) -> int:
+        """Get count of test cases for a specific user story."""
+        try:
+            db = await self._get_db_from_request(request)
+            
+            count = await db.generated_testcases.count_documents({"story_id": story_id})
+            return count
+            
+        except Exception as e:
+            logger.error(f"Failed to get test case count for story {story_id}: {e}")
+            return 0
+    
+    async def delete_test_cases_by_story_id(self, request: Request, story_id: str) -> int:
+        """Delete all test cases for a specific user story."""
+        try:
+            db = await self._get_db_from_request(request)
+            
+            result = await db.generated_testcases.delete_many({"story_id": story_id})
+            logger.info(f"Deleted {result.deleted_count} test cases for story {story_id}")
+            return result.deleted_count
+            
+        except Exception as e:
+            logger.error(f"Failed to delete test cases for story {story_id}: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to delete test cases: {str(e)}"
+            )
+    
     def _get_model_name(self, model_id: str) -> str:
         """Get human-readable model name."""
         # Handle local_ollama prefix
