@@ -9,17 +9,13 @@ import {
   Spin,
   message,
   Modal,
-  Input,
   Select,
   Divider,
   Tag,
-  Space,
-  Tooltip,
   Alert
 } from 'antd';
 import {
   EyeOutlined,
-  EditOutlined,
   CheckOutlined,
   CloseOutlined,
   QuestionCircleOutlined,
@@ -29,11 +25,10 @@ import {
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useRoleAccess } from '../hooks/useRoleAccess';
-import { projectMemoryService, ProjectSummary, OpenQuestion } from '../services/projectMemoryService';
+import { projectMemoryService, ProjectSummary } from '../services/projectMemoryService';
 import { apiClient } from '../services/api';
 
 const { Title, Text, Paragraph } = Typography;
-const { TextArea } = Input;
 const { Option } = Select;
 
 interface Project {
@@ -62,9 +57,19 @@ const ProjectSummariesPage: React.FC = () => {
   const [loadingProjects, setLoadingProjects] = useState(false);
   const [selectedSummary, setSelectedSummary] = useState<ProjectSummary | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
-  const [editMode, setEditMode] = useState(false);
-  const [pmNotes, setPmNotes] = useState('');
   const [generating, setGenerating] = useState<Record<string, boolean>>({});
+  const [modelSelectionModal, setModelSelectionModal] = useState<{
+    visible: boolean;
+    projectId: string | null;
+  }>({ visible: false, projectId: null });
+  const [availableModels, setAvailableModels] = useState<Array<{
+    id: string;
+    name: string;
+    provider: string;
+    description: string;
+  }>>([]);
+  const [selectedModel, setSelectedModel] = useState<string>('');
+  const [loadingModels, setLoadingModels] = useState(false);
 
   // Check if user can access project summaries (qa_engineer and above)
   const canViewProjects = hasMinimumRole('qa_engineer');
@@ -81,7 +86,16 @@ const ProjectSummariesPage: React.FC = () => {
       navigate('/dashboard');
       return;
     }
-    loadTenants();
+    
+    // Auto-load for non-superadmin
+    if (!isSuperAdmin()) {
+      // Get tenant from user context or default
+      const userTenantSlug = 'superadmin'; // TODO: Get from auth context
+      setSelectedTenant(userTenantSlug);
+    } else {
+      loadTenants();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canViewProjects, navigate]);
 
   useEffect(() => {
@@ -119,9 +133,11 @@ const ProjectSummariesPage: React.FC = () => {
         try {
           const summary = await projectMemoryService.getProjectSummary(project.id);
           summariesData[project.id] = summary;
-        } catch (error) {
-          // Summary doesn't exist yet - that's ok
-          console.log(`No summary found for project ${project.id}`);
+        } catch (error: any) {
+          // Summary doesn't exist yet - that's ok (404 is expected)
+          if (error?.response?.status !== 404) {
+            console.error(`Error loading summary for project ${project.id}:`, error);
+          }
         }
       }
       
@@ -134,11 +150,11 @@ const ProjectSummariesPage: React.FC = () => {
     }
   };
 
-  const handleGenerateSummary = async (projectId: string) => {
+  const handleGenerateSummary = async (projectId: string, model?: string) => {
     try {
       setGenerating(prev => ({ ...prev, [projectId]: true }));
       
-      await projectMemoryService.generateProjectSummary(projectId);
+      await projectMemoryService.generateProjectSummary(projectId, model);
       
       message.success('Project summary generation started');
       
@@ -155,10 +171,46 @@ const ProjectSummariesPage: React.FC = () => {
     }
   };
 
+  const handleOpenModelSelection = async (projectId: string) => {
+    setModelSelectionModal({ visible: true, projectId });
+    
+    // Load available models
+    if (availableModels.length === 0) {
+      setLoadingModels(true);
+      try {
+        const response = await apiClient.get<Array<{
+          id: string;
+          name: string;
+          provider: string;
+          description: string;
+        }>>('/api/v1/generation/models');
+        setAvailableModels(response.data || []);
+        if (response.data && response.data.length > 0) {
+          setSelectedModel(response.data[0].id);
+        }
+      } catch (error) {
+        console.error('Failed to load models:', error);
+        message.error('Failed to load available AI models');
+      } finally {
+        setLoadingModels(false);
+      }
+    } else if (selectedModel === '' && availableModels.length > 0) {
+      setSelectedModel(availableModels[0].id);
+    }
+  };
+
+  const handleConfirmModelSelection = async () => {
+    if (!modelSelectionModal.projectId || !selectedModel) {
+      message.warning('Please select a model');
+      return;
+    }
+    
+    setModelSelectionModal({ visible: false, projectId: null });
+    await handleGenerateSummary(modelSelectionModal.projectId, selectedModel);
+  };
+
   const handleViewSummary = (summary: ProjectSummary) => {
     setSelectedSummary(summary);
-    setPmNotes(summary.pm_notes || '');
-    setEditMode(false);
     setModalVisible(true);
   };
 
@@ -166,13 +218,14 @@ const ProjectSummariesPage: React.FC = () => {
     try {
       await projectMemoryService.updateSummaryStatus(
         summary.project_id,
-        status,
-        pmNotes
+        status
       );
       
       message.success(
         status === 'approved' ? 'Summary approved successfully' : 'Summary rejected successfully'
       );
+      
+      setModalVisible(false);
       
       // Reload projects to show new summary
       if (selectedTenant) {
@@ -339,7 +392,7 @@ const ProjectSummariesPage: React.FC = () => {
                     type="default"
                     icon={<RobotOutlined />}
                     loading={isGenerating}
-                    onClick={() => handleGenerateSummary(project.id)}
+                    onClick={() => handleOpenModelSelection(project.id)}
                     style={{ borderRadius: '6px' }}
                   >
                     Regenerate
@@ -352,7 +405,7 @@ const ProjectSummariesPage: React.FC = () => {
                   type="primary"
                   icon={<RobotOutlined />}
                   loading={isGenerating}
-                  onClick={() => handleGenerateSummary(project.id)}
+                  onClick={() => handleOpenModelSelection(project.id)}
                   style={{ borderRadius: '6px' }}
                 >
                   Generate Summary
@@ -486,19 +539,7 @@ const ProjectSummariesPage: React.FC = () => {
             </div>
           )}
 
-          {/* PM Notes Section */}
-          {canApprove && (
-            <div style={{ marginBottom: '24px' }}>
-              <Title level={5}>Project Manager Notes</Title>
-              <TextArea
-                value={pmNotes}
-                onChange={(e) => setPmNotes(e.target.value)}
-                placeholder="Add notes about this summary..."
-                rows={4}
-                disabled={selectedSummary.status === 'approved'}
-              />
-            </div>
-          )}
+          {/* PM Notes Section - REMOVED */}
 
           {/* Metadata */}
           <Divider />
@@ -540,7 +581,7 @@ const ProjectSummariesPage: React.FC = () => {
         </Paragraph>
       </div>
 
-      {/* Tenant Selection Dropdown for Super Admin */}
+      {/* Tenant Selection Dropdown - Only for Super Admin */}
       {isSuperAdmin() && (
         <div style={{ marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '16px' }}>
           <Text strong style={{ fontSize: '16px', color: '#595959', whiteSpace: 'nowrap' }}>
@@ -601,6 +642,51 @@ const ProjectSummariesPage: React.FC = () => {
       )}
 
       {renderSummaryModal()}
+
+      {/* Model Selection Modal */}
+      <Modal
+        title="Select AI Model for Summary Generation"
+        open={modelSelectionModal.visible}
+        onCancel={() => setModelSelectionModal({ visible: false, projectId: null })}
+        onOk={handleConfirmModelSelection}
+        okText="Generate"
+        cancelText="Cancel"
+        okButtonProps={{ disabled: !selectedModel }}
+      >
+        <div style={{ marginBottom: '16px' }}>
+          <Text>Choose an AI model to generate the project summary:</Text>
+        </div>
+        
+        {loadingModels ? (
+          <Spin tip="Loading available models..." />
+        ) : availableModels.length > 0 ? (
+          <Select
+            style={{ width: '100%' }}
+            placeholder="Select an AI model"
+            value={selectedModel}
+            onChange={setSelectedModel}
+            size="large"
+          >
+            {availableModels.map(model => (
+              <Option key={model.id} value={model.id}>
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <Text strong>{model.name}</Text>
+                  <Text type="secondary" style={{ fontSize: '12px' }}>
+                    {model.description}
+                  </Text>
+                </div>
+              </Option>
+            ))}
+          </Select>
+        ) : (
+          <Alert
+            message="No Models Available"
+            description="No AI models are currently available. Please ensure Ollama is running and models are installed."
+            type="warning"
+            showIcon
+          />
+        )}
+      </Modal>
     </div>
   );
 };

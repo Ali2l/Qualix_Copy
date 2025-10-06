@@ -112,8 +112,9 @@ class ProjectMemoryService {
     return response.data.data;
   }
 
-  async generateProjectSummary(projectId: string): Promise<{ job_id: string }> {
-    const response = await apiService.post(`/api/v1/memory/projects/${projectId}/summary/generate`, {});
+  async generateProjectSummary(projectId: string, model?: string): Promise<{ job_id: string }> {
+    const payload = model ? { model } : {};
+    const response = await apiService.post(`/api/v1/memory/projects/${projectId}/summary/generate`, payload);
     return { job_id: (response.data as any).job_id };
   }
 

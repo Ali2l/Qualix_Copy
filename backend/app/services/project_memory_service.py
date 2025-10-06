@@ -364,6 +364,8 @@ class ProjectMemoryService:
     ) -> Optional[ProjectSummary]:
         """Create a new project summary."""
         try:
+            logger.info(f"Creating project summary with data: {summary_data}")
+            
             summary = ProjectSummary(
                 project_id=project_id,
                 tenant_id=tenant_id,
@@ -371,14 +373,16 @@ class ProjectMemoryService:
                 **summary_data
             )
             
+            logger.info(f"Project summary object created successfully")
+            
             result = await self.project_summaries.insert_one(summary.model_dump(by_alias=True))
             summary.id = result.inserted_id
             
-            logger.info(f"Created project summary for project {project_id}")
+            logger.info(f"Created project summary for project {project_id}, DB ID: {result.inserted_id}")
             return summary
             
         except Exception as e:
-            logger.error(f"Error creating project summary: {e}")
+            logger.error(f"Error creating project summary: {e}", exc_info=True)
             return None
     
     async def update_project_summary_status(
