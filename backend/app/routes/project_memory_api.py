@@ -215,16 +215,17 @@ async def get_project_summary(
     memory_service: ProjectMemoryService = Depends(get_memory_service)
 ):
     """Get project summary with role-based view filtering."""
+    tenant_id = request.state.tenant_info["tenant_id"]
+    user_role = request.state.user.get("role", "viewer")
+    
+    summary = await memory_service.get_project_summary(project_id, tenant_id)
+    if not summary:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project summary not found"
+        )
+    
     try:
-        tenant_id = request.state.tenant_info["tenant_id"]
-        user_role = request.state.user.get("role", "viewer")
-        
-        summary = await memory_service.get_project_summary(project_id, tenant_id)
-        if not summary:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Project summary not found"
-            )
         
         # Role-based filtering
         # Convert model to dict and ensure all ObjectIds are strings
@@ -300,12 +301,16 @@ async def generate_project_summary(
                 detail="No user stories found for this project"
             )
         
+        # Extract model from generation_options if provided
+        model = generation_options.get('model') if generation_options else None
+        
         # Generate summary using Ollama service with user stories
         summary_result = await ollama_service.generate_project_summary(
             project_id=project_id,
             tenant_id=tenant_id,
             user_stories=user_stories,  # Already dictionaries from mongodb_data_service
-            memory_service=memory_service
+            memory_service=memory_service,
+            model=model
         )
         
         return {

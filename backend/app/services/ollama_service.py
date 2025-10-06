@@ -594,7 +594,7 @@ Generate the test cases now:"""
             )
             
             logger.info(f"Generated project summary for project {project_id}")
-            return summary.dict(by_alias=True) if summary else summary_data
+            return summary.model_dump(by_alias=True) if summary else summary_data
             
         except Exception as e:
             logger.error(f"Failed to generate project summary: {e}")
@@ -604,64 +604,166 @@ Generate the test cases now:"""
             )
     
     def _create_summary_prompt(self, user_stories: List[Dict[str, Any]], project_memory: Optional[ProjectMemory]) -> str:
-        """Create prompt for project summary generation."""
+        """Create enhanced prompt for comprehensive project summary generation."""
         
-        # Aggregate user stories information
-        stories_summary = "\n".join([
-            f"- {story.get('title', 'Untitled')}: {story.get('description', 'No description')[:100]}..."
-            for story in user_stories[:10]  # Limit to first 10 stories
-        ])
+        # Build detailed user stories context with full information
+        stories_detail = []
+        for idx, story in enumerate(user_stories[:20], 1):  # Increased to 20 stories
+            story_text = f"{idx}. **{story.get('id', 'N/A')}** - {story.get('title', 'Untitled')}\n"
+            story_text += f"   Description: {story.get('description', 'No description provided')}\n"
+            
+            # Add acceptance criteria if available
+            if story.get('acceptance_criteria'):
+                story_text += f"   Acceptance Criteria: {story.get('acceptance_criteria')}\n"
+            
+            # Add status and priority for context
+            if story.get('status'):
+                story_text += f"   Status: {story.get('status')}\n"
+            if story.get('priority'):
+                story_text += f"   Priority: {story.get('priority')}\n"
+            
+            stories_detail.append(story_text)
         
-        prompt = f"""You are a project analyst tasked with creating a comprehensive project summary based on user stories and project context.
+        stories_summary = "\n".join(stories_detail)
+        
+        # Group stories by common themes/features for better analysis
+        story_count_info = f"Analyzing {len(user_stories)} user stories"
+        if len(user_stories) > 20:
+            story_count_info += f" (showing first 20 in detail, {len(user_stories) - 20} additional stories exist)"
+        
+        prompt = f"""You are an expert Business Analyst and Technical Product Manager tasked with creating a comprehensive, actionable project summary. Your goal is to provide deep insights that help the team understand the project's scope, identify risks, and make informed decisions.
 
-**User Stories ({len(user_stories)} total):**
+# PROJECT CONTEXT
+{story_count_info}
+
+# USER STORIES ANALYSIS
 {stories_summary}
-
 """
         
-        # Add project context if available
+        # Add rich project context if available
         if project_memory and hasattr(project_memory, 'domain_context'):
             domain_context = project_memory.domain_context
+            prompt += "\n# EXISTING PROJECT KNOWLEDGE\n"
+            
             if domain_context.business_rules:
-                prompt += f"**Known Business Rules:**\n" + "\n".join([f"- {rule}" for rule in domain_context.business_rules]) + "\n\n"
+                prompt += "**Business Rules:**\n" + "\n".join([f"- {rule}" for rule in domain_context.business_rules]) + "\n\n"
+            
             if domain_context.technical_stack:
                 prompt += f"**Technical Stack:** {', '.join(domain_context.technical_stack)}\n\n"
+            
+            if domain_context.compliance_requirements:
+                prompt += "**Compliance Requirements:**\n" + "\n".join([f"- {req}" for req in domain_context.compliance_requirements]) + "\n\n"
+            
+            if domain_context.stakeholders:
+                prompt += f"**Key Stakeholders:** {', '.join(domain_context.stakeholders)}\n\n"
         
-        prompt += """**Instructions:**
-Create a comprehensive project summary with the following sections:
+        prompt += """
+# YOUR TASK
+Analyze the user stories comprehensively and create a professional project summary that includes:
 
-1. **Project Overview**: High-level description of what this project does
-2. **Key Features**: List of main features and capabilities
-3. **Business Context**: Business objectives and value proposition
-4. **Technical Details**: Architecture and technical approach
-5. **Open Questions**: Categorized questions that need clarification
+## 1. PROJECT OVERVIEW
+- Provide a clear, concise high-level description of what this project accomplishes
+- Identify the primary problem being solved
+- Describe the target users/audience
 
-**Open Questions Categories:**
-- requirements: Unclear or missing requirements
-- technical: Technical architecture or implementation questions  
-- edge_cases: Potential edge cases or error scenarios not addressed
+## 2. KEY FEATURES & CAPABILITIES
+- List 5-8 major features derived from the user stories
+- Prioritize features by business impact
+- Group related features together
+- Be specific and actionable
 
-**Output Format:**
-Please format your response as JSON:
+## 3. BUSINESS CONTEXT & VALUE
+- Explain the business objectives and expected outcomes
+- Identify the value proposition for users and stakeholders
+- Note any competitive advantages or unique selling points
+- Consider ROI and business impact
+
+## 4. TECHNICAL APPROACH & ARCHITECTURE
+- Infer the technical architecture from the stories
+- Identify required integrations, APIs, or third-party services
+- Note data handling and storage requirements
+- Highlight scalability and performance considerations
+- Mention security and compliance aspects
+
+## 5. OPEN QUESTIONS & RISKS
+Identify critical gaps requiring clarification in these categories:
+
+**Requirements Questions (high priority first):**
+- Missing or unclear functional requirements
+- Ambiguous user stories that need refinement
+- Conflicting requirements between stories
+- Undefined business rules or validation logic
+
+**Technical Questions (high priority first):**
+- Unclear technical implementation details
+- Missing non-functional requirements (performance, security, scalability)
+- Integration points that need specification
+- Technology choices that need validation
+
+**Edge Cases & Error Scenarios (high priority first):**
+- Unhandled error conditions
+- Missing validation rules
+- Potential security vulnerabilities
+- Scalability concerns
+- Data consistency and integrity questions
+
+## 6. CONFIDENCE ASSESSMENT
+Provide a confidence score (0.0 to 1.0) based on:
+- Clarity and completeness of user stories (40%)
+- Consistency across stories (30%)
+- Presence of acceptance criteria (20%)
+- Technical feasibility (10%)
+
+# OUTPUT FORMAT
+Respond ONLY with valid JSON in this exact structure:
+
 ```json
 {
-  "title": "Project Name",
-  "overview": "High-level project description",
-  "key_features": ["Feature 1", "Feature 2", "Feature 3"],
-  "business_context": "Business objectives and value",
+  "title": "Concise project name (2-5 words)",
+  "overview": "2-3 sentence project overview focusing on problem, solution, and impact",
+  "key_features": [
+    "Feature 1: Clear description",
+    "Feature 2: Clear description",
+    "Feature 3: Clear description"
+  ],
+  "business_context": "1-2 paragraph explanation of business objectives, target users, and expected value",
   "technical_details": {
-    "architecture": "Technical architecture approach",
-    "stack": "Technology stack summary"
+    "architecture": "Description of technical architecture and approach",
+    "stack": "Technology stack summary",
+    "integrations": "Third-party integrations and APIs",
+    "data_handling": "Data storage and processing approach",
+    "security": "Security and compliance considerations"
   },
   "open_questions": [
-    {"category": "requirements", "question": "Question about requirements", "priority": "high|medium|low"},
-    {"category": "technical", "question": "Technical question", "priority": "high|medium|low"}
+    {
+      "category": "requirements",
+      "question": "Specific, actionable question",
+      "priority": "high"
+    },
+    {
+      "category": "technical",
+      "question": "Specific, actionable question",
+      "priority": "medium"
+    },
+    {
+      "category": "edge_cases",
+      "question": "Specific, actionable question",
+      "priority": "low"
+    }
   ],
-  "confidence_score": 0.85
+  "confidence_score": 0.75
 }
 ```
 
-Generate the project summary now:"""
+# IMPORTANT GUIDELINES
+- Be specific and actionable - avoid generic statements
+- Focus on insights derived from actual user stories, not assumptions
+- Prioritize open questions by business impact
+- If information is missing from stories, mark it as an open question rather than making assumptions
+- Keep language professional and concise
+- Ensure JSON is valid and properly formatted
+
+Generate the comprehensive project summary now:"""
         
         return prompt
     
@@ -675,14 +777,62 @@ Generate the project summary now:"""
             if json_start != -1 and json_end > 0:
                 json_str = response_text[json_start:json_end]
                 summary_data = json.loads(json_str)
+                
+                # Normalize the response to match expected format
+                summary_data = self._normalize_summary_data(summary_data)
                 return summary_data
             
             # Fallback to structured parsing if JSON fails
             return self._create_fallback_summary()
             
-        except (json.JSONDecodeError, KeyError):
-            logger.warning("Failed to parse summary JSON, using fallback")
+        except (json.JSONDecodeError, KeyError) as e:
+            logger.warning(f"Failed to parse summary JSON: {e}, using fallback")
             return self._create_fallback_summary()
+    
+    def _normalize_summary_data(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Normalize AI response to match ProjectSummary model format."""
+        # Handle open_questions format
+        if 'open_questions' in data:
+            # If it's already in correct format, keep it
+            if isinstance(data['open_questions'], list) and len(data['open_questions']) > 0:
+                if isinstance(data['open_questions'][0], dict):
+                    # Already correct format
+                    pass
+                elif isinstance(data['open_questions'][0], str):
+                    # Convert string array to proper format
+                    data['open_questions'] = [
+                        {
+                            "category": "requirements",
+                            "question": q,
+                            "priority": "medium"
+                        }
+                        for q in data['open_questions']
+                    ]
+        
+        # Handle technical_questions if present (merge into open_questions)
+        if 'technical_questions' in data:
+            tech_questions = data.pop('technical_questions', [])
+            if isinstance(tech_questions, list):
+                for q in tech_questions:
+                    if isinstance(q, str):
+                        data.setdefault('open_questions', []).append({
+                            "category": "technical",
+                            "question": q,
+                            "priority": "medium"
+                        })
+        
+        # Ensure technical_details is a dict
+        if 'technical_details' in data and isinstance(data['technical_details'], dict):
+            # Flatten nested structures if needed
+            tech_details = {}
+            for key, value in data['technical_details'].items():
+                if isinstance(value, str):
+                    tech_details[key] = value
+                else:
+                    tech_details[key] = str(value)
+            data['technical_details'] = tech_details
+        
+        return data
     
     def _create_fallback_summary(self) -> Dict[str, Any]:
         """Create fallback summary when parsing fails."""
