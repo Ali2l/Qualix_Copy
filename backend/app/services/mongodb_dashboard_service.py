@@ -582,3 +582,497 @@ class MongoDBDashboardService:
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Failed to get cross-tool analytics: {str(e)}"
             )
+    
+    async def get_enhanced_dashboard_stats(
+        self,
+        request: Request,
+        project_id: Optional[str] = None,
+        release_id: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """Get enhanced dashboard statistics with new metrics."""
+        try:
+            db = await self._get_db_from_request(request)
+            
+            # Build filters
+            base_filter = {}
+            if project_id and project_id != "all":
+                base_filter["project_id"] = project_id
+            if release_id and release_id != "all":
+                base_filter["release"] = release_id
+            
+            # Total Projects
+            project_filter = {}
+            if project_id and project_id != "all":
+                project_filter["_id"] = project_id
+            total_projects = await db.projects.count_documents(project_filter)
+            
+            # Active User Stories
+            active_stories = await db.raw_user_stories.count_documents(base_filter)
+            
+            # Generated Test Cases
+            test_cases = await db.generated_testcases.count_documents(base_filter)
+            
+            # Validation Progress
+            valid_test_cases = await db.generated_testcases.count_documents({
+                **base_filter, "status": "valid"
+            })
+            validation_progress = round((valid_test_cases / test_cases * 100) if test_cases > 0 else 0, 1)
+            
+            # High Priority Tests
+            high_priority = await db.generated_testcases.count_documents({
+                **base_filter, "priority": "high"
+            })
+            
+            # AI Generation Success
+            completed_jobs = await db.generation_jobs.count_documents({
+                **base_filter, "status": "completed"
+            })
+            total_jobs = await db.generation_jobs.count_documents(base_filter)
+            ai_success = round((completed_jobs / total_jobs * 100) if total_jobs > 0 else 0, 1)
+            
+            # Project Summaries
+            summary_filter = {}
+            if project_id and project_id != "all":
+                summary_filter["project_id"] = project_id
+            project_summaries = await db.project_summaries.count_documents(summary_filter)
+            
+            # Average AI Confidence
+            pipeline = [
+                {"$match": summary_filter},
+                {"$group": {"_id": None, "avgConfidence": {"$avg": "$confidence_score"}}}
+            ]
+            confidence_result = await db.project_summaries.aggregate(pipeline).to_list(1)
+            avg_confidence = round(confidence_result[0]["avgConfidence"] * 100 if confidence_result else 0, 1)
+            
+            return {
+                "totalProjects": total_projects,
+                "activeUserStories": active_stories,
+                "generatedTestCases": test_cases,
+                "validationProgress": validation_progress,
+                "highPriorityTests": high_priority,
+                "aiGenerationSuccess": ai_success,
+                "projectSummaries": project_summaries,
+                "avgAIConfidence": avg_confidence
+            }
+            
+        except Exception as e:
+            logger.error(f"Failed to get enhanced dashboard stats: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to get enhanced stats: {str(e)}"
+            )
+    
+    async def get_test_case_type_distribution(
+        self,
+        request: Request,
+        project_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """Get test case distribution by type."""
+        try:
+            db = await self._get_db_from_request(request)
+            
+            base_filter = {}
+            if project_id and project_id != "all":
+                base_filter["project_id"] = project_id
+            
+            # Aggregate by type
+            pipeline = [
+                {"$match": base_filter},
+                {"$group": {"_id": "$type", "count": {"$sum": 1}}},
+                {"$sort": {"count": -1}}
+            ]
+            
+            results = await db.generated_testcases.aggregate(pipeline).to_list(None)
+            total = sum(r["count"] for r in results)
+            
+            # Categorize types
+            type_map = {}
+            for result in results:
+                test_type = result["_id"] or "unknown"
+                count = result["count"]
+                
+                # Categorize multi-type tests as "Mixed"
+                if "|" in test_type or "," in test_type:
+                    type_map["Mixed"] = type_map.get("Mixed", 0) + count
+                elif "functional" in test_type.lower():
+                    type_map["Functional"] = type_map.get("Functional", 0) + count
+                elif "boundary" in test_type.lower():
+                    type_map["Boundary"] = type_map.get("Boundary", 0) + count
+                elif "error" in test_type.lower():
+                    type_map["Error"] = type_map.get("Error", 0) + count
+                else:
+                    type_map["Other"] = type_map.get("Other", 0) + count
+            
+            # Format response
+            distribution = [
+                {
+                    "name": name,
+                    "value": count,
+                    "percentage": round((count / total * 100) if total > 0 else 0, 1)
+                }
+                for name, count in sorted(type_map.items(), key=lambda x: x[1], reverse=True)
+            ]
+            
+            return distribution
+            
+        except Exception as e:
+            logger.error(f"Failed to get type distribution: {e}")
+            return []
+    
+    async def get_test_case_priority_breakdown(
+        self,
+        request: Request,
+        project_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """Get test case distribution by priority."""
+        try:
+            db = await self._get_db_from_request(request)
+            
+            base_filter = {}
+            if project_id and project_id != "all":
+                base_filter["project_id"] = project_id
+            
+            # Count by priority
+            high = await db.generated_testcases.count_documents({**base_filter, "priority": "high"})
+            medium = await db.generated_testcases.count_documents({**base_filter, "priority": "medium"})
+            low = await db.generated_testcases.count_documents({**base_filter, "priority": "low"})
+            
+            return [
+                {"priority": "High", "count": high, "color": "#ff4d4f"},
+                {"priority": "Medium", "count": medium, "color": "#faad14"},
+                {"priority": "Low", "count": low, "color": "#52c41a"}
+            ]
+            
+        except Exception as e:
+            logger.error(f"Failed to get priority breakdown: {e}")
+            return []
+    
+    async def get_validation_status_chart(
+        self,
+        request: Request,
+        project_id: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """Get validation status with pending count."""
+        try:
+            db = await self._get_db_from_request(request)
+            
+            base_filter = {}
+            if project_id and project_id != "all":
+                base_filter["project_id"] = project_id
+            
+            # Count by status
+            valid = await db.generated_testcases.count_documents({**base_filter, "status": "valid"})
+            not_validated = await db.generated_testcases.count_documents({**base_filter, "status": "not_validated"})
+            invalid = await db.generated_testcases.count_documents({**base_filter, "status": "invalid"})
+            
+            total = valid + not_validated + invalid
+            
+            return {
+                "data": [
+                    {
+                        "name": "Validated",
+                        "value": round((valid / total * 100) if total > 0 else 0, 1),
+                        "count": valid,
+                        "color": "#52c41a"
+                    },
+                    {
+                        "name": "Pending",
+                        "value": round((not_validated / total * 100) if total > 0 else 0, 1),
+                        "count": not_validated,
+                        "color": "#faad14"
+                    },
+                    {
+                        "name": "Invalid",
+                        "value": round((invalid / total * 100) if total > 0 else 0, 1),
+                        "count": invalid,
+                        "color": "#ff4d4f"
+                    }
+                ],
+                "centerText": f"{not_validated} Pending"
+            }
+            
+        except Exception as e:
+            logger.error(f"Failed to get validation status: {e}")
+            return {"data": [], "centerText": "0 Pending"}
+    
+    async def get_generation_timeline(
+        self,
+        request: Request,
+        days: int = 30,
+        project_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """Get test case generation timeline."""
+        try:
+            db = await self._get_db_from_request(request)
+            
+            # Calculate date range
+            end_date = datetime.utcnow()
+            start_date = end_date - timedelta(days=days)
+            
+            base_filter = {"created_at": {"$gte": start_date, "$lte": end_date}}
+            if project_id and project_id != "all":
+                base_filter["project_id"] = project_id
+            
+            # Aggregate by date
+            pipeline = [
+                {"$match": base_filter},
+                {
+                    "$group": {
+                        "_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$created_at"}},
+                        "count": {"$sum": 1}
+                    }
+                },
+                {"$sort": {"_id": 1}}
+            ]
+            
+            results = await db.generated_testcases.aggregate(pipeline).to_list(None)
+            
+            # Fill in missing dates with 0
+            timeline = {}
+            current_date = start_date
+            while current_date <= end_date:
+                date_str = current_date.strftime("%Y-%m-%d")
+                timeline[date_str] = 0
+                current_date += timedelta(days=1)
+            
+            # Update with actual counts
+            for result in results:
+                timeline[result["_id"]] = result["count"]
+            
+            return [
+                {"date": date, "count": count}
+                for date, count in sorted(timeline.items())
+            ]
+            
+        except Exception as e:
+            logger.error(f"Failed to get generation timeline: {e}")
+            return []
+    
+    async def get_ai_model_performance(
+        self,
+        request: Request,
+        project_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """Get AI model performance metrics."""
+        try:
+            db = await self._get_db_from_request(request)
+            
+            base_filter = {}
+            if project_id and project_id != "all":
+                base_filter["project_id"] = project_id
+            
+            # Aggregate by model
+            pipeline = [
+                {"$match": base_filter},
+                {
+                    "$group": {
+                        "_id": "$model_name",
+                        "jobs": {"$sum": 1},
+                        "avgTime": {
+                            "$avg": {
+                                "$subtract": [
+                                    {"$toDate": "$completed_at"},
+                                    {"$toDate": "$started_at"}
+                                ]
+                            }
+                        },
+                        "completed": {
+                            "$sum": {"$cond": [{"$eq": ["$status", "completed"]}, 1, 0]}
+                        }
+                    }
+                },
+                {"$sort": {"jobs": -1}}
+            ]
+            
+            results = await db.generation_jobs.aggregate(pipeline).to_list(None)
+            
+            return [
+                {
+                    "model": result["_id"] or "Unknown",
+                    "jobs": result["jobs"],
+                    "avgTime": round(result.get("avgTime", 0) / 1000, 1),  # Convert to seconds
+                    "successRate": round((result["completed"] / result["jobs"] * 100) if result["jobs"] > 0 else 0, 1)
+                }
+                for result in results
+            ]
+            
+        except Exception as e:
+            logger.error(f"Failed to get model performance: {e}")
+            return []
+    
+    async def get_health_score(
+        self,
+        request: Request,
+        project_id: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """Calculate overall project health score."""
+        try:
+            db = await self._get_db_from_request(request)
+            
+            base_filter = {}
+            if project_id and project_id != "all":
+                base_filter["project_id"] = project_id
+            
+            # Test Coverage (stories with tests / total stories)
+            total_stories = await db.raw_user_stories.count_documents(base_filter)
+            test_cases = await db.generated_testcases.count_documents(base_filter)
+            test_coverage = min(100, round((test_cases / total_stories) if total_stories > 0 else 0, 0))
+            
+            # Validation Rate (validated / total tests)
+            valid_tests = await db.generated_testcases.count_documents({**base_filter, "status": "valid"})
+            validation_rate = round((valid_tests / test_cases * 100) if test_cases > 0 else 0, 0)
+            
+            # AI Confidence (average confidence score)
+            summary_filter = {}
+            if project_id and project_id != "all":
+                summary_filter["project_id"] = project_id
+            pipeline = [
+                {"$match": summary_filter},
+                {"$group": {"_id": None, "avgConfidence": {"$avg": "$confidence_score"}}}
+            ]
+            confidence_result = await db.project_summaries.aggregate(pipeline).to_list(1)
+            ai_confidence = round(confidence_result[0]["avgConfidence"] * 100 if confidence_result else 0, 0)
+            
+            # Test Quality (non-invalid tests / total tests)
+            invalid_tests = await db.generated_testcases.count_documents({**base_filter, "status": "invalid"})
+            test_quality = round(((test_cases - invalid_tests) / test_cases * 100) if test_cases > 0 else 0, 0)
+            
+            # Overall Score (weighted average)
+            overall = round((test_coverage * 0.3 + validation_rate * 0.3 + ai_confidence * 0.2 + test_quality * 0.2), 0)
+            
+            return {
+                "overall": int(overall),
+                "breakdown": {
+                    "testCoverage": int(test_coverage),
+                    "validationRate": int(validation_rate),
+                    "aiConfidence": int(ai_confidence),
+                    "testQuality": int(test_quality)
+                }
+            }
+            
+        except Exception as e:
+            logger.error(f"Failed to calculate health score: {e}")
+            return {"overall": 0, "breakdown": {}}
+    
+    async def get_recent_activity(
+        self,
+        request: Request,
+        limit: int = 10,
+        project_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """Get recent activity feed."""
+        try:
+            db = await self._get_db_from_request(request)
+            
+            base_filter = {}
+            if project_id and project_id != "all":
+                base_filter["project_id"] = project_id
+            
+            activities = []
+            
+            # Recent test case generations
+            recent_jobs = await db.generation_jobs.find(base_filter).sort("created_at", -1).limit(5).to_list(5)
+            for job in recent_jobs:
+                success_count = job.get("success_count", 0)
+                story_ids = job.get("story_ids", [])
+                story_id = story_ids[0] if story_ids else "unknown"
+                activities.append({
+                    "type": "test_generation",
+                    "message": f"{success_count} test cases generated for {story_id}",
+                    "timestamp": job.get("created_at", datetime.utcnow()).isoformat(),
+                    "icon": "check-circle",
+                    "color": "success"
+                })
+            
+            # Recent project summary approvals
+            summary_filter = {}
+            if project_id and project_id != "all":
+                summary_filter["project_id"] = project_id
+            recent_summaries = await db.project_summaries.find(
+                {"$and": [summary_filter, {"status": {"$in": ["approved", "rejected"]}}]}
+            ).sort("last_updated", -1).limit(3).to_list(3)
+            for summary in recent_summaries:
+                status = summary.get("status")
+                activities.append({
+                    "type": "summary_status",
+                    "message": f"Project summary {status}",
+                    "timestamp": summary.get("last_updated", datetime.utcnow()).isoformat(),
+                    "icon": "file-protect" if status == "approved" else "close-circle",
+                    "color": "success" if status == "approved" else "error"
+                })
+            
+            # Sort all activities by timestamp and limit
+            activities.sort(key=lambda x: x["timestamp"], reverse=True)
+            return activities[:limit]
+            
+        except Exception as e:
+            logger.error(f"Failed to get recent activity: {e}")
+            return []
+    
+    async def get_smart_alerts(
+        self,
+        request: Request,
+        project_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """Get smart alerts and recommendations."""
+        try:
+            db = await self._get_db_from_request(request)
+            
+            base_filter = {}
+            if project_id and project_id != "all":
+                base_filter["project_id"] = project_id
+            
+            alerts = []
+            
+            # Alert: Pending validation
+            not_validated = await db.generated_testcases.count_documents({
+                **base_filter, "status": "not_validated"
+            })
+            if not_validated > 0:
+                alerts.append({
+                    "type": "warning",
+                    "message": f"{not_validated} test cases need validation",
+                    "action": "Validate Now",
+                    "actionLink": "/test-cases?status=not_validated",
+                    "priority": "high" if not_validated > 20 else "medium"
+                })
+            
+            # Alert: Stories without tests
+            stories_with_tests = await db.generated_testcases.distinct("story_id", base_filter)
+            total_stories = await db.raw_user_stories.count_documents(base_filter)
+            stories_without_tests = total_stories - len(stories_with_tests)
+            if stories_without_tests > 0:
+                alerts.append({
+                    "type": "info",
+                    "message": f"Consider generating tests for {stories_without_tests} uncovered stories",
+                    "action": "Generate Tests",
+                    "actionLink": "/user-stories",
+                    "priority": "medium"
+                })
+            
+            # Alert: AI success
+            failed_jobs = await db.generation_jobs.count_documents({
+                **base_filter, "status": "failed"
+            })
+            if failed_jobs == 0:
+                alerts.append({
+                    "type": "success",
+                    "message": "All AI generation jobs completed successfully",
+                    "action": None,
+                    "actionLink": None,
+                    "priority": "low"
+                })
+            else:
+                alerts.append({
+                    "type": "error",
+                    "message": f"{failed_jobs} AI generation jobs failed",
+                    "action": "View Logs",
+                    "actionLink": "/generation-jobs?status=failed",
+                    "priority": "high"
+                })
+            
+            return alerts
+            
+        except Exception as e:
+            logger.error(f"Failed to get smart alerts: {e}")
+            return []

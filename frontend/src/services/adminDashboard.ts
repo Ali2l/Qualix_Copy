@@ -1,18 +1,15 @@
 import { apiClient } from './api';
 
-// Admin Dashboard interfaces (extends regular dashboard interfaces)
+// Admin Dashboard interfaces with new metrics
 export interface AdminDashboardStats {
+  totalTenants: number;
   totalProjects: number;
-  rawUserStories: number;
-  cleanedUserStories: number;
+  totalUserStories: number;
   generatedTestCases: number;
-  validTestCases: number;
-  invalidTestCases: number;
-  sprintMappings: number;
-  approvalRate: number;
-  // Additional admin-specific stats
-  totalTenants?: number;
-  activeTenants?: number;
+  testCaseValidationRate: number;
+  aiGenerationJobs: number;
+  projectSummaries: number;
+  summaryApprovalRate: number;
 }
 
 export interface TestCaseStatusData {
@@ -98,16 +95,14 @@ export const adminDashboardService = {
       console.error('Error fetching admin dashboard metrics:', error);
       return {
         stats: {
-          totalProjects: 0,
-          rawUserStories: 0,
-          cleanedUserStories: 0,
-          generatedTestCases: 0,
-          validTestCases: 0,
-          invalidTestCases: 0,
-          sprintMappings: 0,
-          approvalRate: 0,
           totalTenants: 0,
-          activeTenants: 0
+          totalProjects: 0,
+          totalUserStories: 0,
+          generatedTestCases: 0,
+          testCaseValidationRate: 0,
+          aiGenerationJobs: 0,
+          projectSummaries: 0,
+          summaryApprovalRate: 0
         },
         charts: {
           testCaseStatus: [],
@@ -150,16 +145,14 @@ export const adminDashboardService = {
     } catch (error) {
       console.error('Error fetching admin dashboard stats:', error);
       return {
-        totalProjects: 0,
-        rawUserStories: 0,
-        cleanedUserStories: 0,
-        generatedTestCases: 0,
-        validTestCases: 0,
-        invalidTestCases: 0,
-        sprintMappings: 0,
-        approvalRate: 0,
         totalTenants: 0,
-        activeTenants: 0
+        totalProjects: 0,
+        totalUserStories: 0,
+        generatedTestCases: 0,
+        testCaseValidationRate: 0,
+        aiGenerationJobs: 0,
+        projectSummaries: 0,
+        summaryApprovalRate: 0
       };
     }
   },
@@ -249,6 +242,120 @@ export const adminDashboardService = {
     } catch (error) {
       console.error('Error fetching admin dashboard releases:', error);
       return [{ id: 'all', name: 'All Releases' }];
+    }
+  },
+
+  // Get AI model usage chart data
+  async getAIModelUsage(tenantSlug?: string, projectId?: string): Promise<Array<{name: string, jobs: number}>> {
+    try {
+      const params = new URLSearchParams();
+      if (tenantSlug) {
+        params.append('tenant_slug', tenantSlug);
+      }
+      if (projectId && projectId !== 'all') {
+        params.append('project_id', projectId);
+      }
+
+      const response = await apiClient.get<{ data: Array<{name: string, jobs: number}> }>(
+        `/api/v1/admin/dashboard/charts/ai-model-usage?${params.toString()}`
+      );
+      
+      return response.data.data;
+    } catch (error) {
+      console.error('Error fetching AI model usage:', error);
+      return [];
+    }
+  },
+
+  // Get tenant activity comparison chart data
+  async getTenantActivity(projectId?: string): Promise<Array<{tenant: string, projects: number, stories: number, testCases: number, jobs: number}>> {
+    try {
+      const params = new URLSearchParams();
+      if (projectId && projectId !== 'all') {
+        params.append('project_id', projectId);
+      }
+
+      const response = await apiClient.get<{ data: Array<{tenant: string, projects: number, stories: number, testCases: number, jobs: number}> }>(
+        `/api/v1/admin/dashboard/charts/tenant-activity?${params.toString()}`
+      );
+      
+      return response.data.data;
+    } catch (error) {
+      console.error('Error fetching tenant activity:', error);
+      return [];
+    }
+  },
+
+  // Get AI success rate chart data
+  async getAISuccessRate(tenantSlug?: string, projectId?: string): Promise<Array<{name: string, value: number, color: string}>> {
+    try {
+      const params = new URLSearchParams();
+      if (tenantSlug) {
+        params.append('tenant_slug', tenantSlug);
+      }
+      if (projectId && projectId !== 'all') {
+        params.append('project_id', projectId);
+      }
+
+      const response = await apiClient.get<{ data: Array<{name: string, value: number, color: string}> }>(
+        `/api/v1/admin/dashboard/charts/ai-success-rate?${params.toString()}`
+      );
+      
+      return response.data.data;
+    } catch (error) {
+      console.error('Error fetching AI success rate:', error);
+      return [
+        { name: 'Completed', value: 0, color: '#52c41a' },
+        { name: 'Failed', value: 0, color: '#ff4d4f' }
+      ];
+    }
+  },
+
+  // Get project summaries status chart data
+  async getProjectSummariesStatus(tenantSlug?: string, projectId?: string): Promise<Array<{status: string, count: number, color: string}>> {
+    try {
+      const params = new URLSearchParams();
+      if (tenantSlug) {
+        params.append('tenant_slug', tenantSlug);
+      }
+      if (projectId && projectId !== 'all') {
+        params.append('project_id', projectId);
+      }
+
+      const response = await apiClient.get<{ data: Array<{status: string, count: number, color: string}> }>(
+        `/api/v1/admin/dashboard/charts/project-summaries-status?${params.toString()}`
+      );
+      
+      return response.data.data;
+    } catch (error) {
+      console.error('Error fetching project summaries status:', error);
+      return [];
+    }
+  },
+
+  // Get test case validation chart data
+  async getTestCaseValidation(tenantSlug?: string, projectId?: string): Promise<Array<{name: string, value: number, color: string}>> {
+    try {
+      const params = new URLSearchParams();
+      if (tenantSlug) {
+        params.append('tenant_slug', tenantSlug);
+      }
+      if (projectId && projectId !== 'all') {
+        params.append('project_id', projectId);
+      }
+
+      const response = await apiClient.get<{ data: Array<{name: string, value: number, color: string}> }>(
+        `/api/v1/admin/dashboard/charts/test-case-validation?${params.toString()}`
+      );
+      
+      return response.data.data;
+    } catch (error) {
+      console.error('Error fetching test case validation:', error);
+      return [
+        { name: 'Valid', value: 0, color: '#52c41a' },
+        { name: 'Not Validated', value: 100, color: '#faad14' },
+        { name: 'Invalid', value: 0, color: '#ff4d4f' }
+      ];
     }
   }
 };

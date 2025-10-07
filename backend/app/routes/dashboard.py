@@ -192,3 +192,158 @@ async def get_cross_tool_analytics(
     )
     
     return analytics
+
+
+# ========== Enhanced Dashboard Endpoints ==========
+
+@router.get("/enhanced-stats")
+async def get_enhanced_stats(
+    request: Request,
+    project_id: Optional[str] = None,
+    release_id: Optional[str] = None
+):
+    """Get enhanced dashboard statistics with new metrics."""
+    user = get_current_user(request)
+    service = MongoDBDashboardService()
+    
+    return await service.get_enhanced_dashboard_stats(
+        request=request,
+        project_id=project_id,
+        release_id=release_id
+    )
+
+
+@router.get("/charts/type-distribution")
+async def get_type_distribution(
+    request: Request,
+    project_id: Optional[str] = None
+):
+    """Get test case type distribution for pie chart."""
+    user = get_current_user(request)
+    service = MongoDBDashboardService()
+    
+    data = await service.get_test_case_type_distribution(
+        request=request,
+        project_id=project_id
+    )
+    
+    return {"data": data}
+
+
+@router.get("/charts/priority-breakdown")
+async def get_priority_breakdown(
+    request: Request,
+    project_id: Optional[str] = None
+):
+    """Get test case priority breakdown for horizontal bar chart."""
+    user = get_current_user(request)
+    service = MongoDBDashboardService()
+    
+    data = await service.get_test_case_priority_breakdown(
+        request=request,
+        project_id=project_id
+    )
+    
+    return {"data": data}
+
+
+@router.get("/charts/validation-status")
+async def get_validation_status(
+    request: Request,
+    project_id: Optional[str] = None
+):
+    """Get validation status with pending count."""
+    user = get_current_user(request)
+    service = MongoDBDashboardService()
+    
+    return await service.get_validation_status_chart(
+        request=request,
+        project_id=project_id
+    )
+
+
+@router.get("/charts/generation-timeline")
+async def get_generation_timeline(
+    request: Request,
+    days: int = 30,
+    project_id: Optional[str] = None
+):
+    """Get test case generation timeline."""
+    user = get_current_user(request)
+    service = MongoDBDashboardService()
+    
+    data = await service.get_generation_timeline(
+        request=request,
+        days=days,
+        project_id=project_id
+    )
+    
+    return {"data": data}
+
+
+@router.get("/charts/model-performance")
+async def get_model_performance(
+    request: Request,
+    project_id: Optional[str] = None
+):
+    """Get AI model performance metrics."""
+    user = get_current_user(request)
+    service = MongoDBDashboardService()
+    
+    data = await service.get_ai_model_performance(
+        request=request,
+        project_id=project_id
+    )
+    
+    return {"data": data}
+
+
+@router.get("/health-score")
+async def get_health_score(
+    request: Request,
+    project_id: Optional[str] = None
+):
+    """Get overall project health score."""
+    user = get_current_user(request)
+    service = MongoDBDashboardService()
+    
+    return await service.get_health_score(
+        request=request,
+        project_id=project_id
+    )
+
+
+@router.get("/recent-activity")
+async def get_recent_activity(
+    request: Request,
+    limit: int = 10,
+    project_id: Optional[str] = None
+):
+    """Get recent activity feed."""
+    user = get_current_user(request)
+    service = MongoDBDashboardService()
+    
+    data = await service.get_recent_activity(
+        request=request,
+        limit=limit,
+        project_id=project_id
+    )
+    
+    return {"data": data}
+
+
+@router.get("/smart-alerts")
+async def get_smart_alerts(
+    request: Request,
+    project_id: Optional[str] = None
+):
+    """Get smart alerts and recommendations."""
+    user = get_current_user(request)
+    service = MongoDBDashboardService()
+    
+    data = await service.get_smart_alerts(
+        request=request,
+        project_id=project_id
+    )
+    
+    return {"data": data}
