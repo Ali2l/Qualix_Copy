@@ -7,20 +7,26 @@ import {
   Col,
   Statistic,
   Select,
-  Button,
   Space,
   Typography,
   Spin,
   theme,
-  message
+  message,
+  Alert,
+  Button,
+  List,
+  Badge,
+  Progress
 } from 'antd';
 import {
+  ProjectOutlined,
   FileTextOutlined,
   CheckSquareOutlined,
-  CloseSquareOutlined,
-  ProjectOutlined,
   PercentageOutlined,
-  BranchesOutlined,
+  FireOutlined,
+  RobotOutlined,
+  FileProtectOutlined,
+  ThunderboltOutlined,
   ReloadOutlined
 } from '@ant-design/icons';
 import {
@@ -38,9 +44,21 @@ import {
   LineChart,
   Line
 } from 'recharts';
-import { dashboardService, DashboardStats, TestCaseStatusData, ApprovalData, TimeSeriesData } from '../../services/dashboard';
+import {
+  dashboardService,
+  EnhancedDashboardStats,
+  TestCaseTypeData,
+  PriorityBreakdownData,
+  ValidationStatusData,
+  TimelineData,
+  ModelPerformanceData,
+  HealthScore,
+  ActivityItem,
+  SmartAlert
+} from '../../services/dashboard';
 
 const { Option } = Select;
+const { Text } = Typography;
 
 const DashboardPage: React.FC = () => {
   const { t } = useTranslation();
@@ -50,24 +68,30 @@ const DashboardPage: React.FC = () => {
   const [selectedProject, setSelectedProject] = useState<string>('all');
   const [selectedRelease, setSelectedRelease] = useState<string>('all');
   const [loading, setLoading] = useState(false);
-  const [stats, setStats] = useState<DashboardStats | null>(null);
-  const [testCaseStatusData, setTestCaseStatusData] = useState<TestCaseStatusData[]>([]);
-  const [approvalData, setApprovalData] = useState<ApprovalData[]>([]);
-  const [timeSeriesData, setTimeSeriesData] = useState<TimeSeriesData[]>([]);
-
+  
+  // Enhanced dashboard state
+  const [enhancedStats, setEnhancedStats] = useState<EnhancedDashboardStats | null>(null);
+  const [typeDistribution, setTypeDistribution] = useState<TestCaseTypeData[]>([]);
+  const [priorityBreakdown, setPriorityBreakdown] = useState<PriorityBreakdownData[]>([]);
+  const [validationStatus, setValidationStatus] = useState<ValidationStatusData | null>(null);
+  const [timeline, setTimeline] = useState<TimelineData[]>([]);
+  const [modelPerformance, setModelPerformance] = useState<ModelPerformanceData[]>([]);
+  const [healthScore, setHealthScore] = useState<HealthScore | null>(null);
+  const [recentActivity, setRecentActivity] = useState<ActivityItem[]>([]);
+  const [smartAlerts, setSmartAlerts] = useState<SmartAlert[]>([]);
+  
   const [projects, setProjects] = useState<any[]>([]);
   const [releases, setReleases] = useState<any[]>([]);
   const [loadingOptions, setLoadingOptions] = useState(true);
-  const [crossToolAnalytics, setCrossToolAnalytics] = useState<any>(null);
 
-  // Load projects from all dev tools
+  // Load projects
   useEffect(() => {
     const loadProjects = async () => {
       try {
         setLoadingOptions(true);
         const allProjects = await dashboardService.getAllProjects();
         setProjects([
-          { value: 'all', label: t('dashboard.allProjects') },
+          { value: 'all', label: t('dashboard.allProjects') || 'All Projects' },
           ...allProjects.map(p => ({ 
             value: p._id || p.id, 
             label: p.display_name || p.name,
@@ -92,51 +116,60 @@ const DashboardPage: React.FC = () => {
           selectedProject === 'all' ? undefined : selectedProject
         );
         setReleases([
-          { value: 'all', label: t('dashboard.allReleases') },
+          { value: 'all', label: t('dashboard.allReleases') || 'All Releases' },
           ...availableReleases.map(r => ({ value: r, label: r }))
         ]);
         
-        // Reset release selection if current selection is not available
         if (selectedRelease !== 'all' && !availableReleases.includes(selectedRelease)) {
           setSelectedRelease('all');
         }
       } catch (error) {
         console.error('Error loading releases:', error);
-        setReleases([{ value: 'all', label: t('dashboard.allReleases') }]);
+        setReleases([{ value: 'all', label: t('dashboard.allReleases') || 'All Releases' }]);
       }
     };
     
     loadReleases();
   }, [selectedProject, selectedRelease, t]);
 
-  // Load dashboard data when filters change
+  // Load all dashboard data
   useEffect(() => {
-    const loadData = async () => {
+    const fetchAllData = async () => {
       setLoading(true);
       try {
         const projectFilter = selectedProject === 'all' ? undefined : selectedProject;
         const releaseFilter = selectedRelease === 'all' ? undefined : selectedRelease;
         
-        // Load standard metrics
-        const metricsData = await dashboardService.getMetrics(projectFilter, releaseFilter);
-
-        setStats(metricsData.stats);
-        setTestCaseStatusData(metricsData.charts.testCaseStatus);
-        setApprovalData(metricsData.charts.approvalRate);
-        setTimeSeriesData(metricsData.charts.timeSeries);
+        const [stats, types, priorities, validation, time, models, health, activity, alerts] = await Promise.all([
+          dashboardService.getEnhancedStats(projectFilter, releaseFilter),
+          dashboardService.getTypeDistribution(projectFilter),
+          dashboardService.getPriorityBreakdown(projectFilter),
+          dashboardService.getValidationStatus(projectFilter),
+          dashboardService.getGenerationTimeline(30, projectFilter),
+          dashboardService.getModelPerformance(projectFilter),
+          dashboardService.getHealthScore(projectFilter),
+          dashboardService.getRecentActivity(10, projectFilter),
+          dashboardService.getSmartAlerts(projectFilter)
+        ]);
         
-        // Load cross-tool analytics
-        const crossToolData = await dashboardService.getCrossToolAnalytics(projectFilter);
-        setCrossToolAnalytics(crossToolData);
+        setEnhancedStats(stats);
+        setTypeDistribution(types);
+        setPriorityBreakdown(priorities);
+        setValidationStatus(validation);
+        setTimeline(time);
+        setModelPerformance(models);
+        setHealthScore(health);
+        setRecentActivity(activity);
+        setSmartAlerts(alerts);
       } catch (error) {
         console.error('Error fetching dashboard data:', error);
-        message.error(t('dashboard.loadError'));
+        message.error(t('dashboard.loadError') || 'Failed to load dashboard data');
       } finally {
         setLoading(false);
       }
     };
     
-    loadData();
+    fetchAllData();
   }, [selectedProject, selectedRelease, t]);
 
   const handleReset = () => {
@@ -144,357 +177,402 @@ const DashboardPage: React.FC = () => {
     setSelectedRelease('all');
   };
 
+  // Chart colors
+  const COLORS = ['#1890ff', '#52c41a', '#faad14', '#ff4d4f', '#722ed1', '#13c2c2'];
+
   return (
     <PageContainer
-      title={t('dashboard.title')}
-      subTitle={
-        selectedProject !== 'all' || selectedRelease !== 'all' 
-          ? `${t('dashboard.filteredView')}: ${selectedProject !== 'all' ? projects.find(p => p.value === selectedProject)?.label || t('dashboard.selectedProject') : t('dashboard.allProjects')}${selectedRelease !== 'all' ? ` - ${selectedRelease}` : ''}`
-          : t('dashboard.subtitle')
-      }
+      title={t('dashboard.title') || 'Dashboard & Reporting'}
+      subTitle={t('dashboard.subtitle') || 'Comprehensive overview of QA metrics and analytics'}
     >
-      {/* Filter Section */}
-      <Card style={{ marginBottom: 24 }}>
-        <Row gutter={[16, 16]} align="middle">
-          <Col xs={24} sm={8} md={6}>
-            <Space direction="vertical" size="small" style={{ width: '100%' }}>
-              <Typography.Text strong>{t('dashboard.project')}</Typography.Text>
-              <Select
-                value={selectedProject}
-                onChange={setSelectedProject}
-                style={{ width: '100%' }}
-                placeholder={t('dashboard.selectProject')}
-                loading={loadingOptions}
-              >
-                {projects.map(option => (
-                  <Option key={option.value} value={option.value}>
-                    {option.label}
-                  </Option>
+      <Space direction="vertical" size="large" style={{ width: '100%' }}>
+        
+        {/* Filter Section */}
+        <Card>
+          <Row gutter={[16, 16]} align="middle">
+            <Col xs={24} sm={8} md={6}>
+              <Space direction="vertical" size="small" style={{ width: '100%' }}>
+                <Text strong>{t('dashboard.project') || 'Project'}</Text>
+                <Select
+                  value={selectedProject}
+                  onChange={setSelectedProject}
+                  style={{ width: '100%' }}
+                  placeholder={t('dashboard.selectProject') || 'Select Project'}
+                  loading={loadingOptions}
+                >
+                  {projects.map(option => (
+                    <Option key={option.value} value={option.value}>
+                      {option.label}
+                    </Option>
+                  ))}
+                </Select>
+              </Space>
+            </Col>
+            <Col xs={24} sm={8} md={6}>
+              <Space direction="vertical" size="small" style={{ width: '100%' }}>
+                <Text strong>{t('dashboard.release') || 'Release'}</Text>
+                <Select
+                  value={selectedRelease}
+                  onChange={setSelectedRelease}
+                  style={{ width: '100%' }}
+                  placeholder={t('dashboard.selectRelease') || 'Select Release'}
+                  disabled={selectedProject === 'all'}
+                >
+                  {releases.map(option => (
+                    <Option key={option.value} value={option.value}>
+                      {option.label}
+                    </Option>
+                  ))}
+                </Select>
+              </Space>
+            </Col>
+            <Col xs={24} sm={8} md={12}>
+              <Space style={{ marginTop: 24 }}>
+                <Button 
+                  icon={<ReloadOutlined />}
+                  onClick={handleReset}
+                  loading={loading}
+                >
+                  {t('dashboard.resetFilters') || 'Reset Filters'}
+                </Button>
+              </Space>
+            </Col>
+          </Row>
+        </Card>
+
+        <Spin spinning={loading}>
+          
+          {/* Smart Alerts */}
+          {smartAlerts.length > 0 && (
+            <Card title="Smart Alerts">
+              <Space direction="vertical" style={{ width: '100%' }}>
+                {smartAlerts.map((alert, idx) => (
+                  <Alert
+                    key={idx}
+                    type={alert.type}
+                    message={alert.message}
+                    action={
+                      alert.action ? (
+                        <Button size="small" type="link">
+                          {alert.action}
+                        </Button>
+                      ) : null
+                    }
+                    showIcon
+                  />
                 ))}
-              </Select>
-            </Space>
-          </Col>
-          <Col xs={24} sm={8} md={6}>
-            <Space direction="vertical" size="small" style={{ width: '100%' }}>
-              <Typography.Text strong>{t('dashboard.release')}</Typography.Text>
-              <Select
-                value={selectedRelease}
-                onChange={setSelectedRelease}
-                style={{ width: '100%' }}
-                placeholder={t('dashboard.selectRelease')}
-                disabled={selectedProject === 'all'}
-              >
-                {releases.map(option => (
-                  <Option key={option.value} value={option.value}>
-                    {option.label}
-                  </Option>
-                ))}
-              </Select>
-            </Space>
-          </Col>
-          <Col xs={24} sm={8} md={12}>
-            <Space style={{ marginTop: 24 }}>
-              <Button 
-                icon={<ReloadOutlined />}
-                onClick={handleReset}
-                loading={loading}
-              >
-                {t('dashboard.resetFilters')}
-              </Button>
-            </Space>
-          </Col>
-        </Row>
-      </Card>
+              </Space>
+            </Card>
+          )}
 
-      <Spin spinning={loading}>
-        {/* Statistics Cards */}
-        <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
-          <Col xs={24} sm={12} md={6}>
-            <Card>
-              <Statistic
-                title={t('dashboard.cleanedUserStories')}
-                value={stats?.cleanedUserStories || 0}
-                prefix={<FileTextOutlined />}
-                valueStyle={{ color: token.colorSuccess }}
-              />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={6}>
-            <Card>
-              <Statistic
-                title={t('dashboard.rawUserStories')}
-                value={stats?.rawUserStories || 0}
-                prefix={<FileTextOutlined />}
-                valueStyle={{ color: token.colorWarning }}
-              />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={6}>
-            <Card>
-              <Statistic
-                title={t('dashboard.generatedTestCases')}
-                value={stats?.generatedTestCases || 0}
-                prefix={<CheckSquareOutlined />}
-                valueStyle={{ color: token.colorPrimary }}
-              />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={6}>
-            <Card>
-              <Statistic
-                title={t('dashboard.validTestCases')}
-                value={stats?.validTestCases || 0}
-                prefix={<CheckSquareOutlined />}
-                valueStyle={{ color: token.colorSuccess }}
-              />
-            </Card>
-          </Col>
-        </Row>
+          {/* 8 KPI Cards */}
+          <Row gutter={[16, 16]}>
+            <Col xs={12} sm={12} md={6} lg={3}>
+              <Card>
+                <Statistic
+                  title="Total Projects"
+                  value={enhancedStats?.totalProjects || 0}
+                  prefix={<ProjectOutlined />}
+                  valueStyle={{ color: token.colorPrimary }}
+                />
+              </Card>
+            </Col>
+            <Col xs={12} sm={12} md={6} lg={3}>
+              <Card>
+                <Statistic
+                  title="Active User Stories"
+                  value={enhancedStats?.activeUserStories || 0}
+                  prefix={<FileTextOutlined />}
+                  valueStyle={{ color: token.colorInfo }}
+                />
+              </Card>
+            </Col>
+            <Col xs={12} sm={12} md={6} lg={3}>
+              <Card>
+                <Statistic
+                  title="Generated Test Cases"
+                  value={enhancedStats?.generatedTestCases || 0}
+                  prefix={<CheckSquareOutlined />}
+                  valueStyle={{ color: token.colorWarning }}
+                />
+              </Card>
+            </Col>
+            <Col xs={12} sm={12} md={6} lg={3}>
+              <Card>
+                <Statistic
+                  title="Validation Progress"
+                  value={enhancedStats?.validationProgress || 0}
+                  suffix="%"
+                  precision={1}
+                  prefix={<PercentageOutlined />}
+                  valueStyle={{ 
+                    color: (enhancedStats?.validationProgress || 0) > 70 
+                      ? token.colorSuccess 
+                      : (enhancedStats?.validationProgress || 0) > 40 
+                        ? token.colorWarning 
+                        : token.colorError 
+                  }}
+                />
+              </Card>
+            </Col>
+            <Col xs={12} sm={12} md={6} lg={3}>
+              <Card>
+                <Statistic
+                  title="High Priority Tests"
+                  value={enhancedStats?.highPriorityTests || 0}
+                  prefix={<FireOutlined />}
+                  valueStyle={{ color: token.colorError }}
+                />
+              </Card>
+            </Col>
+            <Col xs={12} sm={12} md={6} lg={3}>
+              <Card>
+                <Statistic
+                  title="AI Generation Success"
+                  value={enhancedStats?.aiGenerationSuccess || 0}
+                  suffix="%"
+                  precision={1}
+                  prefix={<RobotOutlined />}
+                  valueStyle={{ color: token.colorSuccess }}
+                />
+              </Card>
+            </Col>
+            <Col xs={12} sm={12} md={6} lg={3}>
+              <Card>
+                <Statistic
+                  title="Project Summaries"
+                  value={enhancedStats?.projectSummaries || 0}
+                  prefix={<FileProtectOutlined />}
+                  valueStyle={{ color: '#722ed1' }}
+                />
+              </Card>
+            </Col>
+            <Col xs={12} sm={12} md={6} lg={3}>
+              <Card>
+                <Statistic
+                  title="Avg AI Confidence"
+                  value={enhancedStats?.avgAIConfidence || 0}
+                  suffix="%"
+                  precision={1}
+                  prefix={<ThunderboltOutlined />}
+                  valueStyle={{ color: '#fadb14' }}
+                />
+              </Card>
+            </Col>
+          </Row>
 
-        <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
-          <Col xs={24} sm={12} md={6}>
-            <Card>
-              <Statistic
-                title={t('dashboard.invalidTestCases')}
-                value={stats?.invalidTestCases || 0}
-                prefix={<CloseSquareOutlined />}
-                valueStyle={{ color: token.colorError }}
-              />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={6}>
-            <Card>
-              <Statistic
-                title={t('dashboard.sprintMappings')}
-                value={stats?.sprintMappings || 0}
-                prefix={<BranchesOutlined />}
-                valueStyle={{ color: token.colorInfo }}
-              />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={6}>
-            <Card>
-              <Statistic
-                title={t('dashboard.totalProjects')}
-                value={stats?.totalProjects || 0}
-                prefix={<ProjectOutlined />}
-                valueStyle={{ color: token.colorPrimary }}
-              />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={6}>
-            <Card>
-              <Statistic
-                title={t('dashboard.approvalRate')}
-                value={stats?.approvalRate || 0}
-                suffix="%"
-                precision={2}
-                prefix={<PercentageOutlined />}
-                valueStyle={{ color: stats && stats.approvalRate > 70 ? token.colorSuccess : token.colorWarning }}
-              />
-            </Card>
-          </Col>
-        </Row>
-
-        {/* Charts Section */}
-        <Row gutter={[16, 16]}>
-          {/* Bar Chart - Test Case Status */}
-          <Col xs={24} lg={12}>
-            <Card title={t('dashboard.testCaseStatusChart')} size="small">
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={testCaseStatusData}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="name" />
-                  <YAxis />
-                  <Tooltip />
-                  <Legend />
-                  <Bar dataKey="valid" fill={token.colorSuccess} name={t('dashboard.valid')} />
-                  <Bar dataKey="invalid" fill={token.colorError} name={t('dashboard.invalid')} />
-                </BarChart>
-              </ResponsiveContainer>
-            </Card>
-          </Col>
-
-          {/* Donut Chart - Approval Rate */}
-          <Col xs={24} lg={12}>
-            <Card title={t('dashboard.approvalRateChart')} size="small">
-              <ResponsiveContainer width="100%" height={300}>
-                <PieChart>
-                  <Pie
-                    data={approvalData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={60}
-                    outerRadius={100}
-                    paddingAngle={5}
-                    dataKey="value"
-                    label={({ name, value }: any) => `${name}: ${value.toFixed(1)}%`}
-                  >
-                    {approvalData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(value: any) => [`${value.toFixed(2)}%`, t('dashboard.percentage')]} />
-                </PieChart>
-              </ResponsiveContainer>
-            </Card>
-          </Col>
-        </Row>
-
-        {/* Line Chart - Test Cases Over Time */}
-        <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-          <Col xs={24}>
-            <Card title={t('dashboard.timeSeriesChart')} size="small">
-              <ResponsiveContainer width="100%" height={400}>
-                <LineChart data={timeSeriesData}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis 
-                    dataKey="date" 
-                    tickFormatter={(value: any) => new Date(value).toLocaleDateString()}
-                  />
-                  <YAxis />
-                  <Tooltip 
-                    labelFormatter={(value: any) => new Date(value).toLocaleDateString()}
-                    formatter={(value: any) => [value, t('dashboard.testCases')]}
-                  />
-                  <Legend />
-                  <Line 
-                    type="monotone" 
-                    dataKey="testCases" 
-                    stroke={token.colorPrimary} 
-                    strokeWidth={3}
-                    dot={{ fill: token.colorPrimary, strokeWidth: 2, r: 4 }}
-                    name={t('dashboard.testCasesGenerated')}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            </Card>
-          </Col>
-        </Row>
-
-        {/* Cross-Tool Analytics Section */}
-        {crossToolAnalytics && (
-          <>
-            {/* Tool Distribution Chart */}
-            <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-              <Col xs={24} lg={12}>
-                <Card title="Work Items by Tool" size="small">
-                  <ResponsiveContainer width="100%" height={300}>
-                    <PieChart>
-                      <Pie
-                        data={crossToolAnalytics.tool_distribution || []}
-                        cx="50%"
-                        cy="50%"
-                        outerRadius={100}
-                        paddingAngle={5}
-                        dataKey="value"
-                        label={({ name, value }: any) => value > 0 ? `${name}: ${value}` : ''}
-                      >
-                        {(crossToolAnalytics.tool_distribution || []).map((entry: any, index: number) => (
-                          <Cell key={`cell-${index}`} fill={[
-                            token.colorPrimary,
-                            token.colorSuccess,
-                            token.colorWarning,
-                            token.colorInfo,
-                            token.colorError
-                          ][index % 5]} />
-                        ))}
-                      </Pie>
-                      <Tooltip />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </Card>
-              </Col>
-
-              {/* Quality Metrics */}
-              <Col xs={24} lg={12}>
-                <Card title="Quality Metrics" size="small">
-                  <Row gutter={[16, 16]}>
-                    <Col xs={12}>
+          {/* Health Score Card */}
+          {healthScore && (
+            <Card title="Project Health Score">
+              <Row gutter={16} align="middle">
+                <Col xs={24} sm={24} md={6} lg={6}>
+                  <div style={{ textAlign: 'center' }}>
+                    <Progress
+                      type="circle"
+                      percent={healthScore.overall}
+                      strokeColor={
+                        healthScore.overall > 70 
+                          ? token.colorSuccess 
+                          : healthScore.overall > 50 
+                            ? token.colorWarning 
+                            : token.colorError
+                      }
+                      format={(percent) => `${percent}/100`}
+                      width={120}
+                    />
+                    <div style={{ marginTop: 8 }}>
+                      <Text strong style={{ fontSize: 18 }}>Overall Health</Text>
+                    </div>
+                  </div>
+                </Col>
+                <Col xs={24} sm={24} md={18} lg={18}>
+                  <Row gutter={16}>
+                    <Col xs={12} sm={12} md={6}>
                       <Statistic
-                        title="Test Coverage Ratio"
-                        value={crossToolAnalytics.velocity_metrics?.test_coverage_ratio || 0}
+                        title="Test Coverage"
+                        value={healthScore.breakdown.testCoverage}
                         suffix="%"
                         valueStyle={{ 
-                          color: (crossToolAnalytics.velocity_metrics?.test_coverage_ratio || 0) > 70 
-                            ? token.colorSuccess 
-                            : token.colorWarning 
+                          color: healthScore.breakdown.testCoverage > 70 ? token.colorSuccess : token.colorWarning 
                         }}
                       />
                     </Col>
-                    <Col xs={12}>
+                    <Col xs={12} sm={12} md={6}>
                       <Statistic
-                        title="Test Quality Score"
-                        value={crossToolAnalytics.quality_metrics?.test_quality_score || 0}
+                        title="Validation Rate"
+                        value={healthScore.breakdown.validationRate}
                         suffix="%"
                         valueStyle={{ 
-                          color: (crossToolAnalytics.quality_metrics?.test_quality_score || 0) > 80 
-                            ? token.colorSuccess 
-                            : token.colorWarning 
+                          color: healthScore.breakdown.validationRate > 60 ? token.colorSuccess : token.colorWarning 
                         }}
                       />
                     </Col>
-                    <Col xs={12}>
+                    <Col xs={12} sm={12} md={6}>
                       <Statistic
-                        title="Total Work Items"
-                        value={crossToolAnalytics.velocity_metrics?.total_work_items || 0}
-                        valueStyle={{ color: token.colorPrimary }}
-                      />
-                    </Col>
-                    <Col xs={12}>
-                      <Statistic
-                        title="Approval Score"
-                        value={crossToolAnalytics.quality_metrics?.approval_score || 0}
+                        title="AI Confidence"
+                        value={healthScore.breakdown.aiConfidence}
                         suffix="%"
                         valueStyle={{ 
-                          color: (crossToolAnalytics.quality_metrics?.approval_score || 0) > 60 
-                            ? token.colorSuccess 
-                            : token.colorError 
+                          color: healthScore.breakdown.aiConfidence > 75 ? token.colorSuccess : token.colorWarning 
+                        }}
+                      />
+                    </Col>
+                    <Col xs={12} sm={12} md={6}>
+                      <Statistic
+                        title="Test Quality"
+                        value={healthScore.breakdown.testQuality}
+                        suffix="%"
+                        valueStyle={{ 
+                          color: healthScore.breakdown.testQuality > 90 ? token.colorSuccess : token.colorWarning 
                         }}
                       />
                     </Col>
                   </Row>
-                </Card>
-              </Col>
-            </Row>
+                </Col>
+              </Row>
+            </Card>
+          )}
 
-            {/* Tool-specific Breakdown */}
-            <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-              <Col xs={24}>
-                <Card title="Tool-Specific Breakdown" size="small">
-                  <Row gutter={[16, 16]}>
-                    {Object.entries(crossToolAnalytics.by_tool || {}).map(([tool, metrics]: [string, any]) => (
-                      <Col xs={24} sm={12} md={8} lg={4} key={tool}>
-                        <Card size="small" style={{ textAlign: 'center' }}>
-                          <Typography.Text strong style={{ textTransform: 'uppercase' }}>
-                            {tool}
-                          </Typography.Text>
-                          <div style={{ marginTop: 8 }}>
-                            <Statistic
-                              value={metrics.total_items || 0}
-                              valueStyle={{ fontSize: 24 }}
-                            />
-                            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                              Items
-                            </Typography.Text>
-                          </div>
-                          {metrics.projects !== undefined && (
-                            <div style={{ marginTop: 4 }}>
-                              <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                                {metrics.projects} Projects
-                              </Typography.Text>
-                            </div>
-                          )}
-                        </Card>
-                      </Col>
-                    ))}
-                  </Row>
-                </Card>
-              </Col>
-            </Row>
-          </>
-        )}
-      </Spin>
+          {/* Charts Row 1: Type Distribution & Priority Breakdown */}
+          <Row gutter={[16, 16]}>
+            <Col xs={24} lg={12}>
+              <Card title="Test Case Type Distribution" size="small">
+                <ResponsiveContainer width="100%" height={300}>
+                  <PieChart>
+                    <Pie
+                      data={typeDistribution}
+                      cx="50%"
+                      cy="50%"
+                      labelLine={false}
+                      label={({ name, percentage }) => `${name}: ${percentage}%`}
+                      outerRadius={100}
+                      dataKey="value"
+                    >
+                      {typeDistribution.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                    <Legend />
+                  </PieChart>
+                </ResponsiveContainer>
+              </Card>
+            </Col>
+            <Col xs={24} lg={12}>
+              <Card title="Test Case Priority Breakdown" size="small">
+                <ResponsiveContainer width="100%" height={300}>
+                  <BarChart data={priorityBreakdown} layout="vertical">
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis type="number" />
+                    <YAxis dataKey="priority" type="category" />
+                    <Tooltip />
+                    <Legend />
+                    <Bar dataKey="count" name="Count">
+                      {priorityBreakdown.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </Card>
+            </Col>
+          </Row>
+
+          {/* Charts Row 2: Validation Status & Generation Timeline */}
+          <Row gutter={[16, 16]}>
+            <Col xs={24} lg={12}>
+              <Card title={`Validation Status - ${validationStatus?.centerText || '0 Pending'}`} size="small">
+                <ResponsiveContainer width="100%" height={300}>
+                  <PieChart>
+                    <Pie
+                      data={validationStatus?.data || []}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={60}
+                      outerRadius={100}
+                      paddingAngle={5}
+                      dataKey="value"
+                      label={({ name, value }) => `${name}: ${value}%`}
+                    >
+                      {(validationStatus?.data || []).map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(value: any) => [`${value}%`, 'Percentage']} />
+                    <Legend />
+                  </PieChart>
+                </ResponsiveContainer>
+              </Card>
+            </Col>
+            <Col xs={24} lg={12}>
+              <Card title="Test Generation Timeline (30 Days)" size="small">
+                <ResponsiveContainer width="100%" height={300}>
+                  <LineChart data={timeline}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis 
+                      dataKey="date" 
+                      tickFormatter={(value) => new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                    />
+                    <YAxis />
+                    <Tooltip 
+                      labelFormatter={(value) => new Date(value).toLocaleDateString()}
+                      formatter={(value: any) => [value, 'Test Cases']}
+                    />
+                    <Legend />
+                    <Line 
+                      type="monotone" 
+                      dataKey="count" 
+                      stroke={token.colorPrimary} 
+                      strokeWidth={2}
+                      name="Generated"
+                      dot={{ fill: token.colorPrimary, strokeWidth: 2, r: 3 }}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </Card>
+            </Col>
+          </Row>
+
+          {/* Charts Row 3: AI Model Performance */}
+          <Row gutter={[16, 16]}>
+            <Col span={24}>
+              <Card title="AI Model Performance" size="small">
+                <ResponsiveContainer width="100%" height={300}>
+                  <BarChart data={modelPerformance}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="model" />
+                    <YAxis />
+                    <Tooltip />
+                    <Legend />
+                    <Bar dataKey="jobs" fill={token.colorPrimary} name="Jobs" />
+                    <Bar dataKey="avgTime" fill={token.colorSuccess} name="Avg Time (s)" />
+                    <Bar dataKey="successRate" fill={token.colorWarning} name="Success Rate (%)" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </Card>
+            </Col>
+          </Row>
+
+          {/* Recent Activity Feed */}
+          {recentActivity.length > 0 && (
+            <Card title="Recent Activity">
+              <List
+                dataSource={recentActivity}
+                renderItem={(item) => (
+                  <List.Item>
+                    <List.Item.Meta
+                      avatar={<Badge status={item.color as any} />}
+                      title={item.message}
+                      description={new Date(item.timestamp).toLocaleString()}
+                    />
+                  </List.Item>
+                )}
+              />
+            </Card>
+          )}
+
+        </Spin>
+      </Space>
     </PageContainer>
   );
 };

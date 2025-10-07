@@ -72,23 +72,22 @@ class MongoDBAdminDashboardService:
             # Get all active tenants
             tenants = await self.get_all_tenants()
             
-            # Initialize aggregated stats
+            # Initialize aggregated stats with new metrics
             aggregated_stats = {
-                "totalProjects": 0,
-                "rawUserStories": 0,
-                "cleanedUserStories": 0,
-                "generatedTestCases": 0,
-                "validTestCases": 0,
-                "invalidTestCases": 0,
-                "sprintMappings": 0,
-                "approvalRate": 0.0,
                 "totalTenants": len(tenants),
-                "activeTenants": 0
+                "totalProjects": 0,
+                "totalUserStories": 0,
+                "generatedTestCases": 0,
+                "testCaseValidationRate": 0.0,
+                "aiGenerationJobs": 0,
+                "projectSummaries": 0,
+                "summaryApprovalRate": 0.0
             }
             
-            total_approved = 0
+            total_validated = 0
             total_test_cases = 0
-            active_tenant_count = 0
+            total_approved_summaries = 0
+            total_summaries = 0
             
             for tenant in tenants:
                 if tenant["status"] != "active":
@@ -101,38 +100,43 @@ class MongoDBAdminDashboardService:
                         self.logger.warning(f"Could not connect to database for tenant {tenant['slug']}")
                         continue
                         
-                    active_tenant_count += 1
                     self.logger.debug(f"Processing tenant {tenant['slug']} with database {tenant['db_name']}")
                     
-                    # Get stats for this tenant
-                    tenant_stats = await self._get_tenant_stats(
+                    # Get stats for this tenant with new metrics
+                    tenant_stats = await self._get_tenant_stats_new(
                         tenant_db, project_id, release_id
                     )
                     
                     # Aggregate the stats
                     aggregated_stats["totalProjects"] += tenant_stats.get("totalProjects", 0)
-                    aggregated_stats["rawUserStories"] += tenant_stats.get("rawUserStories", 0)
-                    aggregated_stats["cleanedUserStories"] += tenant_stats.get("cleanedUserStories", 0)
+                    aggregated_stats["totalUserStories"] += tenant_stats.get("totalUserStories", 0)
                     aggregated_stats["generatedTestCases"] += tenant_stats.get("generatedTestCases", 0)
-                    aggregated_stats["validTestCases"] += tenant_stats.get("validTestCases", 0)
-                    aggregated_stats["invalidTestCases"] += tenant_stats.get("invalidTestCases", 0)
-                    aggregated_stats["sprintMappings"] += tenant_stats.get("sprintMappings", 0)
+                    aggregated_stats["aiGenerationJobs"] += tenant_stats.get("aiGenerationJobs", 0)
+                    aggregated_stats["projectSummaries"] += tenant_stats.get("projectSummaries", 0)
                     
-                    # Track approval rate calculation
-                    tenant_approved = tenant_stats.get("approvedTestCases", 0)
-                    tenant_total = tenant_stats.get("generatedTestCases", 0)
-                    total_approved += tenant_approved
-                    total_test_cases += tenant_total
+                    # Track validation rate calculation
+                    tenant_validated = tenant_stats.get("validatedTestCases", 0)
+                    tenant_test_cases = tenant_stats.get("generatedTestCases", 0)
+                    total_validated += tenant_validated
+                    total_test_cases += tenant_test_cases
+                    
+                    # Track summary approval rate
+                    tenant_approved_summaries = tenant_stats.get("approvedSummaries", 0)
+                    tenant_summaries = tenant_stats.get("projectSummaries", 0)
+                    total_approved_summaries += tenant_approved_summaries
+                    total_summaries += tenant_summaries
                     
                 except Exception as e:
                     self.logger.warning(f"Error processing tenant {tenant['slug']}: {e}")
                     continue
             
-            # Calculate overall approval rate
+            # Calculate overall validation rate
             if total_test_cases > 0:
-                aggregated_stats["approvalRate"] = round((total_approved / total_test_cases) * 100, 1)
+                aggregated_stats["testCaseValidationRate"] = round((total_validated / total_test_cases) * 100, 1)
             
-            aggregated_stats["activeTenants"] = active_tenant_count
+            # Calculate overall summary approval rate
+            if total_summaries > 0:
+                aggregated_stats["summaryApprovalRate"] = round((total_approved_summaries / total_summaries) * 100, 1)
             
             return aggregated_stats
             
@@ -171,16 +175,24 @@ class MongoDBAdminDashboardService:
             if tenant_db is None:
                 return self._get_empty_stats()
             
-            # Get stats for this specific tenant
-            stats = await self._get_tenant_stats(tenant_db, project_id, release_id)
+            # Get stats for this specific tenant with new metrics
+            stats = await self._get_tenant_stats_new(tenant_db, project_id, release_id)
             
-            # Calculate approval rate
+            # Calculate validation rate
             if stats.get("generatedTestCases", 0) > 0:
-                stats["approvalRate"] = round(
-                    (stats.get("approvedTestCases", 0) / stats["generatedTestCases"]) * 100, 1
+                stats["testCaseValidationRate"] = round(
+                    (stats.get("validatedTestCases", 0) / stats["generatedTestCases"]) * 100, 1
                 )
             else:
-                stats["approvalRate"] = 0.0
+                stats["testCaseValidationRate"] = 0.0
+            
+            # Calculate summary approval rate
+            if stats.get("projectSummaries", 0) > 0:
+                stats["summaryApprovalRate"] = round(
+                    (stats.get("approvedSummaries", 0) / stats["projectSummaries"]) * 100, 1
+                )
+            else:
+                stats["summaryApprovalRate"] = 0.0
             
             return stats
             
@@ -290,6 +302,100 @@ class MongoDBAdminDashboardService:
             
         except Exception as e:
             self.logger.error(f"Error getting stats from tenant database: {e}")
+            return stats
+
+    async def _get_tenant_stats_new(
+        self,
+        tenant_db,
+        project_id: Optional[str] = None,
+        release_id: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Get new statistics metrics for a specific tenant database.
+        
+        Args:
+            tenant_db: MongoDB database instance for the tenant
+            project_id: Optional project filter
+            release_id: Optional release filter
+            
+        Returns:
+            Dictionary with tenant stats (new metrics)
+        """
+        stats = {
+            "totalProjects": 0,
+            "totalUserStories": 0,
+            "generatedTestCases": 0,
+            "validatedTestCases": 0,
+            "aiGenerationJobs": 0,
+            "projectSummaries": 0,
+            "approvedSummaries": 0
+        }
+        
+        try:
+            # Build filters
+            project_filter = {}
+            test_case_filter = {}
+            job_filter = {}
+            summary_filter = {}
+            
+            if project_id and project_id != "all":
+                project_filter["_id"] = project_id
+                test_case_filter["project_id"] = project_id
+                summary_filter["project_id"] = project_id
+            
+            if release_id and release_id != "all":
+                test_case_filter["release"] = release_id
+            
+            # Get projects count
+            try:
+                projects_col = tenant_db.get_collection("projects")
+                stats["totalProjects"] = await projects_col.count_documents(project_filter)
+            except Exception as e:
+                self.logger.warning(f"Error counting projects: {e}")
+            
+            # Get user stories count (from raw_user_stories collection)
+            try:
+                stories_col = tenant_db.get_collection("raw_user_stories")
+                user_story_filter = {}
+                if project_id and project_id != "all":
+                    user_story_filter["project_id"] = project_id
+                stats["totalUserStories"] = await stories_col.count_documents(user_story_filter)
+            except Exception as e:
+                self.logger.warning(f"Error counting user stories: {e}")
+            
+            # Get test cases stats
+            try:
+                test_cases_col = tenant_db.get_collection("generated_testcases")
+                stats["generatedTestCases"] = await test_cases_col.count_documents(test_case_filter)
+                
+                # Count validated test cases (status = "valid")
+                validated_filter = {**test_case_filter, "status": "valid"}
+                stats["validatedTestCases"] = await test_cases_col.count_documents(validated_filter)
+            except Exception as e:
+                self.logger.warning(f"Error counting test cases: {e}")
+            
+            # Get AI generation jobs count
+            try:
+                jobs_col = tenant_db.get_collection("generation_jobs")
+                stats["aiGenerationJobs"] = await jobs_col.count_documents(job_filter)
+            except Exception as e:
+                self.logger.warning(f"Error counting generation jobs: {e}")
+            
+            # Get project summaries stats
+            try:
+                summaries_col = tenant_db.get_collection("project_summaries")
+                stats["projectSummaries"] = await summaries_col.count_documents(summary_filter)
+                
+                # Count approved summaries
+                approved_filter = {**summary_filter, "status": "approved"}
+                stats["approvedSummaries"] = await summaries_col.count_documents(approved_filter)
+            except Exception as e:
+                self.logger.warning(f"Error counting project summaries: {e}")
+            
+            return stats
+            
+        except Exception as e:
+            self.logger.error(f"Error getting new stats from tenant database: {e}")
             return stats
 
     async def get_aggregated_chart_data(
@@ -660,15 +766,364 @@ class MongoDBAdminDashboardService:
     def _get_empty_stats(self) -> Dict[str, Any]:
         """Return empty stats structure."""
         return {
+            "totalTenants": 0,
             "totalProjects": 0,
-            "rawUserStories": 0,
-            "cleanedUserStories": 0,
+            "totalUserStories": 0,
             "generatedTestCases": 0,
-            "validTestCases": 0,
-            "invalidTestCases": 0,
-            "sprintMappings": 0,
-            "approvalRate": 0.0
+            "testCaseValidationRate": 0.0,
+            "aiGenerationJobs": 0,
+            "projectSummaries": 0,
+            "summaryApprovalRate": 0.0
         }
+
+    async def get_ai_model_usage_chart(
+        self,
+        tenant_slug: Optional[str] = None,
+        project_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """
+        Get AI model usage statistics for chart display.
+        
+        Args:
+            tenant_slug: Optional tenant filter
+            project_id: Optional project filter
+            
+        Returns:
+            List of model usage data with model name and job count
+        """
+        try:
+            model_stats = {}
+            
+            if tenant_slug:
+                # Get data from specific tenant
+                master_db = await get_master_db()
+                tenant_doc = await master_db["tenants"].find_one({"slug": tenant_slug})
+                if not tenant_doc:
+                    return []
+                
+                tenant_db = tenant_router.get_tenant_db(tenant_doc["db_name"])
+                if not tenant_db:
+                    return []
+                
+                jobs_col = tenant_db.get_collection("generation_jobs")
+                filter_criteria = {}
+                if project_id and project_id != "all":
+                    filter_criteria["project_id"] = project_id
+                
+                async for job in jobs_col.find(filter_criteria):
+                    model_name = job.get("model_name", "Unknown")
+                    model_stats[model_name] = model_stats.get(model_name, 0) + 1
+            else:
+                # Aggregate from all tenants
+                tenants = await self.get_all_tenants()
+                for tenant in tenants:
+                    if tenant["status"] != "active":
+                        continue
+                    
+                    try:
+                        tenant_db = tenant_router.get_tenant_db(tenant["db_name"])
+                        if not tenant_db:
+                            continue
+                        
+                        jobs_col = tenant_db.get_collection("generation_jobs")
+                        filter_criteria = {}
+                        if project_id and project_id != "all":
+                            filter_criteria["project_id"] = project_id
+                        
+                        async for job in jobs_col.find(filter_criteria):
+                            model_name = job.get("model_name", "Unknown")
+                            model_stats[model_name] = model_stats.get(model_name, 0) + 1
+                    except Exception as e:
+                        self.logger.warning(f"Error getting model usage from tenant {tenant['slug']}: {e}")
+                        continue
+            
+            # Convert to chart format
+            chart_data = [
+                {"name": model, "jobs": count}
+                for model, count in sorted(model_stats.items(), key=lambda x: x[1], reverse=True)
+            ]
+            
+            return chart_data
+            
+        except Exception as e:
+            self.logger.error(f"Error getting AI model usage chart: {e}")
+            return []
+
+    async def get_tenant_activity_chart(
+        self,
+        project_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """
+        Get tenant activity comparison data for chart display.
+        
+        Args:
+            project_id: Optional project filter
+            
+        Returns:
+            List of tenant activity data
+        """
+        try:
+            tenants = await self.get_all_tenants()
+            activity_data = []
+            
+            for tenant in tenants:
+                if tenant["status"] != "active":
+                    continue
+                
+                try:
+                    tenant_db = tenant_router.get_tenant_db(tenant["db_name"])
+                    if not tenant_db:
+                        continue
+                    
+                    # Get stats for this tenant
+                    tenant_stats = await self._get_tenant_stats_new(tenant_db, project_id, None)
+                    
+                    activity_data.append({
+                        "tenant": tenant["name"],
+                        "projects": tenant_stats.get("totalProjects", 0),
+                        "stories": tenant_stats.get("totalUserStories", 0),
+                        "testCases": tenant_stats.get("generatedTestCases", 0),
+                        "jobs": tenant_stats.get("aiGenerationJobs", 0)
+                    })
+                except Exception as e:
+                    self.logger.warning(f"Error getting activity for tenant {tenant['slug']}: {e}")
+                    continue
+            
+            return activity_data
+            
+        except Exception as e:
+            self.logger.error(f"Error getting tenant activity chart: {e}")
+            return []
+
+    async def get_ai_success_rate_chart(
+        self,
+        tenant_slug: Optional[str] = None,
+        project_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """
+        Get AI generation success rate for chart display.
+        
+        Args:
+            tenant_slug: Optional tenant filter
+            project_id: Optional project filter
+            
+        Returns:
+            List with success/failed counts
+        """
+        try:
+            completed = 0
+            failed = 0
+            
+            if tenant_slug:
+                # Get data from specific tenant
+                master_db = await get_master_db()
+                tenant_doc = await master_db["tenants"].find_one({"slug": tenant_slug})
+                if not tenant_doc:
+                    return []
+                
+                tenant_db = tenant_router.get_tenant_db(tenant_doc["db_name"])
+                if not tenant_db:
+                    return []
+                
+                jobs_col = tenant_db.get_collection("generation_jobs")
+                filter_criteria = {}
+                if project_id and project_id != "all":
+                    filter_criteria["project_id"] = project_id
+                
+                completed = await jobs_col.count_documents({**filter_criteria, "status": "completed"})
+                failed = await jobs_col.count_documents({**filter_criteria, "status": "failed"})
+            else:
+                # Aggregate from all tenants
+                tenants = await self.get_all_tenants()
+                for tenant in tenants:
+                    if tenant["status"] != "active":
+                        continue
+                    
+                    try:
+                        tenant_db = tenant_router.get_tenant_db(tenant["db_name"])
+                        if not tenant_db:
+                            continue
+                        
+                        jobs_col = tenant_db.get_collection("generation_jobs")
+                        filter_criteria = {}
+                        if project_id and project_id != "all":
+                            filter_criteria["project_id"] = project_id
+                        
+                        completed += await jobs_col.count_documents({**filter_criteria, "status": "completed"})
+                        failed += await jobs_col.count_documents({**filter_criteria, "status": "failed"})
+                    except Exception as e:
+                        self.logger.warning(f"Error getting AI success rate from tenant {tenant['slug']}: {e}")
+                        continue
+            
+            total = completed + failed
+            if total == 0:
+                return [
+                    {"name": "Completed", "value": 0, "color": "#52c41a"},
+                    {"name": "Failed", "value": 0, "color": "#ff4d4f"}
+                ]
+            
+            return [
+                {"name": "Completed", "value": round((completed / total) * 100, 1), "color": "#52c41a"},
+                {"name": "Failed", "value": round((failed / total) * 100, 1), "color": "#ff4d4f"}
+            ]
+            
+        except Exception as e:
+            self.logger.error(f"Error getting AI success rate chart: {e}")
+            return []
+
+    async def get_project_summaries_status_chart(
+        self,
+        tenant_slug: Optional[str] = None,
+        project_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """
+        Get project summaries status breakdown for chart display.
+        
+        Args:
+            tenant_slug: Optional tenant filter
+            project_id: Optional project filter
+            
+        Returns:
+            List with summary status counts
+        """
+        try:
+            status_counts = {"approved": 0, "draft": 0, "rejected": 0, "pending_review": 0}
+            
+            if tenant_slug:
+                # Get data from specific tenant
+                master_db = await get_master_db()
+                tenant_doc = await master_db["tenants"].find_one({"slug": tenant_slug})
+                if not tenant_doc:
+                    return []
+                
+                tenant_db = tenant_router.get_tenant_db(tenant_doc["db_name"])
+                if not tenant_db:
+                    return []
+                
+                summaries_col = tenant_db.get_collection("project_summaries")
+                filter_criteria = {}
+                if project_id and project_id != "all":
+                    filter_criteria["project_id"] = project_id
+                
+                async for summary in summaries_col.find(filter_criteria):
+                    status = summary.get("status", "draft")
+                    status_counts[status] = status_counts.get(status, 0) + 1
+            else:
+                # Aggregate from all tenants
+                tenants = await self.get_all_tenants()
+                for tenant in tenants:
+                    if tenant["status"] != "active":
+                        continue
+                    
+                    try:
+                        tenant_db = tenant_router.get_tenant_db(tenant["db_name"])
+                        if not tenant_db:
+                            continue
+                        
+                        summaries_col = tenant_db.get_collection("project_summaries")
+                        filter_criteria = {}
+                        if project_id and project_id != "all":
+                            filter_criteria["project_id"] = project_id
+                        
+                        async for summary in summaries_col.find(filter_criteria):
+                            status = summary.get("status", "draft")
+                            status_counts[status] = status_counts.get(status, 0) + 1
+                    except Exception as e:
+                        self.logger.warning(f"Error getting summaries from tenant {tenant['slug']}: {e}")
+                        continue
+            
+            # Convert to chart format
+            return [
+                {"status": "Approved", "count": status_counts.get("approved", 0), "color": "#52c41a"},
+                {"status": "Draft", "count": status_counts.get("draft", 0), "color": "#faad14"},
+                {"status": "Pending Review", "count": status_counts.get("pending_review", 0), "color": "#1890ff"},
+                {"status": "Rejected", "count": status_counts.get("rejected", 0), "color": "#ff4d4f"}
+            ]
+            
+        except Exception as e:
+            self.logger.error(f"Error getting project summaries status chart: {e}")
+            return []
+
+    async def get_test_case_validation_chart(
+        self,
+        tenant_slug: Optional[str] = None,
+        project_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """
+        Get test case validation status for chart display.
+        
+        Args:
+            tenant_slug: Optional tenant filter
+            project_id: Optional project filter
+            
+        Returns:
+            Pie chart data with validation status
+        """
+        try:
+            valid = 0
+            not_validated = 0
+            invalid = 0
+            
+            if tenant_slug:
+                # Get data from specific tenant
+                master_db = await get_master_db()
+                tenant_doc = await master_db["tenants"].find_one({"slug": tenant_slug})
+                if not tenant_doc:
+                    return []
+                
+                tenant_db = tenant_router.get_tenant_db(tenant_doc["db_name"])
+                if not tenant_db:
+                    return []
+                
+                test_cases_col = tenant_db.get_collection("generated_testcases")
+                filter_criteria = {}
+                if project_id and project_id != "all":
+                    filter_criteria["project_id"] = project_id
+                
+                valid = await test_cases_col.count_documents({**filter_criteria, "status": "valid"})
+                not_validated = await test_cases_col.count_documents({**filter_criteria, "status": "not_validated"})
+                invalid = await test_cases_col.count_documents({**filter_criteria, "status": "invalid"})
+            else:
+                # Aggregate from all tenants
+                tenants = await self.get_all_tenants()
+                for tenant in tenants:
+                    if tenant["status"] != "active":
+                        continue
+                    
+                    try:
+                        tenant_db = tenant_router.get_tenant_db(tenant["db_name"])
+                        if not tenant_db:
+                            continue
+                        
+                        test_cases_col = tenant_db.get_collection("generated_testcases")
+                        filter_criteria = {}
+                        if project_id and project_id != "all":
+                            filter_criteria["project_id"] = project_id
+                        
+                        valid += await test_cases_col.count_documents({**filter_criteria, "status": "valid"})
+                        not_validated += await test_cases_col.count_documents({**filter_criteria, "status": "not_validated"})
+                        invalid += await test_cases_col.count_documents({**filter_criteria, "status": "invalid"})
+                    except Exception as e:
+                        self.logger.warning(f"Error getting test case validation from tenant {tenant['slug']}: {e}")
+                        continue
+            
+            total = valid + not_validated + invalid
+            if total == 0:
+                return [
+                    {"name": "Valid", "value": 0, "color": "#52c41a"},
+                    {"name": "Not Validated", "value": 100, "color": "#faad14"},
+                    {"name": "Invalid", "value": 0, "color": "#ff4d4f"}
+                ]
+            
+            return [
+                {"name": "Valid", "value": round((valid / total) * 100, 1), "color": "#52c41a"},
+                {"name": "Not Validated", "value": round((not_validated / total) * 100, 1), "color": "#faad14"},
+                {"name": "Invalid", "value": round((invalid / total) * 100, 1), "color": "#ff4d4f"}
+            ]
+            
+        except Exception as e:
+            self.logger.error(f"Error getting test case validation chart: {e}")
+            return []
 
     async def get_projects_for_dropdown(self, tenant_slug: Optional[str] = None) -> List[Dict[str, Any]]:
         """

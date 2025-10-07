@@ -392,3 +392,191 @@ async def get_admin_dashboard_releases(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to retrieve releases"
         )
+
+
+@router.get("/charts/ai-model-usage")
+@require_role("super_admin")
+async def get_ai_model_usage_chart(
+    request: Request,
+    tenant_slug: Optional[str] = Query(None, description="Tenant slug for filtering"),
+    project_id: Optional[str] = Query("all", description="Project ID for filtering")
+):
+    """
+    Get AI model usage statistics for dashboard chart.
+    
+    Args:
+        tenant_slug: Optional tenant slug for filtering
+        project_id: Optional project ID for filtering
+        
+    Returns:
+        List of AI model usage data
+    """
+    try:
+        service = MongoDBAdminDashboardService()
+        
+        if project_id == "all":
+            project_id = None
+        
+        chart_data = await service.get_ai_model_usage_chart(tenant_slug, project_id)
+        
+        return JSONResponse(
+            status_code=status.HTTP_200_OK,
+            content={"data": chart_data}
+        )
+        
+    except Exception as e:
+        logger.error(f"Failed to get AI model usage chart: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve AI model usage data"
+        )
+
+
+@router.get("/charts/tenant-activity")
+@require_role("super_admin")
+async def get_tenant_activity_chart(
+    request: Request,
+    project_id: Optional[str] = Query("all", description="Project ID for filtering")
+):
+    """
+    Get tenant activity comparison chart data.
+    
+    Args:
+        project_id: Optional project ID for filtering
+        
+    Returns:
+        List of tenant activity data
+    """
+    try:
+        service = MongoDBAdminDashboardService()
+        
+        if project_id == "all":
+            project_id = None
+        
+        chart_data = await service.get_tenant_activity_chart(project_id)
+        
+        return JSONResponse(
+            status_code=status.HTTP_200_OK,
+            content={"data": chart_data}
+        )
+        
+    except Exception as e:
+        logger.error(f"Failed to get tenant activity chart: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve tenant activity data"
+        )
+
+
+@router.get("/charts/ai-success-rate")
+@require_role("super_admin")
+async def get_ai_success_rate_chart(
+    request: Request,
+    tenant_slug: Optional[str] = Query(None, description="Tenant slug for filtering"),
+    project_id: Optional[str] = Query("all", description="Project ID for filtering")
+):
+    """
+    Get AI generation success rate chart data.
+    
+    Args:
+        tenant_slug: Optional tenant slug for filtering
+        project_id: Optional project ID for filtering
+        
+    Returns:
+        Success/failure rate data
+    """
+    try:
+        service = MongoDBAdminDashboardService()
+        
+        if project_id == "all":
+            project_id = None
+        
+        chart_data = await service.get_ai_success_rate_chart(tenant_slug, project_id)
+        
+        return JSONResponse(
+            status_code=status.HTTP_200_OK,
+            content={"data": chart_data}
+        )
+        
+    except Exception as e:
+        logger.error(f"Failed to get AI success rate chart: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve AI success rate data"
+        )
+
+
+@router.get("/charts/project-summaries-status")
+@require_role("super_admin")
+async def get_project_summaries_status_chart(
+    request: Request,
+    tenant_slug: Optional[str] = Query(None, description="Tenant slug for filtering"),
+    project_id: Optional[str] = Query("all", description="Project ID for filtering")
+):
+    """
+    Get project summaries status breakdown chart data.
+    
+    Args:
+        tenant_slug: Optional tenant slug for filtering
+        project_id: Optional project ID for filtering
+        
+    Returns:
+        Summary status breakdown data
+    """
+    try:
+        service = MongoDBAdminDashboardService()
+        
+        if project_id == "all":
+            project_id = None
+        
+        chart_data = await service.get_project_summaries_status_chart(tenant_slug, project_id)
+        
+        return JSONResponse(
+            status_code=status.HTTP_200_OK,
+            content={"data": chart_data}
+        )
+        
+    except Exception as e:
+        logger.error(f"Failed to get project summaries status chart: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve project summaries status data"
+        )
+
+
+@router.get("/charts/test-case-validation")
+@require_role("super_admin")
+async def get_test_case_validation_chart(
+    request: Request,
+    tenant_slug: Optional[str] = Query(None, description="Tenant slug for filtering"),
+    project_id: Optional[str] = Query("all", description="Project ID for filtering")
+):
+    """
+    Get test case validation status chart data.
+    
+    Args:
+        tenant_slug: Optional tenant slug for filtering
+        project_id: Optional project ID for filtering
+        
+    Returns:
+        Test case validation status data
+    """
+    try:
+        service = MongoDBAdminDashboardService()
+        
+        if project_id == "all":
+            project_id = None
+        
+        chart_data = await service.get_test_case_validation_chart(tenant_slug, project_id)
+        
+        return JSONResponse(
+            status_code=status.HTTP_200_OK,
+            content={"data": chart_data}
+        )
+        
+    except Exception as e:
+        logger.error(f"Failed to get test case validation chart: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve test case validation data"
+        )
