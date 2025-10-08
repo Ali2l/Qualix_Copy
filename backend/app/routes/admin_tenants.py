@@ -14,8 +14,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, EmailStr
 from bson import ObjectId
 from firebase_admin import auth as fb_auth
+import firebase_admin
 
-from ..middleware.auth_middleware import get_current_user, require_role
+from ..middleware.auth_middleware import get_current_user, require_role, FIREBASE_INITIALIZED
 from ..db.tenant_router import tenant_router
 from ..services.tenant_provisioner import clone_master_to_tenant
 from ..utils.firebase_auth import set_custom_claims
@@ -142,50 +143,75 @@ async def create_tenant(payload: TenantCreateRequest, request: Request):
 
         # Setup Firebase admin user (always create Firebase users for tenant admins)
         uid: Optional[str] = None
+        firebase_error: Optional[str] = None
         
-        try:
-            # Check if user already exists in Firebase
-            try:
-                user = fb_auth.get_user_by_email(email)
-                uid = user.uid
-                logger.info(f"Existing Firebase user found: {email}")
-                
-                # Update existing user with new password and display name
-                user = fb_auth.update_user(
-                    uid,
-                    password=payload.password,
-                    display_name=payload.initial_admin_name or name,
-                    email_verified=False,
-                    disabled=False
-                )
-                logger.info(f"Updated existing Firebase user: {email}")
-                
-            except fb_auth.UserNotFoundError:
-                # Create new Firebase user following Firebase documentation
-                user = fb_auth.create_user(
-                    email=email,
-                    email_verified=False,
-                    password=payload.password,
-                    display_name=payload.initial_admin_name or name,
-                    disabled=False
-                )
-                uid = user.uid
-                logger.info(f"Successfully created new user: {user.uid}")
-
-            # Set custom claims for tenant admin
-            claims = {
-                "tenant_id": tenant_id,
-                "role": "tenant_admin",
-                "approved": True,
-                "require_password_change": True,  # Force password change on first login
-            }
-            fb_auth.set_custom_user_claims(uid, claims)
-            logger.info(f"Set Firebase custom claims for user: {email}")
-
-        except Exception as e:
-            logger.error(f"Firebase user setup failed for {email}: {e}")
-            # Fallback to dev uid but continue with tenant creation
+        # Check if Firebase is initialized
+        if not FIREBASE_INITIALIZED:
+            error_msg = "Firebase Admin SDK is not initialized. Check GOOGLE_APPLICATION_CREDENTIALS."
+            logger.error(f"[FIREBASE] ❌ {error_msg}")
+            firebase_error = error_msg
             uid = f"dev-{email}"
+        elif not firebase_admin._apps:
+            error_msg = "Firebase Admin SDK apps list is empty."
+            logger.error(f"[FIREBASE] ❌ {error_msg}")
+            firebase_error = error_msg
+            uid = f"dev-{email}"
+        else:
+            try:
+                logger.info(f"[FIREBASE] Starting Firebase user creation for: {email}")
+                
+                # Check if user already exists in Firebase
+                try:
+                    user = fb_auth.get_user_by_email(email)
+                    uid = user.uid
+                    logger.info(f"[FIREBASE] Existing Firebase user found: {email} (UID: {uid})")
+                    
+                    # Update existing user with new password and display name
+                    user = fb_auth.update_user(
+                        uid,
+                        password=payload.password,
+                        display_name=payload.initial_admin_name or name,
+                        email_verified=False,
+                        disabled=False
+                    )
+                    logger.info(f"[FIREBASE] ✅ Updated existing Firebase user: {email}")
+                    
+                except fb_auth.UserNotFoundError:
+                    logger.info(f"[FIREBASE] User not found, creating new Firebase user: {email}")
+                    
+                    # Create new Firebase user following Firebase documentation
+                    try:
+                        user = fb_auth.create_user(
+                            email=email,
+                            email_verified=False,
+                            password=payload.password,
+                            display_name=payload.initial_admin_name or name,
+                            disabled=False
+                        )
+                        uid = user.uid
+                        logger.info(f"[FIREBASE] ✅ Successfully created new Firebase user: {email} (UID: {uid})")
+                    except Exception as create_error:
+                        logger.error(f"[FIREBASE] ❌ Failed to create Firebase user: {create_error}", exc_info=True)
+                        raise
+
+                # Set custom claims for tenant admin
+                claims = {
+                    "tenant_id": tenant_id,
+                    "role": "tenant_admin",
+                    "approved": True,
+                    "require_password_change": True,  # Force password change on first login
+                }
+                
+                logger.info(f"[FIREBASE] Setting custom claims: {claims}")
+                fb_auth.set_custom_user_claims(uid, claims)
+                logger.info(f"[FIREBASE] ✅ Set Firebase custom claims for user: {email}")
+
+            except Exception as e:
+                logger.error(f"[FIREBASE] ❌ Firebase user setup FAILED for {email}: {e}", exc_info=True)
+                firebase_error = str(e)
+                # Fallback to dev uid but continue with tenant creation
+                uid = f"dev-{email}"
+                logger.warning(f"[FIREBASE] Using fallback UID: {uid}")
 
         # Insert initial admin user in tenant database
         tenant_db = tenant_router.get_tenant_db(db_name)
@@ -222,7 +248,8 @@ async def create_tenant(payload: TenantCreateRequest, request: Request):
             },
             "provisioning": provision_summary,
             "firebase_uid": uid,
-            "message": "Tenant created successfully with database and admin user"
+            "firebase_error": firebase_error,
+            "message": "Tenant created successfully with database and admin user" if not firebase_error else f"Tenant created but Firebase setup had issues: {firebase_error}"
         }
         return JSONResponse(status_code=status.HTTP_201_CREATED, content=response)
 
@@ -263,6 +290,8 @@ async def list_tenants(request: Request):
                 "onboarding_url_local": f"{local_protocol}://{slug}.{local_domain}:{frontend_port}",
                 "has_logo": bool(doc.get("logo") or doc.get("logo_url")),
                 "logo_url": doc.get("logo_url"),
+                # Include logo subdocument if present so UI can render it
+                "logo": doc.get("logo"),
             })
 
         return {"tenants": items}
@@ -394,6 +423,55 @@ async def update_tenant(tenant_id: str, payload: TenantUpdateRequest, request: R
     except Exception as e:
         logger.exception(f"Failed to update tenant {tenant_id}: {e}")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to update tenant")
+
+
+@router.get("/{tenant_id}/stats", status_code=status.HTTP_200_OK)
+@require_role("super_admin")
+async def get_tenant_stats(tenant_id: str, request: Request):
+    """
+    Get tenant statistics (projects, users, user stories, test cases count).
+    Used before deletion to show what will be affected.
+    """
+    try:
+        master_db = tenant_router.get_master_db()
+        tenants_col = master_db["tenants"]
+        
+        # Validate ObjectId format
+        try:
+            obj_id = ObjectId(tenant_id)
+        except Exception:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid tenant ID format")
+        
+        # Check if tenant exists
+        tenant = await tenants_col.find_one({"_id": obj_id})
+        if not tenant:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
+        
+        db_name = tenant.get("db_name")
+        
+        # Get tenant database and count documents
+        tenant_db = tenant_router.get_tenant_db(db_name)
+        
+        projects_count = await tenant_db["projects"].count_documents({})
+        users_count = await tenant_db["users"].count_documents({})
+        user_stories_count = await tenant_db["user_stories"].count_documents({})
+        test_cases_count = await tenant_db["generated_testcases"].count_documents({})
+        
+        return {
+            "tenant_id": tenant_id,
+            "tenant_name": tenant.get("name"),
+            "stats": {
+                "projects": projects_count,
+                "users": users_count,
+                "user_stories": user_stories_count,
+                "test_cases": test_cases_count
+            }
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception(f"Failed to get tenant stats {tenant_id}: {e}")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to get tenant stats")
 
 
 @router.delete("/{tenant_id}", status_code=status.HTTP_200_OK)
