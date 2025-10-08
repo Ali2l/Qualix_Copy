@@ -182,6 +182,8 @@ class AuthMiddleware:
             "/api/v1/auth/",
             "/api/v1/tenants/config",
             "/api/v1/tenants/validate",
+            "/api/v1/requests/access",  # Allow user signup without authentication
+            "/api/v1/generation/models",  # Allow model list without authentication
             "/docs",
             "/redoc", 
             "/openapi.json"

@@ -41,7 +41,9 @@ import { AccessPendingPage } from './pages/access-pending';
 
 // Import new page components
 import { UsersListPage, CreateUserPage, UserPermissionsPage } from './pages/users-management';
-import { TenantListPage, CreateTenantPage, TenantPermissionsPage } from './pages/tenant-management';
+import { TenantListPage, CreateTenantPage } from './pages/tenant-management';
+import TenantViewPage from './pages/tenant-management/TenantViewPage';
+import TenantEditPage from './pages/tenant-management/TenantEditPage';
 import { AIProvidersPage, DevToolsPage } from './pages/api-integrations';
 import SettingsPage from './pages/settings/SettingsPage';
 import GeneralSettingsPage from './pages/settings/GeneralSettingsPage';
@@ -183,11 +185,6 @@ const getMenuData = (userRole?: string): MenuDataItem[] => {
           path: '/tenant-management/create',
           name: 'Create Tenant',
           icon: <UserAddOutlined />,
-        },
-        {
-          path: '/tenant-management/permissions',
-          name: 'Tenant Permissions',
-          icon: <SafetyOutlined />,
         },
       ],
     });
@@ -516,9 +513,14 @@ const AppWithTheme: React.FC = () => {
                         <CreateTenantPage />
                       </RequireRole>
                     } />
-                    <Route path="/tenant-management/permissions" element={
+                    <Route path="/tenant-management/view/:tenantId" element={
                       <RequireRole allowedRoles={['super_admin']}>
-                        <TenantPermissionsPage />
+                        <TenantViewPage />
+                      </RequireRole>
+                    } />
+                    <Route path="/tenant-management/edit/:tenantId" element={
+                      <RequireRole allowedRoles={['super_admin']}>
+                        <TenantEditPage />
                       </RequireRole>
                     } />
 

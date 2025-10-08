@@ -4,7 +4,6 @@ import { UserOutlined, LockOutlined, MailOutlined, CheckCircleOutlined, BulbOutl
 import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { auth } from '../../firebase';
 import { Link } from 'react-router-dom';
-import { userService } from '../../services/userService';
 import { useTheme } from '../../contexts/ThemeContext';
 
 const { Title, Text } = Typography;
@@ -24,7 +23,7 @@ const RegisterForm: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [signupSuccess, setSignupSuccess] = useState(false);
   const [userEmail, setUserEmail] = useState('');
-  const { theme, toggleTheme, isDarkMode } = useTheme();
+  const { toggleTheme, isDarkMode } = useTheme();
 
   const onFinish = async (values: RegisterFormData) => {
     if (values.password !== values.confirmPassword) {
@@ -59,9 +58,12 @@ const RegisterForm: React.FC = () => {
           requested_role: values.requestedRole
         });
         
-        // Using the correct access request endpoint with the proper backend URL
-        // Assuming backend runs on port 8000, adjust if different
-        const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
+        // Build backend URL preserving current subdomain for tenant context
+        const currentHost = window.location.hostname; // e.g. site.127.0.0.1.nip.io
+        const protocol = window.location.protocol;
+        const API_BASE_URL = `${protocol}//${currentHost}:8000`;
+
+        console.log('Submitting access request to:', `${API_BASE_URL}/api/v1/requests/access`);
         
         const response = await fetch(`${API_BASE_URL}/api/v1/requests/access`, {
           method: 'POST',

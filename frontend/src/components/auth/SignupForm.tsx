@@ -4,7 +4,6 @@ import { UserOutlined, MailOutlined, LockOutlined, CheckCircleOutlined } from '@
 import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { auth } from '../../firebase';
 import { Link } from 'react-router-dom';
-import { userService } from '../../services/userService';
 
 const { Title, Text } = Typography;
 
@@ -39,27 +38,51 @@ const SignupForm: React.FC = () => {
         displayName: values.displayName
       });
       
-      // 2. Create user profile in MongoDB through the API
+      // 2. Create user access request in MongoDB through the API
       try {
-        console.log('Attempting to create user profile in backend:', {
+        console.log('Submitting access request to backend:', {
           uid: user.uid,
           email: values.email,
-          displayName: values.displayName
+          name: values.displayName,
+          requested_role: 'qa_engineer' // Default role for signup
         });
         
-        const response = await userService.createUserProfile({
-          uid: user.uid,
-          email: values.email,
-          displayName: values.displayName,
-          role: 'pending', // Explicitly set role
-          status: 'pending' // Explicitly set status
+        // Call the correct access request endpoint with proper tenant context
+        // Use the current window location to preserve subdomain
+        const currentHost = window.location.hostname;
+        const currentPort = window.location.port;
+        const protocol = window.location.protocol;
+        
+        // Build API URL preserving the subdomain for tenant context
+        const API_BASE_URL = currentPort 
+          ? `${protocol}//${currentHost}:8000`  // Development with port
+          : `${protocol}//${currentHost}`;      // Production without port
+        
+        console.log('Submitting access request to:', `${API_BASE_URL}/api/v1/requests/access`);
+        console.log('Current subdomain:', currentHost);
+        
+        const response = await fetch(`${API_BASE_URL}/api/v1/requests/access`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            uid: user.uid,
+            email: values.email,
+            name: values.displayName,
+            requested_role: 'qa_engineer' // Default role for simple signup
+          })
         });
         
-        console.log('User profile created successfully:', response);
+        if (!response.ok) {
+          throw new Error(`Failed to create access request: ${response.status}`);
+        }
+        
+        console.log('Access request submitted successfully');
       } catch (apiError: any) {
-        console.error('Failed to create user profile in MongoDB:', apiError);
+        console.error('Failed to submit access request:', apiError);
         // Show error message but continue with the signup process
-        message.warning('Your account was created but there was an issue saving your profile: ' + 
+        message.warning('Your account was created but there was an issue with your access request: ' + 
           (apiError.message || 'Unknown error'));
       }
       
