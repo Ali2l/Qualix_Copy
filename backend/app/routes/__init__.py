@@ -16,6 +16,7 @@ from . import (
     generation_jobs_api,
     dropdown_options_api,
     mongodb_ai_api,
+    mongodb_users_api,
     project_memory_api,
     access_requests_api
     # Other routes temporarily disabled to fix import issues

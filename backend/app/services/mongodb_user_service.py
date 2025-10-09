@@ -85,8 +85,8 @@ class MongoDBUserService:
         """
         try:
             db = await self._get_db_from_request(request)
-
-            user_data = await self._find_user_by_uid(db, uid)
+            
+            user_data = await db[self.collection_name].find_one({"_id": uid})
             
             if not user_data:
                 return None
@@ -126,9 +126,9 @@ class MongoDBUserService:
         """
         try:
             db = await self._get_db_from_request(request)
-
-            # Check if user exists (support ObjectId or string IDs)
-            existing_user = await self._find_user_by_uid(db, uid)
+            
+            # Check if user exists
+            existing_user = await db[self.collection_name].find_one({"_id": uid})
             if not existing_user:
                 return None
             
@@ -143,15 +143,14 @@ class MongoDBUserService:
                 if new_role:
                     update_data["role"] = new_role
             
-            # Update user profile (use the found _id value)
-            target_id = existing_user.get("_id", uid)
+            # Update user profile
             await db[self.collection_name].update_one(
-                {"_id": target_id},
+                {"_id": uid},
                 {"$set": update_data}
             )
             
             # Return updated document
-            updated_user = await db[self.collection_name].find_one({"_id": target_id})
+            updated_user = await db[self.collection_name].find_one({"_id": uid})
             if updated_user:
                 updated_user.pop("_id", None)
                 updated_user["uid"] = uid
@@ -291,14 +290,8 @@ class MongoDBUserService:
         """
         try:
             db = await self._get_db_from_request(request)
-
-            # Resolve the correct _id to delete
-            existing_user = await self._find_user_by_uid(db, uid)
-            if not existing_user:
-                return False
-            target_id = existing_user.get("_id", uid)
-
-            result = await db[self.collection_name].delete_one({"_id": target_id})
+            
+            result = await db[self.collection_name].delete_one({"_id": uid})
             
             return result.deleted_count > 0
             
@@ -327,3 +320,9 @@ class MongoDBUserService:
             return [self._sanitize_value(v) for v in value]
         if isinstance(value, dict):
             return {k: self._sanitize_value(v) for k, v in value.items()}
+        return value
+
+    def _sanitize_doc(self, doc: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        if doc is None:
+            return None
+        return self._sanitize_value(doc)

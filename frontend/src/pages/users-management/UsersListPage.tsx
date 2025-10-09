@@ -91,7 +91,6 @@ const UsersListPage: React.FC = () => {
       content: 'This will permanently delete this user from the system.',
       okText: 'Reject & Delete',
       okType: 'danger',
-      cancelText: 'Cancel',
       onOk: async () => {
         try {
           await apiClient.delete(`/api/v1/users/${user.uid}`);
@@ -112,7 +111,6 @@ const UsersListPage: React.FC = () => {
       content: 'This action cannot be undone. The user will be permanently removed.',
       okText: 'Delete',
       okType: 'danger',
-      cancelText: 'Cancel',
       onOk: async () => {
         try {
           await apiClient.delete(`/api/v1/users/${user.uid}`);
@@ -155,7 +153,6 @@ const UsersListPage: React.FC = () => {
       content: 'This user will no longer be able to access the system.',
       okText: 'Suspend',
       okType: 'danger',
-      cancelText: 'Cancel',
       onOk: async () => {
         try {
           await apiClient.put(`/api/v1/users/${user.uid}/status`, {
@@ -177,7 +174,6 @@ const UsersListPage: React.FC = () => {
       title: `Activate ${user.email}?`,
       content: 'This user will be able to access the system again.',
       okText: 'Activate',
-      cancelText: 'Cancel',
       onOk: async () => {
         try {
           await apiClient.put(`/api/v1/users/${user.uid}/status`, {
@@ -273,18 +269,15 @@ const UsersListPage: React.FC = () => {
       title: 'User',
       dataIndex: 'email',
       key: 'email',
-      render: (text, record) => {
-        const primaryName = record.displayName || (record as any).name || (record.email?.split('@')[0] || text);
-        return (
-          <Space>
-            <Avatar icon={<UserOutlined />} />
-            <div>
-              <div style={{ fontWeight: 500 }}>{primaryName}</div>
-              <div style={{ color: '#666', fontSize: '12px' }}>{record.email}</div>
-            </div>
-          </Space>
-        );
-      },
+      render: (text, record) => (
+        <Space>
+          <Avatar icon={<UserOutlined />} />
+          <div>
+            <div style={{ fontWeight: 500 }}>{record.displayName || text.split('@')[0]}</div>
+            <div style={{ color: '#666', fontSize: '12px' }}>{text}</div>
+          </div>
+        </Space>
+      ),
       sorter: (a, b) => a.email.localeCompare(b.email),
     },
     {
@@ -338,10 +331,17 @@ const UsersListPage: React.FC = () => {
       title: 'Requested Role',
       dataIndex: 'requested_role',
       key: 'requested_role',
-      render: (val?: string) => {
-        if (!val) return '-';
-        return val.replace('_', ' ').toUpperCase();
-      }
+      render: (requestedRole?: string) => {
+        if (!requestedRole) return <span style={{ color: '#999' }}>-</span>;
+        const roleColors: Record<string, string> = {
+          project_manager: 'blue',
+          qa_engineer: 'green',
+          viewer: 'default'
+        };
+        const label = requestedRole.replace('_', ' ').toUpperCase();
+        const color = roleColors[requestedRole] || 'default';
+        return <Tag color={color}>{label}</Tag>;
+      },
     },
     {
       title: 'Created',
