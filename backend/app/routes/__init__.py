@@ -43,6 +43,7 @@ def register_routes(app) -> None:
     app.include_router(generation_jobs_api.router)
     app.include_router(dropdown_options_api.router)
     app.include_router(mongodb_ai_api.router)
+    app.include_router(mongodb_users_api.router)  # Users management API
     app.include_router(project_memory_api.router)  # New AI memory API
     # Public access request endpoints (tenant-aware)
     app.include_router(access_requests_api.router)
