@@ -62,9 +62,9 @@ class MongoDBUserService:
             # Insert user profile
             await db[self.collection_name].insert_one(user_data)
             
-            # Remove _id for response (keep uid)
+            # Remove _id for response (keep uid) and sanitize
             user_data.pop("_id", None)
-            return user_data
+            return self._sanitize_doc(user_data)
             
         except Exception as e:
             logger.error(f"Failed to create user profile: {e}")
@@ -85,8 +85,8 @@ class MongoDBUserService:
         """
         try:
             db = await self._get_db_from_request(request)
-            
-            user_data = await db[self.collection_name].find_one({"_id": uid})
+
+            user_data = await self._find_user_by_uid(db, uid)
             
             if not user_data:
                 return None
@@ -94,8 +94,8 @@ class MongoDBUserService:
             # Remove _id and ensure uid is present
             user_data.pop("_id", None)
             user_data["uid"] = uid
-            
-            return user_data
+
+            return self._sanitize_doc(user_data)
             
         except Exception as e:
             logger.error(f"Failed to get user profile: {e}")
@@ -126,9 +126,9 @@ class MongoDBUserService:
         """
         try:
             db = await self._get_db_from_request(request)
-            
-            # Check if user exists
-            existing_user = await db[self.collection_name].find_one({"_id": uid})
+
+            # Check if user exists (support ObjectId or string IDs)
+            existing_user = await self._find_user_by_uid(db, uid)
             if not existing_user:
                 return None
             
@@ -138,24 +138,25 @@ class MongoDBUserService:
                 "updatedAt": datetime.utcnow().isoformat() + 'Z'
             }
             
-            if new_status == "approved":
+            if new_status in ("approved", "active"):
                 update_data["approvedAt"] = datetime.utcnow().isoformat() + 'Z'
                 if new_role:
                     update_data["role"] = new_role
             
-            # Update user profile
+            # Update user profile (use the found _id value)
+            target_id = existing_user.get("_id", uid)
             await db[self.collection_name].update_one(
-                {"_id": uid},
+                {"_id": target_id},
                 {"$set": update_data}
             )
             
             # Return updated document
-            updated_user = await db[self.collection_name].find_one({"_id": uid})
+            updated_user = await db[self.collection_name].find_one({"_id": target_id})
             if updated_user:
                 updated_user.pop("_id", None)
                 updated_user["uid"] = uid
-            
-            return updated_user
+
+            return self._sanitize_doc(updated_user) if updated_user else None
             
         except Exception as e:
             logger.error(f"Failed to update user status: {e}")
@@ -189,7 +190,7 @@ class MongoDBUserService:
             updated_profile = await self.update_user_status(
                 request=request,
                 uid=uid,
-                new_status="approved",
+                new_status="active",
                 approved_by=approved_by_email,
                 new_role=role
             )
@@ -231,13 +232,15 @@ class MongoDBUserService:
             cursor = db[self.collection_name].find({"status": "pending"})
             users = await cursor.to_list(length=None)
             
-            # Clean up _id fields
-            for user in users:
-                uid = user.pop("_id", None)
+            # Clean and sanitize docs
+            cleaned: List[Dict[str, Any]] = []
+            for doc in users:
+                uid = doc.pop("_id", None)
                 if uid:
-                    user["uid"] = uid
-            
-            return users
+                    doc["uid"] = uid
+                cleaned.append(self._sanitize_doc(doc))
+
+            return cleaned
             
         except Exception as e:
             logger.error(f"Failed to list pending users: {e}")
@@ -258,14 +261,16 @@ class MongoDBUserService:
             
             cursor = db[self.collection_name].find({})
             users = await cursor.to_list(length=None)
-            
-            # Clean up _id fields
-            for user in users:
-                uid = user.pop("_id", None)
+
+            # Clean and sanitize docs
+            cleaned: List[Dict[str, Any]] = []
+            for doc in users:
+                uid = doc.pop("_id", None)
                 if uid:
-                    user["uid"] = uid
-            
-            return users
+                    doc["uid"] = uid
+                cleaned.append(self._sanitize_doc(doc))
+
+            return cleaned
             
         except Exception as e:
             logger.error(f"Failed to list users: {e}")
@@ -286,8 +291,14 @@ class MongoDBUserService:
         """
         try:
             db = await self._get_db_from_request(request)
-            
-            result = await db[self.collection_name].delete_one({"_id": uid})
+
+            # Resolve the correct _id to delete
+            existing_user = await self._find_user_by_uid(db, uid)
+            if not existing_user:
+                return False
+            target_id = existing_user.get("_id", uid)
+
+            result = await db[self.collection_name].delete_one({"_id": target_id})
             
             return result.deleted_count > 0
             
@@ -297,3 +308,22 @@ class MongoDBUserService:
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Failed to delete user profile: {str(e)}"
             )
+
+    # ----------------------
+    # Helpers
+    # ----------------------
+    def _sanitize_value(self, value: Any) -> Any:
+        """Recursively convert Mongo types to JSON-serializable values."""
+        try:
+            from bson import ObjectId
+        except Exception:
+            ObjectId = None  # type: ignore
+
+        if ObjectId is not None and isinstance(value, ObjectId):
+            return str(value)
+        if isinstance(value, datetime):
+            return value.isoformat() + 'Z'
+        if isinstance(value, list):
+            return [self._sanitize_value(v) for v in value]
+        if isinstance(value, dict):
+            return {k: self._sanitize_value(v) for k, v in value.items()}

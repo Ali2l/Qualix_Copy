@@ -1,32 +1,24 @@
 import React, { useState, useEffect } from 'react';
-import { Table, Button, Space, Tag, Avatar, Card, Input, Select, Modal, message, Form, Drawer, Dropdown } from 'antd';
-import { UserOutlined, EditOutlined, DeleteOutlined, SearchOutlined, ReloadOutlined, PlusOutlined, MoreOutlined, KeyOutlined } from '@ant-design/icons';
+import { Table, Button, Space, Tag, Avatar, Card, Input, Select, Modal, message, Dropdown } from 'antd';
+import { UserOutlined, EditOutlined, DeleteOutlined, SearchOutlined, ReloadOutlined, PlusOutlined, MoreOutlined, CheckCircleOutlined, CloseCircleOutlined, StopOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import type { MenuProps } from 'antd';
 import { useNavigate } from 'react-router-dom';
+import { apiClient } from '../../services/api';
 
 interface TenantUser {
-  id: string;
   uid: string;
-  name: string;
   email: string;
+  displayName?: string;
   role: string;
-  status: 'active' | 'inactive' | 'pending' | 'approved';
-  createdAt: string;
-  updatedAt: string;
-  lastLogin?: string;
-  avatar?: string;
-  notes?: string;
-  tenantId: string;
+  requested_role?: string;
+  status: 'pending' | 'active' | 'suspended' | 'rejected';
+  createdAt?: string;
+  updatedAt?: string;
+  approvedAt?: string;
+  approvedBy?: string;
 }
 
-interface EditUserForm {
-  name: string;
-  email: string;
-  role: string;
-  status: string;
-  notes?: string;
-}
 
 const UsersListPage: React.FC = () => {
   const [users, setUsers] = useState<TenantUser[]>([]);
@@ -35,61 +27,30 @@ const UsersListPage: React.FC = () => {
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selectedUser, setSelectedUser] = useState<TenantUser | null>(null);
-  const [editDrawerVisible, setEditDrawerVisible] = useState(false);
-  const [resetPasswordLoading, setResetPasswordLoading] = useState<string | null>(null);
-  const [form] = Form.useForm<EditUserForm>();
+  
+  // Modals
+  const [approveModalVisible, setApproveModalVisible] = useState(false);
+  const [changeRoleModalVisible, setChangeRoleModalVisible] = useState(false);
+  const [selectedRole, setSelectedRole] = useState<string>('');
+  
   const navigate = useNavigate();
 
   // Load users from API
   const loadUsers = async () => {
     setLoading(true);
     try {
-      // TODO: Replace with actual API call to /api/tenant/{tenantId}/users
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      // Mock data with enhanced fields
-      const mockUsers: TenantUser[] = [
-        {
-          id: '1',
-          uid: 'firebase-uid-1',
-          name: 'John Doe',
-          email: 'john@example.com',
-          role: 'project_manager',
-          status: 'active',
-          createdAt: '2024-01-10T08:00:00Z',
-          updatedAt: '2024-01-15T10:30:00Z',
-          lastLogin: '2024-01-15T10:30:00Z',
-          tenantId: 'tenant-1',
-          notes: 'Senior project manager'
-        },
-        {
-          id: '2',
-          uid: 'firebase-uid-2',
-          name: 'Jane Smith',
-          email: 'jane@example.com',
-          role: 'qa_engineer',
-          status: 'active',
-          createdAt: '2024-01-12T09:00:00Z',
-          updatedAt: '2024-01-15T09:15:00Z',
-          lastLogin: '2024-01-15T09:15:00Z',
-          tenantId: 'tenant-1'
-        },
-        {
-          id: '3',
-          uid: 'firebase-uid-3',
-          name: 'Bob Johnson',
-          email: 'bob@example.com',
-          role: 'viewer',
-          status: 'pending',
-          createdAt: '2024-01-14T14:00:00Z',
-          updatedAt: '2024-01-14T14:00:00Z',
-          tenantId: 'tenant-1',
-          notes: 'Awaiting approval'
-        }
-      ];
-      
-      setUsers(mockUsers);
+      const response = await apiClient.get<{ data: TenantUser[]; total: number }>('/api/v1/users/');
+      const raw = response.data.data || [];
+      // Safety: filter out tenant_admin and normalize statuses
+      const cleaned = raw
+        .filter(u => u.role !== 'tenant_admin')
+        .map(u => ({
+          ...u,
+          status: (u.status || 'pending') as TenantUser['status']
+        }));
+      setUsers(cleaned);
     } catch (error) {
+      console.error('Failed to load users:', error);
       message.error('Failed to load users');
     } finally {
       setLoading(false);
@@ -100,135 +61,247 @@ const UsersListPage: React.FC = () => {
     loadUsers();
   }, []);
 
-  const handleDeleteUser = async (user: TenantUser) => {
+  // Approve user handler
+  const handleApproveUser = (user: TenantUser) => {
+    setSelectedUser(user);
+    setSelectedRole(user.requested_role || 'viewer');
+    setApproveModalVisible(true);
+  };
+
+  const confirmApprove = async () => {
+    if (!selectedUser) return;
+    try {
+      await apiClient.post('/api/v1/users/approve', {
+        uid: selectedUser.uid,
+        role: selectedRole
+      });
+      message.success(`User approved as ${selectedRole}`);
+      setApproveModalVisible(false);
+      loadUsers();
+    } catch (error) {
+      console.error('Failed to approve user:', error);
+      message.error('Failed to approve user');
+    }
+  };
+
+  // Reject/Delete user handler
+  const handleRejectUser = (user: TenantUser) => {
     Modal.confirm({
-      title: `Delete user ${user.name}?`,
-      content: 'This action cannot be undone. The user will be permanently removed from the tenant.',
-      okText: 'Delete',
+      title: `Reject ${user.email}?`,
+      content: 'This will permanently delete this user from the system.',
+      okText: 'Reject & Delete',
       okType: 'danger',
+      cancelText: 'Cancel',
       onOk: async () => {
         try {
-          // TODO: API call to DELETE /api/tenant/{tenantId}/users/{userId}
-          await new Promise(resolve => setTimeout(resolve, 1000));
-          setUsers(users.filter(u => u.id !== user.id));
-          message.success(`User ${user.name} deleted successfully`);
+          await apiClient.delete(`/api/v1/users/${user.uid}`);
+          message.success('User rejected and deleted');
+          loadUsers();
         } catch (error) {
+          console.error('Failed to reject user:', error);
+          message.error('Failed to reject user');
+        }
+      }
+    });
+  };
+
+  // Delete user handler
+  const handleDeleteUser = (user: TenantUser) => {
+    Modal.confirm({
+      title: `Delete ${user.email}?`,
+      content: 'This action cannot be undone. The user will be permanently removed.',
+      okText: 'Delete',
+      okType: 'danger',
+      cancelText: 'Cancel',
+      onOk: async () => {
+        try {
+          await apiClient.delete(`/api/v1/users/${user.uid}`);
+          message.success('User deleted successfully');
+          loadUsers();
+        } catch (error) {
+          console.error('Failed to delete user:', error);
           message.error('Failed to delete user');
         }
       }
     });
   };
 
-  const handleResetPassword = async (user: TenantUser) => {
-    setResetPasswordLoading(user.id);
-    try {
-      // TODO: API call to POST /api/tenant/{tenantId}/users/{userId}/reset-password
-      await new Promise(resolve => setTimeout(resolve, 2000));
-      message.success(`Password reset email sent to ${user.email}`);
-    } catch (error) {
-      message.error('Failed to send password reset email');
-    } finally {
-      setResetPasswordLoading(null);
-    }
-  };
-
-  const handleEditUser = (user: TenantUser) => {
+  // Change role handler
+  const handleChangeRole = (user: TenantUser) => {
     setSelectedUser(user);
-    form.setFieldsValue({
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      status: user.status,
-      notes: user.notes || ''
-    });
-    setEditDrawerVisible(true);
+    setSelectedRole(user.role);
+    setChangeRoleModalVisible(true);
   };
 
-  const handleUpdateUser = async (values: EditUserForm) => {
+  const confirmChangeRole = async () => {
     if (!selectedUser) return;
-    
     try {
-      // TODO: API call to PUT /api/tenant/{tenantId}/users/{userId}
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      const updatedUsers = users.map(user => 
-        user.id === selectedUser.id 
-          ? { 
-              ...user, 
-              name: values.name,
-              role: values.role,
-              status: values.status as TenantUser['status'],
-              notes: values.notes,
-              updatedAt: new Date().toISOString()
-            }
-          : user
-      );
-      setUsers(updatedUsers);
-      setEditDrawerVisible(false);
-      setSelectedUser(null);
-      form.resetFields();
-      message.success('User updated successfully');
+      await apiClient.put(`/api/v1/users/${selectedUser.uid}/role`, {
+        role: selectedRole
+      });
+      message.success(`Role updated to ${selectedRole}`);
+      setChangeRoleModalVisible(false);
+      loadUsers();
     } catch (error) {
-      message.error('Failed to update user');
+      console.error('Failed to change role:', error);
+      message.error('Failed to change role');
     }
   };
 
-  const getActionMenu = (record: TenantUser): MenuProps => ({
-    items: [
-      {
-        key: 'edit',
-        label: 'Edit User',
-        icon: <EditOutlined />,
-        onClick: () => handleEditUser(record)
-      },
-      {
-        key: 'reset-password',
-        label: 'Reset Password',
-        icon: <KeyOutlined />,
-        onClick: () => handleResetPassword(record)
-      },
-      {
-        type: 'divider'
-      },
-      {
-        key: 'delete',
-        label: 'Delete User',
-        icon: <DeleteOutlined />,
-        danger: true,
-        onClick: () => handleDeleteUser(record)
+  // Suspend user handler
+  const handleSuspendUser = (user: TenantUser) => {
+    Modal.confirm({
+      title: `Suspend ${user.email}?`,
+      content: 'This user will no longer be able to access the system.',
+      okText: 'Suspend',
+      okType: 'danger',
+      cancelText: 'Cancel',
+      onOk: async () => {
+        try {
+          await apiClient.put(`/api/v1/users/${user.uid}/status`, {
+            status: 'suspended'
+          });
+          message.success('User suspended');
+          loadUsers();
+        } catch (error) {
+          console.error('Failed to suspend user:', error);
+          message.error('Failed to suspend user');
+        }
       }
-    ]
-  });
+    });
+  };
+
+  // Activate user handler
+  const handleActivateUser = (user: TenantUser) => {
+    Modal.confirm({
+      title: `Activate ${user.email}?`,
+      content: 'This user will be able to access the system again.',
+      okText: 'Activate',
+      cancelText: 'Cancel',
+      onOk: async () => {
+        try {
+          await apiClient.put(`/api/v1/users/${user.uid}/status`, {
+            status: 'active'
+          });
+          message.success('User activated');
+          loadUsers();
+        } catch (error) {
+          console.error('Failed to activate user:', error);
+          message.error('Failed to activate user');
+        }
+      }
+    });
+  };
+
+  const getActionMenu = (record: TenantUser): MenuProps => {
+    const items: MenuProps['items'] = [];
+
+    // Pending users: Approve or Reject
+    if (record.status === 'pending') {
+      items.push(
+        {
+          key: 'approve',
+          label: 'Approve',
+          icon: <CheckCircleOutlined />,
+          onClick: () => handleApproveUser(record)
+        },
+        {
+          key: 'reject',
+          label: 'Reject',
+          icon: <CloseCircleOutlined />,
+          danger: true,
+          onClick: () => handleRejectUser(record)
+        }
+      );
+    }
+
+    // Active users: Change role, Suspend, Delete
+    if (record.status === 'active') {
+      items.push(
+        {
+          key: 'change-role',
+          label: 'Change Role',
+          icon: <EditOutlined />,
+          onClick: () => handleChangeRole(record)
+        },
+        {
+          key: 'suspend',
+          label: 'Suspend',
+          icon: <StopOutlined />,
+          onClick: () => handleSuspendUser(record)
+        },
+        {
+          type: 'divider'
+        },
+        {
+          key: 'delete',
+          label: 'Delete',
+          icon: <DeleteOutlined />,
+          danger: true,
+          onClick: () => handleDeleteUser(record)
+        }
+      );
+    }
+
+    // Suspended users: Activate or Delete
+    if (record.status === 'suspended') {
+      items.push(
+        {
+          key: 'activate',
+          label: 'Activate',
+          icon: <CheckCircleOutlined />,
+          onClick: () => handleActivateUser(record)
+        },
+        {
+          type: 'divider'
+        },
+        {
+          key: 'delete',
+          label: 'Delete',
+          icon: <DeleteOutlined />,
+          danger: true,
+          onClick: () => handleDeleteUser(record)
+        }
+      );
+    }
+
+    return { items };
+  };
 
   const columns: ColumnsType<TenantUser> = [
     {
       title: 'User',
-      dataIndex: 'name',
-      key: 'name',
-      render: (text, record) => (
-        <Space>
-          <Avatar src={record.avatar} icon={<UserOutlined />} />
-          <div>
-            <div style={{ fontWeight: 500 }}>{text}</div>
-            <div style={{ color: '#666', fontSize: '12px' }}>{record.email}</div>
-          </div>
-        </Space>
-      ),
-      sorter: (a, b) => a.name.localeCompare(b.name),
+      dataIndex: 'email',
+      key: 'email',
+      render: (text, record) => {
+        const primaryName = record.displayName || (record as any).name || (record.email?.split('@')[0] || text);
+        return (
+          <Space>
+            <Avatar icon={<UserOutlined />} />
+            <div>
+              <div style={{ fontWeight: 500 }}>{primaryName}</div>
+              <div style={{ color: '#666', fontSize: '12px' }}>{record.email}</div>
+            </div>
+          </Space>
+        );
+      },
+      sorter: (a, b) => a.email.localeCompare(b.email),
     },
     {
       title: 'Role',
       dataIndex: 'role',
       key: 'role',
-      render: (role: string) => {
-        const roleColors = {
+      render: (role?: string) => {
+        const roleColors: Record<string, string> = {
           super_admin: 'red',
           tenant_admin: 'orange',
           project_manager: 'blue',
           qa_engineer: 'green',
           viewer: 'default'
         };
-        return <Tag color={roleColors[role as keyof typeof roleColors]}>{role.replace('_', ' ').toUpperCase()}</Tag>;
+        const label = role ? role.replace('_', ' ').toUpperCase() : '-';
+        const color = role ? (roleColors[role] || 'default') : 'default';
+        return <Tag color={color}>{label}</Tag>;
       },
       filters: [
         { text: 'Super Admin', value: 'super_admin' },
@@ -243,58 +316,62 @@ const UsersListPage: React.FC = () => {
       title: 'Status',
       dataIndex: 'status',
       key: 'status',
-      render: (status: string) => {
-        const statusColors = {
+      render: (status?: string) => {
+        const normalized = status || 'pending';
+        const statusColors: Record<string, any> = {
           active: 'success',
-          approved: 'success',
-          inactive: 'default',
-          pending: 'warning'
+          pending: 'warning',
+          suspended: 'error',
+          rejected: 'default'
         };
-        return <Tag color={statusColors[status as keyof typeof statusColors]}>{status.toUpperCase()}</Tag>;
+        const color = statusColors[normalized] || 'default';
+        return <Tag color={color}>{normalized.toUpperCase()}</Tag>;
       },
       filters: [
         { text: 'Active', value: 'active' },
-        { text: 'Approved', value: 'approved' },
         { text: 'Pending', value: 'pending' },
-        { text: 'Inactive', value: 'inactive' },
+        { text: 'Suspended', value: 'suspended' },
       ],
       onFilter: (value, record) => record.status === value,
+    },
+    {
+      title: 'Requested Role',
+      dataIndex: 'requested_role',
+      key: 'requested_role',
+      render: (val?: string) => {
+        if (!val) return '-';
+        return val.replace('_', ' ').toUpperCase();
+      }
     },
     {
       title: 'Created',
       dataIndex: 'createdAt',
       key: 'createdAt',
-      render: (date: string) => new Date(date).toLocaleDateString(),
-      sorter: (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-    },
-    {
-      title: 'Last Login',
-      dataIndex: 'lastLogin',
-      key: 'lastLogin',
-      render: (date?: string) => date ? new Date(date).toLocaleString() : 'Never',
+      render: (date?: string) => date ? new Date(date).toLocaleDateString() : '-',
+      sorter: (a, b) => {
+        const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return dateA - dateB;
+      },
     },
     {
       title: 'Actions',
       key: 'actions',
-      width: 120,
+      width: 80,
       render: (_, record) => (
         <Dropdown 
           menu={getActionMenu(record)} 
           trigger={['click']}
           placement="bottomRight"
         >
-          <Button 
-            type="text" 
-            icon={<MoreOutlined />} 
-            loading={resetPasswordLoading === record.id}
-          />
+          <Button type="text" icon={<MoreOutlined />} />
         </Dropdown>
       ),
     },
   ];
 
   const filteredUsers = users.filter(user => {
-    const matchesSearch = user.name.toLowerCase().includes(searchText.toLowerCase()) ||
+    const matchesSearch = (user.displayName?.toLowerCase() || '').includes(searchText.toLowerCase()) ||
                          user.email.toLowerCase().includes(searchText.toLowerCase());
     const matchesRole = roleFilter === 'all' || user.role === roleFilter;
     const matchesStatus = statusFilter === 'all' || user.status === statusFilter;
@@ -355,16 +432,15 @@ const UsersListPage: React.FC = () => {
           >
             <Select.Option value="all">All Status</Select.Option>
             <Select.Option value="active">Active</Select.Option>
-            <Select.Option value="approved">Approved</Select.Option>
             <Select.Option value="pending">Pending</Select.Option>
-            <Select.Option value="inactive">Inactive</Select.Option>
+            <Select.Option value="suspended">Suspended</Select.Option>
           </Select>
         </div>
 
         <Table
           columns={columns}
           dataSource={filteredUsers}
-          rowKey="id"
+          rowKey="uid"
           loading={loading}
           pagination={{
             pageSize: 10,
@@ -378,87 +454,50 @@ const UsersListPage: React.FC = () => {
         />
       </Card>
       
-      {/* Edit User Drawer */}
-      <Drawer
-        title="Edit User"
-        open={editDrawerVisible}
-        onClose={() => {
-          setEditDrawerVisible(false);
-          setSelectedUser(null);
-          form.resetFields();
-        }}
-        width={400}
-        footer={
-          <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-            <Button onClick={() => setEditDrawerVisible(false)}>
-              Cancel
-            </Button>
-            <Button type="primary" onClick={() => form.submit()}>
-              Update User
-            </Button>
-          </div>
-        }
+      {/* Approve User Modal */}
+      <Modal
+        title="Approve User"
+        open={approveModalVisible}
+        onOk={confirmApprove}
+        onCancel={() => { setApproveModalVisible(false); setSelectedUser(null); }}
+        okText="Approve"
       >
-        {selectedUser && (
-          <Form
-            form={form}
-            layout="vertical"
-            onFinish={handleUpdateUser}
-          >
-            <Form.Item
-              label="Name"
-              name="name"
-              rules={[{ required: true, message: 'Please enter name' }]}
-            >
-              <Input />
-            </Form.Item>
-            
-            <Form.Item
-              label="Email"
-              name="email"
-              rules={[
-                { required: true, message: 'Please enter email' },
-                { type: 'email', message: 'Invalid email format' }
-              ]}
-            >
-              <Input disabled={true} />
-            </Form.Item>
-            
-            <Form.Item
-              label="Role"
-              name="role"
-              rules={[{ required: true, message: 'Please select role' }]}
-            >
-              <Select>
-                <Select.Option value="viewer">Viewer</Select.Option>
-                <Select.Option value="qa_engineer">QA Engineer</Select.Option>
-                <Select.Option value="project_manager">Project Manager</Select.Option>
-                <Select.Option value="tenant_admin">Tenant Admin</Select.Option>
-              </Select>
-            </Form.Item>
-            
-            <Form.Item
-              label="Status"
-              name="status"
-              rules={[{ required: true, message: 'Please select status' }]}
-            >
-              <Select>
-                <Select.Option value="active">Active</Select.Option>
-                <Select.Option value="approved">Approved</Select.Option>
-                <Select.Option value="pending">Pending</Select.Option>
-                <Select.Option value="inactive">Inactive</Select.Option>
-              </Select>
-            </Form.Item>
-            
-            <Form.Item
-              label="Notes"
-              name="notes"
-            >
-              <Input.TextArea rows={3} placeholder="Optional notes about this user..." />
-            </Form.Item>
-          </Form>
+        <p>Approve <strong>{selectedUser?.email}</strong> with role:</p>
+        <Select
+          value={selectedRole}
+          onChange={setSelectedRole}
+          style={{ width: '100%', marginTop: 12 }}
+        >
+          <Select.Option value="viewer">Viewer</Select.Option>
+          <Select.Option value="qa_engineer">QA Engineer</Select.Option>
+          <Select.Option value="project_manager">Project Manager</Select.Option>
+          <Select.Option value="tenant_admin">Tenant Admin</Select.Option>
+        </Select>
+        {selectedUser?.requested_role && (
+          <p style={{ marginTop: 12, color: '#666', fontSize: 12 }}>Requested role: {selectedUser.requested_role}</p>
         )}
-      </Drawer>
+      </Modal>
+
+      {/* Change Role Modal */}
+      <Modal
+        title="Change User Role"
+        open={changeRoleModalVisible}
+        onOk={confirmChangeRole}
+        onCancel={() => { setChangeRoleModalVisible(false); setSelectedUser(null); }}
+        okText="Change Role"
+      >
+        <p>Change role for <strong>{selectedUser?.email}</strong>:</p>
+        <Select
+          value={selectedRole}
+          onChange={setSelectedRole}
+          style={{ width: '100%', marginTop: 12 }}
+        >
+          <Select.Option value="viewer">Viewer</Select.Option>
+          <Select.Option value="qa_engineer">QA Engineer</Select.Option>
+          <Select.Option value="project_manager">Project Manager</Select.Option>
+          <Select.Option value="tenant_admin">Tenant Admin</Select.Option>
+        </Select>
+      </Modal>
     </div>
   );
 };

@@ -11,7 +11,12 @@ from fastapi import HTTPException, Request, status
 import logging
 
 from .auth_middleware import get_current_user
-from .tenant_middleware import get_tenant_context
+# NOTE: Legacy tenant_middleware import retained for fallback only. The app
+# primarily uses TenantContextMiddleware which sets `request.state.tenant_info`.
+try:
+    from .tenant_middleware import get_tenant_context as legacy_get_tenant_context  # type: ignore
+except Exception:  # pragma: no cover - optional import
+    legacy_get_tenant_context = None  # type: ignore
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +94,7 @@ class PermissionMatrix:
     
     # User Management Operations
     USER_READ = ["tenant_admin", "super_admin"]
+    USER_WRITE = ["tenant_admin", "super_admin"]
     USER_CREATE = ["tenant_admin", "super_admin"]
     USER_EDIT = ["tenant_admin", "super_admin"]
     USER_DELETE = ["tenant_admin", "super_admin"]
@@ -166,16 +172,43 @@ def get_user_context(request: Request) -> dict:
     """
     try:
         user = get_current_user(request)
-        tenant_context = get_tenant_context(request)
-        
+
+        # Prefer new tenant context set by TenantContextMiddleware
+        tenant_info = getattr(request.state, "tenant_info", None)
+        if tenant_info:
+            tenant_ctx = {
+                "tenant_id": tenant_info.get("tenant_id"),
+                "slug": tenant_info.get("slug"),
+                "db_name": tenant_info.get("db_name"),
+                "name": tenant_info.get("name", ""),
+            }
+        else:
+            # Fallback to legacy tenant middleware if available
+            tenant_ctx = None
+            try:
+                if legacy_get_tenant_context is not None:
+                    tenant_ctx = legacy_get_tenant_context(request)  # type: ignore
+            except Exception:
+                tenant_ctx = None
+
+        # For non-super_admin users, tenant context must be present
+        if not tenant_ctx and user.get("role") != "super_admin":
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Tenant context not available"
+            )
+
         return {
             "user": user,
-            "tenant": tenant_context,
+            "tenant": tenant_ctx,
             "user_id": user["uid"],
             "user_role": user.get("role", "viewer"),
-            "tenant_id": tenant_context["tenant_id"],
+            "tenant_id": (tenant_ctx or {}).get("tenant_id"),
             "is_super_admin": user.get("role") == "super_admin"
         }
+    except HTTPException:
+        # Re-raise specific HTTP exceptions as-is
+        raise
     except Exception as e:
         logger.error(f"Failed to get user context: {str(e)}")
         raise HTTPException(
@@ -490,27 +523,38 @@ def require_tenant_context(func: Callable) -> Callable:
     async def wrapper(request: Request, *args, **kwargs):
         try:
             user_context = get_user_context(request)
-            tenant_context = get_tenant_context(request)
-            
+
+            # Prefer new tenant context from request.state.tenant_info
+            tenant_info = getattr(request.state, "tenant_info", None)
+            if tenant_info:
+                tenant_ctx = {"tenant_id": tenant_info.get("tenant_id")}
+            else:
+                tenant_ctx = None
+                try:
+                    if legacy_get_tenant_context is not None:
+                        tenant_ctx = legacy_get_tenant_context(request)  # type: ignore
+                except Exception:
+                    tenant_ctx = None
+
             # Validate tenant context matches user for non-super admins
             if user_context["user_role"] != "super_admin":
-                if user_context["tenant_id"] != tenant_context["tenant_id"]:
+                if not tenant_ctx or user_context["tenant_id"] != tenant_ctx.get("tenant_id"):
                     log_authorization_event(
                         user_id=user_context['user_id'],
                         user_role=user_context["user_role"],
                         action="tenant_context_mismatch",
                         resource_type="tenant",
-                        tenant_id=user_context["tenant_id"],
+                        tenant_id=user_context.get("tenant_id"),
                         success=False,
-                        reason=f"Attempted access to tenant {tenant_context['tenant_id']}"
+                        reason=f"Attempted access to tenant {(tenant_ctx or {}).get('tenant_id')}"
                     )
                     raise HTTPException(
                         status_code=status.HTTP_404_NOT_FOUND,
                         detail="Resource not found"
                     )
-            
+
             return await func(request, *args, **kwargs)
-            
+
         except HTTPException:
             raise
         except Exception as e:

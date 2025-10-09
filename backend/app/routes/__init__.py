@@ -16,6 +16,7 @@ from . import (
     generation_jobs_api,
     dropdown_options_api,
     mongodb_ai_api,
+    mongodb_users_api,
     project_memory_api
     # Other routes temporarily disabled to fix import issues
 )
@@ -42,6 +43,7 @@ def register_routes(app) -> None:
     app.include_router(generation_jobs_api.router)
     app.include_router(dropdown_options_api.router)
     app.include_router(mongodb_ai_api.router)
+    app.include_router(mongodb_users_api.router)  # Users management API
     app.include_router(project_memory_api.router)  # New AI memory API
     app.include_router(jira_integration.router)
     app.include_router(gitlab_integration.router)

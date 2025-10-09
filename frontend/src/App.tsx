@@ -141,8 +141,8 @@ const getMenuData = (userRole?: string): MenuDataItem[] => {
     });
   }
 
-  // Users Management - tenant_admin and above
-  if (hasAccess(role, ['tenant_admin', 'super_admin'])) {
+  // Users Management - tenant_admin ONLY (not super_admin)
+  if (hasAccess(role, ['tenant_admin'])) {
     menu.push({
       path: '/users-management',
       name: 'Users Management',
@@ -488,19 +488,19 @@ const AppWithTheme: React.FC = () => {
                       </RequireRole>
                     } />
 
-                    {/* Users Management Routes - tenant_admin and above */}
+                    {/* Users Management Routes - tenant_admin ONLY */}
                     <Route path="/users-management/users" element={
-                      <RequireRole allowedRoles={['tenant_admin', 'super_admin']}>
+                      <RequireRole allowedRoles={['tenant_admin']}>
                         <UsersListPage />
                       </RequireRole>
                     } />
                     <Route path="/users-management/create-user" element={
-                      <RequireRole allowedRoles={['tenant_admin', 'super_admin']}>
+                      <RequireRole allowedRoles={['tenant_admin']}>
                         <CreateUserPage />
                       </RequireRole>
                     } />
                     <Route path="/users-management/permissions" element={
-                      <RequireRole allowedRoles={['tenant_admin', 'super_admin']}>
+                      <RequireRole allowedRoles={['tenant_admin']}>
                         <UserPermissionsPage />
                       </RequireRole>
                     } />
