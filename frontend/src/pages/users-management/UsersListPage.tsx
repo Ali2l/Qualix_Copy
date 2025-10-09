@@ -461,6 +461,7 @@ const UsersListPage: React.FC = () => {
         onOk={confirmApprove}
         onCancel={() => { setApproveModalVisible(false); setSelectedUser(null); }}
         okText="Approve"
+        cancelText="Cancel"
       >
         <p>Approve <strong>{selectedUser?.email}</strong> with role:</p>
         <Select
@@ -485,6 +486,7 @@ const UsersListPage: React.FC = () => {
         onOk={confirmChangeRole}
         onCancel={() => { setChangeRoleModalVisible(false); setSelectedUser(null); }}
         okText="Change Role"
+        cancelText="Cancel"
       >
         <p>Change role for <strong>{selectedUser?.email}</strong>:</p>
         <Select
