@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Form, Input, Button, Card, Space, Typography, Alert, Switch, Row, Col, message } from 'antd';
-import { ArrowLeftOutlined, PlusOutlined, UserOutlined, BuildOutlined, SettingOutlined, LockOutlined } from '@ant-design/icons';
+import { Form, Input, Button, Card, Space, Typography, Alert, Row, Col, message, Upload } from 'antd';
+import type { UploadFile, UploadProps } from 'antd';
+import { ArrowLeftOutlined, PlusOutlined, UserOutlined, BuildOutlined, LockOutlined, UploadOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { apiClient } from '../../services/api';
 
@@ -17,30 +18,90 @@ interface CreateTenantForm {
   initial_admin_name: string;
   initial_admin_email: string;
   password: string;
-  
-  // Options
-  sendWelcomeEmail: boolean;
-  enableAnalytics: boolean;
-  logo_url?: string;
 }
 
 const CreateTenantPage: React.FC = () => {
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
+  const [logoFileList, setLogoFileList] = useState<UploadFile[]>([]);
+  const [logoBase64, setLogoBase64] = useState<string>('');
+  const [logoError, setLogoError] = useState<string | null>(null);
   const navigate = useNavigate();
 
   const handleSubmit = async (values: CreateTenantForm) => {
     setLoading(true);
     try {
-      await apiClient.post('/api/v1/admin/tenants/', values);
-      message.success('Tenant created successfully!');
+      // Prepare payload with logo if uploaded
+      const payload: any = {
+        ...values,
+        logo_base64: logoBase64 || undefined,
+        logo_mime_type: logoFileList[0]?.type || undefined
+      };
+      
+      const response = await apiClient.post<any>('/api/v1/admin/tenants/', payload);
+      
+      // Check if there were any Firebase errors
+      if (response.data.firebase_error) {
+        message.warning(`Tenant created, but Firebase setup failed: ${response.data.firebase_error}. Please check backend logs.`);
+        console.error('[FIREBASE ERROR]', response.data.firebase_error);
+      } else {
+        message.success('Tenant created successfully!');
+      }
+      
       navigate('/tenant-management/list');
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error creating tenant:', error);
-      message.error('Failed to create tenant. Please try again.');
+      const errorMessage = error?.response?.data?.detail || 'Failed to create tenant. Please try again.';
+      message.error(errorMessage);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleLogoUpload: UploadProps['onChange'] = ({ fileList: newFileList }) => {
+    setLogoFileList(newFileList);
+  };
+
+  const beforeLogoUpload = (file: File) => {
+    // Allowed types and extensions
+    const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/gif', 'image/svg+xml'];
+    const ALLOWED_EXT = ['.jpg', '.jpeg', '.png', '.gif', '.svg'];
+
+    // Validate file type by MIME or extension
+    const lowerName = file.name.toLowerCase();
+    const typeOk = ALLOWED_MIME.includes(file.type) || ALLOWED_EXT.some(ext => lowerName.endsWith(ext));
+    if (!typeOk) {
+      const msg = 'Only JPG, PNG, GIF, or SVG files are allowed.';
+      setLogoError(msg);
+      message.error(msg);
+      return Upload.LIST_IGNORE;
+    }
+
+    // Validate file size (max 2MB inclusive)
+    const MAX_BYTES = 2 * 1024 * 1024; // 2MB
+    if (file.size > MAX_BYTES) {
+      const msg = 'Image must be 2MB or smaller.';
+      setLogoError(msg);
+      message.error(msg);
+      return Upload.LIST_IGNORE;
+    }
+
+    // Convert to base64 for preview and payload
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = () => {
+      const base64 = reader.result as string;
+      // Remove data URL prefix
+      const base64Data = base64.split(',')[1];
+      setLogoBase64(base64Data);
+      setLogoError(null);
+    };
+    reader.onerror = (error) => {
+      console.error('Error reading file:', error);
+      message.error('Failed to read image file');
+    };
+
+    return false; // Prevent auto upload (but keep file in list)
   };
 
 
@@ -73,10 +134,6 @@ const CreateTenantPage: React.FC = () => {
         form={form}
         layout="vertical"
         onFinish={handleSubmit}
-        initialValues={{
-          sendWelcomeEmail: true,
-          enableAnalytics: true
-        }}
       >
         <Card 
           title={
@@ -107,8 +164,9 @@ const CreateTenantPage: React.FC = () => {
                 label="Subdomain"
                 rules={[
                   { required: true, message: 'Please enter a subdomain' },
-                  { pattern: /^[a-z0-9-]+$/, message: 'Subdomain can only contain lowercase letters, numbers, and hyphens' }
+                  { pattern: /^[a-zA-Z0-9-]+$/, message: 'Subdomain can only contain letters, numbers, and hyphens' }
                 ]}
+                normalize={(value) => value?.toLowerCase()}
               >
                 <Input 
                   placeholder="acme" 
@@ -132,10 +190,21 @@ const CreateTenantPage: React.FC = () => {
             </Col>
             <Col xs={24}>
               <Form.Item
-                name="logo_url"
-                label="Logo URL (Optional)"
+                label="Logo (Optional)"
+                validateStatus={logoError ? 'error' : ''}
+                help={logoError ?? 'Maximum file size: 2MB. Supported formats: JPG, PNG, GIF, SVG'}
               >
-                <Input placeholder="https://example.com/logo.png" />
+                <Upload
+                  fileList={logoFileList}
+                  onChange={handleLogoUpload}
+                  beforeUpload={beforeLogoUpload}
+                  maxCount={1}
+                  accept=".jpg,.jpeg,.png,.gif,.svg,image/jpeg,image/png,image/gif,image/svg+xml"
+                  listType="picture"
+                  onRemove={() => { setLogoBase64(''); setLogoError(null); }}
+                >
+                  <Button icon={<UploadOutlined />}>Upload Logo</Button>
+                </Upload>
               </Form.Item>
             </Col>
           </Row>
@@ -204,49 +273,6 @@ const CreateTenantPage: React.FC = () => {
         </Card>
 
 
-        <Card 
-          title={
-            <Space>
-              <SettingOutlined />
-              <span>Configuration Options</span>
-            </Space>
-          }
-          style={{ marginBottom: '32px' }}
-          headStyle={{ background: '#fff7e6', borderBottom: '1px solid #ffd591' }}
-        >
-          <Row gutter={[24, 16]}>
-            <Col xs={24} md={12}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <Form.Item
-                  name="sendWelcomeEmail"
-                  valuePropName="checked"
-                  style={{ margin: 0 }}
-                >
-                  <Switch size="default" />
-                </Form.Item>
-                <div>
-                  <div style={{ fontWeight: 500 }}>Send Welcome Email</div>
-                  <div style={{ fontSize: '12px', color: '#666' }}>Send onboarding email to admin</div>
-                </div>
-              </div>
-            </Col>
-            <Col xs={24} md={12}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <Form.Item
-                  name="enableAnalytics"
-                  valuePropName="checked"
-                  style={{ margin: 0 }}
-                >
-                  <Switch size="default" />
-                </Form.Item>
-                <div>
-                  <div style={{ fontWeight: 500 }}>Enable Analytics</div>
-                  <div style={{ fontSize: '12px', color: '#666' }}>Track usage and performance metrics</div>
-                </div>
-              </div>
-            </Col>
-          </Row>
-        </Card>
 
         <div style={{ textAlign: 'center', paddingTop: '16px', borderTop: '1px solid #f0f0f0' }}>
           <Space size="large">

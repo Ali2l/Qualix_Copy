@@ -84,6 +84,12 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
         # Extract tenant slug from hostname
         host_header = request.headers.get("host", "")
         tenant_slug = self._extract_tenant_slug(host_header)
+        
+        # Log for debugging tenant extraction
+        if request.url.path == "/api/v1/requests/access":
+            logger.info(f"[TENANT_DEBUG] Access request endpoint called")
+            logger.info(f"[TENANT_DEBUG] Host header: {host_header}")
+            logger.info(f"[TENANT_DEBUG] Extracted tenant slug: {tenant_slug}")
 
         # Localhost fallback: allow header/query override for local development
         if not tenant_slug:
@@ -208,6 +214,7 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
             "/api/v1/admin/dashboard/tenants",
             "/api/v1/admin/tenants/",
             "/api/v1/admin/tenants"
+            # NOTE: /api/v1/requests/access is NOT here - it needs tenant context!
         ]
         
         return (path in public_paths or
