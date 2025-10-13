@@ -6,8 +6,10 @@ from typing import Optional
 from firebase_admin import auth
 from datetime import datetime
 from ..services.mongodb_user_service import MongoDBUserService
+from ..services.permission_service import permission_service
 from ..middleware.auth_middleware import get_current_user
 from ..middleware.authorization import require_permission, require_tenant_context
+from ..config.role_permissions import get_role_permissions
 import logging
 
 logger = logging.getLogger(__name__)
@@ -50,7 +52,7 @@ async def get_pending_users(request: Request):
 @require_permission("USER_READ")
 @require_tenant_context
 async def get_all_users(request: Request):
-    """Get all users."""
+    """Get all users with permission override information."""
     user = get_current_user(request)
     service = MongoDBUserService()
     
@@ -65,6 +67,23 @@ async def get_all_users(request: Request):
         status = u.get("status")
         if status == "approved":
             u["status"] = "active"
+        
+        # Add permission override information
+        permission_overrides = u.get("permission_overrides", {})
+        role_permissions = get_role_permissions(role or "viewer")
+        
+        # Calculate actual overrides (only those different from role defaults)
+        actual_overrides = {}
+        for perm, value in permission_overrides.items():
+            if perm in role_permissions and role_permissions[perm] != value:
+                actual_overrides[perm] = value
+        
+        # Add permission metadata
+        u["has_permission_overrides"] = len(actual_overrides) > 0
+        u["permission_override_count"] = len(actual_overrides)
+        u["permissions_updated_at"] = u.get("permissions_updated_at")
+        u["permissions_updated_by"] = u.get("permissions_updated_by")
+        
         normalized.append(u)
 
     return {
@@ -130,45 +149,27 @@ async def delete_user(request: Request, uid: str):
 @require_permission("USER_WRITE")
 @require_tenant_context
 async def update_user_role(request: Request, uid: str, payload: UpdateRoleRequest):
-    """Update user role."""
+    """Update user role and clear permission overrides."""
     current_user = get_current_user(request)
-    service = MongoDBUserService()
     
     logger.info(f"Updating role for user {uid} to {payload.role} by {current_user.get('email')}")
     
-    updated_user = await service.update_user_status(
-        request=request,
-        uid=uid,
-        new_status="active",  # Keep active when changing role
-        approved_by=current_user.get('email', 'unknown'),
-        new_role=payload.role
+    # Use the permission service to update role and clear overrides
+    success = await permission_service.update_user_role_and_clear_overrides(
+        request, uid, payload.role, current_user.get('email', 'unknown')
     )
     
-    if not updated_user:
+    if not success:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found"
         )
     
-    # Update Firebase claims
-    tenant_info = request.state.tenant_info if hasattr(request.state, "tenant_info") else {}
-    tenant_id = tenant_info.get("tenant_id", "master")
-    
-    # Try to set Firebase custom claims (may fail for ObjectId-based users)
-    try:
-        from firebase_admin import auth
-        if len(uid) != 24:  # Not an ObjectId
-            auth.set_custom_user_claims(uid, {'role': payload.role, 'tenant_id': tenant_id})
-            logger.info(f"Updated Firebase claims for uid={uid}")
-        else:
-            logger.warning(f"Skipping Firebase claims update for ObjectId-based user: {uid}")
-    except Exception as e:
-        logger.warning(f"Failed to update Firebase claims: {e}")
-    
     return {
         "success": True,
-        "message": f"Role updated to {payload.role}",
-        "user": updated_user
+        "message": f"Role updated to {payload.role} and permission overrides cleared",
+        "uid": uid,
+        "new_role": payload.role
     }
 
 @router.put("/{uid}/status", status_code=status.HTTP_200_OK)

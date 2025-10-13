@@ -356,10 +356,15 @@ class MongoDBUserService:
             # Clean and sanitize docs
             cleaned: List[Dict[str, Any]] = []
             for doc in users:
-                uid = doc.pop("_id", None)
-                if uid:
-                    # Convert ObjectId to string if needed
-                    doc["uid"] = str(uid)
+                # Remove the _id field but preserve the original uid if it exists
+                doc.pop("_id", None)
+                
+                # Only set uid from _id if there's no existing uid (fallback)
+                if "uid" not in doc or not doc["uid"]:
+                    # This should rarely happen - most users should have Firebase UIDs
+                    logger.warning(f"User without uid found, this may cause permission lookup issues")
+                    doc["uid"] = "unknown"
+                    
                 cleaned.append(self._sanitize_doc(doc))
 
             return cleaned
