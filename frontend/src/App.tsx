@@ -57,7 +57,6 @@ import ActivityLogsPage from './pages/admin/ActivityLogsPage';
 import ProjectSummariesPage from './pages/ProjectSummariesPage';
 
 import { RequireAuth, RequireRole, LoginForm, RegisterForm } from './components/auth';
-import GlobalSearchBar from './components/search/GlobalSearchBar';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 
 // Footer component
@@ -367,9 +366,6 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
         );
       }}
       actionsRender={() => [
-        <div key="search-bar" style={{ minWidth: 300, marginRight: 16 }}>
-          <GlobalSearchBar size="small" placeholder="Search..." />
-        </div>,
         <ThemeToggle key="theme-toggle" size="large" />,
         <LanguageSwitcher key="language-switcher" size="middle" />,
         <Dropdown key="user-dropdown" menu={userDropdownMenuProps} placement="bottomRight" arrow>
@@ -438,7 +434,7 @@ const AppWithTheme: React.FC = () => {
 
                     {/* Generate Test Cases - accessible to qa_engineer and above */}
                     <Route path="/generate-testcases" element={
-                      <RequireRole allowedRoles={['super_admin']}>
+                      <RequireRole allowedRoles={['qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
                         <GenerateTestCasesPage />
                       </RequireRole>
                     } />

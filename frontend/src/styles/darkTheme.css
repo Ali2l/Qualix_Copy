@@ -5,10 +5,21 @@
   --card-bg-light: #ffffff;
   --border-color-light: #ebedf0;
   
-  --bg-color-dark: #141414;
-  --text-color-dark: rgba(255, 255, 255, 0.85);
-  --card-bg-dark: #1f1f1f;
-  --border-color-dark: #303030;
+  --bg-color-dark: #121212;
+  --text-color-dark: rgba(255, 255, 255, 0.87);
+  --card-bg-dark: #1e1e1e;
+  --border-color-dark: #2d2d2d;
+  
+  /* Material Design Dark elevation surfaces */
+  --surface-01dp: #1e1e1e;
+  --surface-02dp: #222222;
+  --surface-03dp: #242424;
+  --surface-04dp: #272727;
+  --surface-06dp: #2c2c2c;
+  --surface-08dp: #2e2e2e;
+  --surface-12dp: #323232;
+  --surface-16dp: #353535;
+  --surface-24dp: #373737;
 }
 
 /* Light theme default values */
@@ -53,8 +64,8 @@ body.dark-theme,
 /* Adjustments for code displays and editors in dark mode */
 .dark-theme pre, 
 .dark-theme code {
-  background-color: #262626;
-  color: #e6e6e6;
+  background-color: var(--surface-02dp);
+  color: rgba(255, 255, 255, 0.87);
 }
 
 /* Theme switch styling */
