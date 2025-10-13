@@ -28,18 +28,25 @@ def initialize_firebase():
         return
         
     try:
-        project_id = os.getenv("FIREBASE_PROJECT_ID", "qualix-app-54546")
+        # Resolve project ID from multiple env vars and provide a sensible default for dev
+        project_id = (
+            os.getenv("FIREBASE_PROJECT_ID")
+            or os.getenv("GOOGLE_CLOUD_PROJECT")
+            or os.getenv("GCLOUD_PROJECT")
+            or "qualix-app-54546"
+        )
 
-        # Always use real Firebase (service account or application default credentials)
+        # Use service account if provided, else use ADC
         service_account_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
 
         if service_account_path and os.path.exists(service_account_path):
             cred = credentials.Certificate(service_account_path)
-            firebase_admin.initialize_app(cred)
+            firebase_admin.initialize_app(cred, {"projectId": project_id})
             logger.info(f"Firebase initialized with service account (project={project_id})")
         else:
             cred = credentials.ApplicationDefault()
-            firebase_admin.initialize_app(cred)
+            # Explicitly pass projectId to avoid 'A project ID is required' errors
+            firebase_admin.initialize_app(cred, {"projectId": project_id})
             logger.info(f"Firebase initialized with application default credentials (project={project_id})")
 
         FIREBASE_INITIALIZED = True

@@ -1,294 +1,183 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Card, Table, Switch, Tag, Space, Button, Modal, Form, Select, message, Typography } from 'antd';
-import { EditOutlined, UserOutlined, SafetyOutlined } from '@ant-design/icons';
+import React, { useState, useEffect, useCallback } from 'react';
+import { 
+  Card, Table, Tag, Space, Button, message, Typography, Alert, Modal, 
+  Row, Col, Switch, Badge, Spin, Collapse 
+} from 'antd';
+import { 
+  UserOutlined, SafetyOutlined, SettingOutlined, ReloadOutlined, 
+  CheckCircleOutlined, MinusCircleOutlined 
+} from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
+import { permissionsApi, PermissionMetadata } from '../../services/permissionsApi';
+import { apiClient } from '../../services/api';
 
-const { Title } = Typography;
+const { Title, Text } = Typography;
+const { Panel } = Collapse;
 
-interface UserPermission {
-  id: string;
-  userName: string;
+interface User {
+  uid: string;
   email: string;
-  role: 'viewer' | 'qa_engineer' | 'project_manager' | 'tenant_admin' | 'super_admin';
-  status: 'active' | 'inactive';
-  lastLogin?: string;
-  permissions: {
-    // Core Features
-    canViewDashboard: boolean;
-    canGenerateTests: boolean;
-    canManageUserStories: boolean;
-    canApproveTestCases: boolean;
-    
-    // User Management
-    canViewUsers: boolean;
-    canCreateUsers: boolean;
-    canEditUsers: boolean;
-    canDeleteUsers: boolean;
-    canManageRoles: boolean;
-    
-    // System Management
-    canManageIntegrations: boolean;
-    canViewReports: boolean;
-    canExportData: boolean;
-    canManageSettings: boolean;
-    canViewAuditLogs: boolean;
-    
-    // Advanced
-    canManageTenants: boolean;
-    canAccessAdminDashboard: boolean;
-  };
+  name: string;
+  role: string;
+  status: string;
+  has_permission_overrides?: boolean;
+  permission_override_count?: number;
+  permissions_updated_at?: string;
+  permissions_updated_by?: string;
 }
-
-interface RoleTemplate {
-  role: UserPermission['role'];
-  label: string;
-  color: string;
-  description: string;
-  defaultPermissions: UserPermission['permissions'];
-}
-
 
 const UserPermissionsPage: React.FC = () => {
-  const [users, setUsers] = useState<UserPermission[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
+  const [permissionMetadata, setPermissionMetadata] = useState<PermissionMetadata | null>(null);
   const [loading, setLoading] = useState(false);
-  const [editModalVisible, setEditModalVisible] = useState(false);
-  const [editingUser, setEditingUser] = useState<UserPermission | null>(null);
-  const [form] = Form.useForm();
   
-  // Role templates with default permissions
-  const roleTemplates: RoleTemplate[] = useMemo(() => [
-    {
-      role: 'viewer',
-      label: 'Viewer',
-      color: 'default',
-      description: 'Can only view content, no editing capabilities',
-      defaultPermissions: {
-        canViewDashboard: true,
-        canGenerateTests: false,
-        canManageUserStories: false,
-        canApproveTestCases: false,
-        canViewUsers: false,
-        canCreateUsers: false,
-        canEditUsers: false,
-        canDeleteUsers: false,
-        canManageRoles: false,
-        canManageIntegrations: false,
-        canViewReports: false,
-        canExportData: false,
-        canManageSettings: false,
-        canViewAuditLogs: false,
-        canManageTenants: false,
-        canAccessAdminDashboard: false,
-      }
-    },
-    {
-      role: 'qa_engineer',
-      label: 'QA Engineer',
-      color: 'green',
-      description: 'Can generate and manage test cases, work with user stories',
-      defaultPermissions: {
-        canViewDashboard: true,
-        canGenerateTests: true,
-        canManageUserStories: true,
-        canApproveTestCases: false,
-        canViewUsers: false,
-        canCreateUsers: false,
-        canEditUsers: false,
-        canDeleteUsers: false,
-        canManageRoles: false,
-        canManageIntegrations: false,
-        canViewReports: false,
-        canExportData: false,
-        canManageSettings: false,
-        canViewAuditLogs: false,
-        canManageTenants: false,
-        canAccessAdminDashboard: false,
-      }
-    },
-    {
-      role: 'project_manager',
-      label: 'Project Manager',
-      color: 'blue',
-      description: 'Can manage projects, approve test cases, view reports',
-      defaultPermissions: {
-        canViewDashboard: true,
-        canGenerateTests: true,
-        canManageUserStories: true,
-        canApproveTestCases: true,
-        canViewUsers: true,
-        canCreateUsers: false,
-        canEditUsers: false,
-        canDeleteUsers: false,
-        canManageRoles: false,
-        canManageIntegrations: true,
-        canViewReports: true,
-        canExportData: true,
-        canManageSettings: false,
-        canViewAuditLogs: false,
-        canManageTenants: false,
-        canAccessAdminDashboard: false,
-      }
-    },
-    {
-      role: 'tenant_admin',
-      label: 'Tenant Admin',
-      color: 'orange',
-      description: 'Full access to tenant resources and user management',
-      defaultPermissions: {
-        canViewDashboard: true,
-        canGenerateTests: true,
-        canManageUserStories: true,
-        canApproveTestCases: true,
-        canViewUsers: true,
-        canCreateUsers: true,
-        canEditUsers: true,
-        canDeleteUsers: true,
-        canManageRoles: true,
-        canManageIntegrations: true,
-        canViewReports: true,
-        canExportData: true,
-        canManageSettings: true,
-        canViewAuditLogs: true,
-        canManageTenants: false,
-        canAccessAdminDashboard: false,
-      }
-    },
-    {
-      role: 'super_admin',
-      label: 'Super Admin',
-      color: 'red',
-      description: 'System administrator with full access to all features',
-      defaultPermissions: {
-        canViewDashboard: true,
-        canGenerateTests: true,
-        canManageUserStories: true,
-        canApproveTestCases: true,
-        canViewUsers: true,
-        canCreateUsers: true,
-        canEditUsers: true,
-        canDeleteUsers: true,
-        canManageRoles: true,
-        canManageIntegrations: true,
-        canViewReports: true,
-        canExportData: true,
-        canManageSettings: true,
-        canViewAuditLogs: true,
-        canManageTenants: true,
-        canAccessAdminDashboard: true,
-      }
-    },
-  ], []);
-  
+  // Modal state
+  const [modalVisible, setModalVisible] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [modalLoading, setModalLoading] = useState(false);
+  const [userPermissions, setUserPermissions] = useState<Record<string, boolean>>({});
+  const [userOverrides, setUserOverrides] = useState<Record<string, boolean>>({});
+  const [roleDefaults, setRoleDefaults] = useState<Record<string, boolean>>({});
 
+  // Load users from API
   const loadUsers = useCallback(async () => {
     setLoading(true);
     try {
-      // TODO: Replace with actual API call to /api/tenant/{tenantId}/users/permissions
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      const response = await apiClient.get('/api/v1/users/');
+      const userData = (response.data as any)?.data || [];
+      setUsers(userData);
       
-      const mockUsers: UserPermission[] = [
-        {
-          id: '1',
-          userName: 'John Doe',
-          email: 'john@example.com',
-          role: 'project_manager',
-          status: 'active',
-          lastLogin: '2024-01-15T10:30:00Z',
-          permissions: roleTemplates.find(t => t.role === 'project_manager')?.defaultPermissions || {} as UserPermission['permissions']
-        },
-        {
-          id: '2',
-          userName: 'Jane Smith',
-          email: 'jane@example.com',
-          role: 'qa_engineer',
-          status: 'active',
-          lastLogin: '2024-01-14T16:45:00Z',
-          permissions: roleTemplates.find(t => t.role === 'qa_engineer')?.defaultPermissions || {} as UserPermission['permissions']
-        },
-        {
-          id: '3',
-          userName: 'Alice Johnson',
-          email: 'alice@example.com',
-          role: 'tenant_admin',
-          status: 'active',
-          lastLogin: '2024-01-15T09:15:00Z',
-          permissions: roleTemplates.find(t => t.role === 'tenant_admin')?.defaultPermissions || {} as UserPermission['permissions']
-        },
-        {
-          id: '4',
-          userName: 'Bob Wilson',
-          email: 'bob@example.com',
-          role: 'viewer',
-          status: 'inactive',
-          lastLogin: '2024-01-10T14:20:00Z',
-          permissions: roleTemplates.find(t => t.role === 'viewer')?.defaultPermissions || {} as UserPermission['permissions']
-        }
-      ];
+      const metadata = await permissionsApi.getPermissionMetadata();
+      setPermissionMetadata(metadata);
       
-      setUsers(mockUsers);
+      message.success('Users loaded successfully');
     } catch (error) {
+      console.error('Failed to load users:', error);
       message.error('Failed to load users');
     } finally {
       setLoading(false);
     }
-  }, [roleTemplates]);
+  }, []);
+
+  // Open permissions modal for a user
+  const openPermissionsModal = async (user: User) => {
+    setSelectedUser(user);
+    setModalVisible(true);
+    setModalLoading(true);
+    
+    try {
+      // Load user's current permissions
+      const permData = await permissionsApi.getUserPermissions(user.uid);
+      setUserPermissions(permData.permissions);
+      setUserOverrides(permData.overrides);
+      
+      // Get role defaults
+      if (permissionMetadata) {
+        const defaults = permissionMetadata.roles[user.role] || {};
+        setRoleDefaults(defaults);
+      }
+    } catch (error) {
+      console.error('Failed to load user permissions:', error);
+      message.error('Failed to load user permissions');
+    } finally {
+      setModalLoading(false);
+    }
+  };
+
+  // Handle permission toggle in modal
+  const handlePermissionToggle = async (permission: string, value: boolean) => {
+    if (!selectedUser) return;
+    
+    try {
+      await permissionsApi.updateUserPermission(selectedUser.uid, permission, value);
+      
+      // Update local state
+      setUserPermissions(prev => ({ ...prev, [permission]: value }));
+      
+      // Update overrides - if matches role default, remove override, else add it
+      const roleDefault = roleDefaults[permission] || false;
+      setUserOverrides(prev => {
+        const newOverrides = { ...prev };
+        if (value === roleDefault) {
+          delete newOverrides[permission];
+        } else {
+          newOverrides[permission] = value;
+        }
+        return newOverrides;
+      });
+      
+      message.success('Permission updated successfully');
+    } catch (error) {
+      console.error('Failed to update permission:', error);
+      message.error('Failed to update permission');
+    }
+  };
+
+  // Reset all permissions to role defaults
+  const handleResetAllPermissions = async () => {
+    if (!selectedUser) return;
+    
+    Modal.confirm({
+      title: 'Reset All Permissions',
+      content: `Are you sure you want to reset all permissions for ${selectedUser.name} to their role defaults?`,
+      okText: 'Reset',
+      okType: 'danger',
+      onOk: async () => {
+        try {
+          await permissionsApi.resetUserPermissions(selectedUser.uid);
+          
+          // Reload permissions
+          setUserPermissions(roleDefaults);
+          setUserOverrides({});
+          
+          message.success('All permissions reset to role defaults');
+        } catch (error) {
+          console.error('Failed to reset permissions:', error);
+          message.error('Failed to reset permissions');
+        }
+      }
+    });
+  };
 
   useEffect(() => {
     loadUsers();
   }, [loadUsers]);
 
-  const handlePermissionChange = (userId: string, permission: keyof UserPermission['permissions'], value: boolean) => {
-    setUsers(users.map(user => 
-      user.id === userId 
-        ? { ...user, permissions: { ...user.permissions, [permission]: value } }
-        : user
-    ));
-    message.success('Permission updated successfully');
-  };
-
-  const handleEditRole = (user: UserPermission) => {
-    setEditingUser(user);
-    form.setFieldsValue({ role: user.role });
-    setEditModalVisible(true);
-  };
-
-  const handleRoleUpdate = async (values: { role: UserPermission['role']; applyTemplate: boolean }) => {
-    if (!editingUser) return;
+  // Group permissions by category
+  const getPermissionsByCategory = () => {
+    if (!permissionMetadata) return {};
     
-    try {
-      const roleTemplate = roleTemplates.find(t => t.role === values.role);
-      const updatedPermissions = values.applyTemplate && roleTemplate 
-        ? roleTemplate.defaultPermissions 
-        : editingUser.permissions;
-      
-      setUsers(users.map(user => 
-        user.id === editingUser.id 
-          ? { 
-              ...user, 
-              role: values.role,
-              permissions: updatedPermissions
-            }
-          : user
-      ));
-      message.success(`Role updated successfully${values.applyTemplate ? ' with default permissions' : ''}`);
-      setEditModalVisible(false);
-      setEditingUser(null);
-      form.resetFields();
-    } catch (error) {
-      message.error('Failed to update role');
-    }
+    const grouped: Record<string, string[]> = {};
+    
+    // Use predefined categories or create default ones
+    const categories = permissionMetadata.categories || {
+      'Core Features': ['dashboard', 'generate_tests', 'approve_tests'],
+      'User Management': ['manage_users', 'edit_users', 'delete_users'],
+      'Project Management': ['manage_projects', 'view_projects'],
+      'System': ['settings', 'reports', 'audit_logs'],
+      'Advanced': ['admin_dashboard', 'manage_tenants']
+    };
+    
+    Object.entries(categories).forEach(([category, permissions]) => {
+      grouped[category] = permissions.filter(p => 
+        permissionMetadata.permissions.includes(p)
+      );
+    });
+    
+    return grouped;
   };
-  
 
-  const columns: ColumnsType<UserPermission> = [
+  // Clean table columns with better spacing
+  const columns: ColumnsType<User> = [
     {
       title: 'User',
       key: 'user',
+      width: '35%',
       render: (_, record) => (
         <Space>
           <UserOutlined />
           <div>
-            <div style={{ fontWeight: 500 }}>{record.userName}</div>
+            <div style={{ fontWeight: 500 }}>{record.name}</div>
             <div style={{ color: '#666', fontSize: '12px' }}>{record.email}</div>
           </div>
         </Space>
@@ -298,78 +187,46 @@ const UserPermissionsPage: React.FC = () => {
       title: 'Role',
       dataIndex: 'role',
       key: 'role',
+      width: '20%',
       render: (role: string, record) => (
-        <Space>
+        <Space direction="vertical" size="small">
           <Tag color="blue">{role.replace('_', ' ').toUpperCase()}</Tag>
-          <Button 
-            type="link" 
-            size="small" 
-            icon={<EditOutlined />}
-            onClick={() => handleEditRole(record)}
-          >
-            Edit
-          </Button>
+          {record.has_permission_overrides && (
+            <Badge 
+              count={record.permission_override_count} 
+              style={{ backgroundColor: '#f50' }}
+            >
+              <Text style={{ fontSize: '11px', color: '#f50' }}>Custom permissions</Text>
+            </Badge>
+          )}
         </Space>
       ),
     },
     {
-      title: 'Dashboard',
-      key: 'canViewDashboard',
-      render: (_, record) => (
-        <Switch
-          checked={record.permissions.canViewDashboard}
-          onChange={(checked) => handlePermissionChange(record.id, 'canViewDashboard', checked)}
-        />
+      title: 'Status',
+      dataIndex: 'status',
+      key: 'status',
+      width: '15%',
+      render: (status: string) => (
+        <Tag color={status === 'active' ? 'green' : 'default'}>
+          {status.toUpperCase()}
+        </Tag>
       ),
     },
     {
-      title: 'Generate Tests',
-      key: 'canGenerateTests',
+      title: 'Actions',
+      key: 'actions',
+      width: '30%',
+      align: 'center',
       render: (_, record) => (
-        <Switch
-          checked={record.permissions.canGenerateTests}
-          onChange={(checked) => handlePermissionChange(record.id, 'canGenerateTests', checked)}
-        />
-      ),
-    },
-    {
-      title: 'Manage Users',
-      key: 'canManageUsers',
-      render: (_, record) => (
-        <Switch
-          checked={record.permissions.canCreateUsers}
-          onChange={(checked) => handlePermissionChange(record.id, 'canCreateUsers', checked)}
-        />
-      ),
-    },
-    {
-      title: 'Edit Users',
-      key: 'canEditUsers',
-      render: (_, record) => (
-        <Switch
-          checked={record.permissions.canEditUsers}
-          onChange={(checked) => handlePermissionChange(record.id, 'canEditUsers', checked)}
-        />
-      ),
-    },
-    {
-      title: 'Reports',
-      key: 'canViewReports',
-      render: (_, record) => (
-        <Switch
-          checked={record.permissions.canViewReports}
-          onChange={(checked) => handlePermissionChange(record.id, 'canViewReports', checked)}
-        />
-      ),
-    },
-    {
-      title: 'Settings',
-      key: 'canManageSettings',
-      render: (_, record) => (
-        <Switch
-          checked={record.permissions.canManageSettings}
-          onChange={(checked) => handlePermissionChange(record.id, 'canManageSettings', checked)}
-        />
+        <Button
+          type="primary"
+          icon={<SettingOutlined />}
+          onClick={() => openPermissionsModal(record)}
+          style={{ width: '180px' }}
+        >
+          Manage Permissions
+        </Button>
       ),
     },
   ];
@@ -379,77 +236,135 @@ const UserPermissionsPage: React.FC = () => {
       <Card>
         <div style={{ marginBottom: '24px' }}>
           <Title level={2} style={{ margin: 0 }}>
-            <SafetyOutlined /> Users Permissions
+            <SafetyOutlined /> User Permissions
           </Title>
           <p style={{ margin: '8px 0 0 0', color: '#666' }}>
-            Manage individual users permissions and roles
+            Manage individual user permissions and roles
           </p>
         </div>
 
+        <Alert
+          message="Clean Permission Management"
+          description="Click 'Manage Permissions' to open a detailed modal for each user. View and modify permissions with clear visual indicators for custom overrides."
+          type="info"
+          showIcon
+          style={{ marginBottom: '16px' }}
+        />
+        
         <Table
           columns={columns}
           dataSource={users}
-          rowKey="id"
+          rowKey="uid"
           loading={loading}
           pagination={{
             pageSize: 10,
             showSizeChanger: true,
             showQuickJumper: true,
+            showTotal: (total, range) => `${range[0]}-${range[1]} of ${total} users`,
           }}
-          scroll={{ x: 1000 }}
+          size="middle"
+          tableLayout="fixed"
         />
       </Card>
 
+      {/* Permissions Management Modal */}
       <Modal
-        title="Edit User Role"
-        open={editModalVisible}
-        onCancel={() => {
-          setEditModalVisible(false);
-          setEditingUser(null);
-          form.resetFields();
-        }}
-        footer={null}
+        title={
+          <Space>
+            <SettingOutlined />
+            <span>Manage Permissions - {selectedUser?.name}</span>
+            {selectedUser && (
+              <Tag color="blue">{selectedUser.role.replace('_', ' ').toUpperCase()}</Tag>
+            )}
+          </Space>
+        }
+        open={modalVisible}
+        onCancel={() => setModalVisible(false)}
+        width={800}
+        footer={[
+          <Button key="reset" danger icon={<ReloadOutlined />} onClick={handleResetAllPermissions}>
+            Reset All to Role Defaults
+          </Button>,
+          <Button key="close" onClick={() => setModalVisible(false)}>
+            Close
+          </Button>
+        ]}
       >
-        <Form
-          form={form}
-          layout="vertical"
-          onFinish={handleRoleUpdate}
-        >
-          <Form.Item
-            label="Role"
-            name="role"
-            rules={[{ required: true, message: 'Please select a role' }]}
-          >
-            <Select>
-              {roleTemplates.map(template => (
-                <Select.Option key={template.role} value={template.role}>
-                  <Tag color={template.color}>{template.label}</Tag>
-                  <span style={{ marginLeft: 8 }}>{template.description}</span>
-                </Select.Option>
+        {modalLoading ? (
+          <div style={{ textAlign: 'center', padding: '40px' }}>
+            <Spin size="large" />
+            <p style={{ marginTop: '16px' }}>Loading user permissions...</p>
+          </div>
+        ) : (
+          <div>
+            <Alert
+              message="Permission Legend"
+              description={
+                <div>
+                  <div><CheckCircleOutlined style={{ color: '#52c41a' }} /> Green = Enabled</div>
+                  <div><MinusCircleOutlined style={{ color: '#d9d9d9' }} /> Gray = Disabled</div>
+                  <div style={{ marginTop: '8px' }}>
+                    <Badge status="processing" text="Blue border = Custom override (different from role default)" />
+                  </div>
+                </div>
+              }
+              type="info"
+              style={{ marginBottom: '16px' }}
+            />
+
+            <Collapse defaultActiveKey={['Core Features']} ghost>
+              {Object.entries(getPermissionsByCategory()).map(([category, permissions]) => (
+                <Panel 
+                  header={<Text strong>{category}</Text>} 
+                  key={category}
+                  style={{ marginBottom: '8px' }}
+                >
+                  <Row gutter={[16, 16]}>
+                    {permissions.map(permission => {
+                      const currentValue = userPermissions[permission] || false;
+                      const roleDefault = roleDefaults[permission] || false;
+                      const isOverride = userOverrides.hasOwnProperty(permission);
+                      const description = permissionMetadata?.descriptions[permission] || permission;
+                      
+                      return (
+                        <Col span={12} key={permission}>
+                          <div 
+                            style={{ 
+                              padding: '12px',
+                              border: `2px solid ${isOverride ? '#1890ff' : '#f0f0f0'}`,
+                              borderRadius: '6px',
+                              backgroundColor: isOverride ? '#f6ffed' : '#fafafa'
+                            }}
+                          >
+                            <Space size="middle" style={{ width: '100%', justifyContent: 'space-between' }}>
+                              <div style={{ flex: 1 }}>
+                                <div style={{ fontWeight: 500 }}>{description}</div>
+                                <div style={{ fontSize: '12px', color: '#666' }}>
+                                  Role default: {roleDefault ? 'Enabled' : 'Disabled'}
+                                  {isOverride && (
+                                    <Badge 
+                                      text="Custom" 
+                                      style={{ marginLeft: '8px' }}
+                                      color="#1890ff"
+                                    />
+                                  )}
+                                </div>
+                              </div>
+                              <Switch
+                                checked={currentValue}
+                                onChange={(checked) => handlePermissionToggle(permission, checked)}
+                              />
+                            </Space>
+                          </div>
+                        </Col>
+                      );
+                    })}
+                  </Row>
+                </Panel>
               ))}
-            </Select>
-          </Form.Item>
-          
-          <Form.Item
-            name="applyTemplate"
-            valuePropName="checked"
-            help="Apply the default permissions template for the selected role"
-          >
-            <input type="checkbox" style={{ marginRight: '8px' }} />
-            Apply role permissions template
-          </Form.Item>
-          
-          <Form.Item>
-            <Space>
-              <Button type="primary" htmlType="submit">
-                Update Role
-              </Button>
-              <Button onClick={() => setEditModalVisible(false)}>
-                Cancel
-              </Button>
-            </Space>
-          </Form.Item>
-        </Form>
+            </Collapse>
+          </div>
+        )}
       </Modal>
     </div>
   );

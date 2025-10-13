@@ -11,6 +11,7 @@ from fastapi import HTTPException, Request, status
 import logging
 
 from .auth_middleware import get_current_user
+from ..services.permission_service import permission_service
 # NOTE: Legacy tenant_middleware import retained for fallback only. The app
 # primarily uses TenantContextMiddleware which sets `request.state.tenant_info`.
 try:
@@ -638,3 +639,110 @@ def log_authorization_event(
         log_message += f", reason={reason}"
     
     logger.log(log_level, log_message)
+
+
+def require_granular_permission(permission: str):
+    """
+    Decorator to require specific granular permission using the new permission system.
+    
+    This decorator uses the PermissionService to check resolved permissions
+    (role defaults + individual overrides) for fine-grained access control.
+    
+    Args:
+        permission: Required permission (e.g., 'dashboard', 'generate_tests', 'manage_users')
+        
+    Returns:
+        Decorator function
+        
+    Example:
+        @require_granular_permission("manage_users")
+        async def create_user(request: Request):
+            # Only users with manage_users permission can access
+            pass
+    """
+    def decorator(func: Callable) -> Callable:
+        @wraps(func)
+        async def wrapper(request: Request, *args, **kwargs):
+            try:
+                user_context = get_user_context(request)
+                user_id = user_context["user_id"]
+                user_role = user_context["user_role"]
+                
+                # Check granular permission using PermissionService
+                has_perm = await permission_service.has_permission(request, user_id, permission)
+                
+                if not has_perm:
+                    log_authorization_event(
+                        user_id=user_id,
+                        user_role=user_role,
+                        action=f"granular_permission_{permission}",
+                        resource_type="endpoint", 
+                        tenant_id=user_context.get('tenant_id'),
+                        success=False,
+                        reason=f"User lacks granular permission: {permission}"
+                    )
+                    
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail=f"Insufficient permissions. Required: {permission}"
+                    )
+                
+                log_authorization_event(
+                    user_id=user_id,
+                    user_role=user_role,
+                    action=f"granular_permission_{permission}",
+                    resource_type="endpoint",
+                    tenant_id=user_context.get('tenant_id'), 
+                    success=True
+                )
+                
+                return await func(request, *args, **kwargs)
+                
+            except HTTPException:
+                raise
+            except Exception as e:
+                logger.error(f"Granular permission authorization error: {str(e)}")
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Authorization check failed"
+                )
+        
+        return wrapper
+    return decorator
+
+
+async def check_granular_permission(request: Request, user_id: str, permission: str) -> bool:
+    """
+    Utility function to check granular permission for a user.
+    
+    Args:
+        request: FastAPI request object
+        user_id: User's Firebase UID
+        permission: Permission to check
+        
+    Returns:
+        True if user has permission, False otherwise
+    """
+    try:
+        return await permission_service.has_permission(request, user_id, permission)
+    except Exception as e:
+        logger.error(f"Error checking granular permission {permission} for user {user_id}: {e}")
+        return False
+
+
+async def get_user_granular_permissions(request: Request, user_id: str) -> dict:
+    """
+    Get all resolved granular permissions for a user.
+    
+    Args:
+        request: FastAPI request object
+        user_id: User's Firebase UID
+        
+    Returns:
+        Dictionary of permission name -> boolean value
+    """
+    try:
+        return await permission_service.get_user_permissions(request, user_id)
+    except Exception as e:
+        logger.error(f"Error getting granular permissions for user {user_id}: {e}")
+        return {}

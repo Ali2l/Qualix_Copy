@@ -6,7 +6,7 @@ export interface UserProfile {
   email: string;
   displayName: string;
   role: string;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'approved' | 'active' | 'rejected' | 'suspended';
   createdAt: string;
   approvedAt: string | null;
   approvedBy: string | null;

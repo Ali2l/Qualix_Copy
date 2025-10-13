@@ -9,6 +9,7 @@ import { apiClient } from '../../services/api';
 interface TenantUser {
   uid: string;
   email: string;
+  name?: string;
   displayName?: string;
   role: string;
   requested_role?: string;
@@ -31,6 +32,7 @@ const UsersListPage: React.FC = () => {
   // Modals
   const [approveModalVisible, setApproveModalVisible] = useState(false);
   const [changeRoleModalVisible, setChangeRoleModalVisible] = useState(false);
+  const [rejectModalVisible, setRejectModalVisible] = useState(false);
   const [selectedRole, setSelectedRole] = useState<string>('');
   
   const navigate = useNavigate();
@@ -41,6 +43,8 @@ const UsersListPage: React.FC = () => {
     try {
       const response = await apiClient.get<{ data: TenantUser[]; total: number }>('/api/v1/users/');
       const raw = response.data.data || [];
+      console.log('Raw users data from API:', raw);
+      
       // Safety: filter out tenant_admin and normalize statuses
       const cleaned = raw
         .filter(u => u.role !== 'tenant_admin')
@@ -48,6 +52,8 @@ const UsersListPage: React.FC = () => {
           ...u,
           status: (u.status || 'pending') as TenantUser['status']
         }));
+      
+      console.log('Cleaned users data:', cleaned);
       setUsers(cleaned);
     } catch (error) {
       console.error('Failed to load users:', error);
@@ -75,7 +81,10 @@ const UsersListPage: React.FC = () => {
         uid: selectedUser.uid,
         role: selectedRole
       });
-      message.success(`User approved as ${selectedRole}`);
+      message.success({
+        content: `User approved as ${selectedRole}. A password reset link has been sent to ${selectedUser.email}`,
+        duration: 5
+      });
       setApproveModalVisible(false);
       loadUsers();
     } catch (error) {
@@ -86,23 +95,24 @@ const UsersListPage: React.FC = () => {
 
   // Reject/Delete user handler
   const handleRejectUser = (user: TenantUser) => {
-    Modal.confirm({
-      title: `Reject ${user.email}?`,
-      content: 'This will permanently delete this user from the system.',
-      okText: 'Reject & Delete',
-      okType: 'danger',
-      cancelText: 'Cancel',
-      onOk: async () => {
-        try {
-          await apiClient.delete(`/api/v1/users/${user.uid}`);
-          message.success('User rejected and deleted');
-          loadUsers();
-        } catch (error) {
-          console.error('Failed to reject user:', error);
-          message.error('Failed to reject user');
-        }
-      }
-    });
+    console.log('handleRejectUser called with user:', user);
+    setSelectedUser(user);
+    setRejectModalVisible(true);
+  };
+
+  const confirmReject = async () => {
+    if (!selectedUser) return;
+    try {
+      console.log('Rejecting user with UID:', selectedUser.uid);
+      await apiClient.delete(`/api/v1/users/${selectedUser.uid}`);
+      message.success('User rejected and deleted');
+      setRejectModalVisible(false);
+      setSelectedUser(null);
+      loadUsers();
+    } catch (error) {
+      console.error('Failed to reject user:', error);
+      message.error('Failed to reject user');
+    }
   };
 
   // Delete user handler
@@ -112,7 +122,6 @@ const UsersListPage: React.FC = () => {
       content: 'This action cannot be undone. The user will be permanently removed.',
       okText: 'Delete',
       okType: 'danger',
-      cancelText: 'Cancel',
       onOk: async () => {
         try {
           await apiClient.delete(`/api/v1/users/${user.uid}`);
@@ -155,7 +164,6 @@ const UsersListPage: React.FC = () => {
       content: 'This user will no longer be able to access the system.',
       okText: 'Suspend',
       okType: 'danger',
-      cancelText: 'Cancel',
       onOk: async () => {
         try {
           await apiClient.put(`/api/v1/users/${user.uid}/status`, {
@@ -177,7 +185,6 @@ const UsersListPage: React.FC = () => {
       title: `Activate ${user.email}?`,
       content: 'This user will be able to access the system again.',
       okText: 'Activate',
-      cancelText: 'Cancel',
       onOk: async () => {
         try {
           await apiClient.put(`/api/v1/users/${user.uid}/status`, {
@@ -194,6 +201,7 @@ const UsersListPage: React.FC = () => {
   };
 
   const getActionMenu = (record: TenantUser): MenuProps => {
+    console.log('getActionMenu called for user:', record.email, 'status:', record.status);
     const items: MenuProps['items'] = [];
 
     // Pending users: Approve or Reject
@@ -273,18 +281,15 @@ const UsersListPage: React.FC = () => {
       title: 'User',
       dataIndex: 'email',
       key: 'email',
-      render: (text, record) => {
-        const primaryName = record.displayName || (record as any).name || (record.email?.split('@')[0] || text);
-        return (
-          <Space>
-            <Avatar icon={<UserOutlined />} />
-            <div>
-              <div style={{ fontWeight: 500 }}>{primaryName}</div>
-              <div style={{ color: '#666', fontSize: '12px' }}>{record.email}</div>
-            </div>
-          </Space>
-        );
-      },
+      render: (text, record) => (
+        <Space>
+          <Avatar icon={<UserOutlined />} />
+          <div>
+            <div style={{ fontWeight: 500 }}>{record.name || record.displayName || text.split('@')[0]}</div>
+            <div style={{ color: '#666', fontSize: '12px' }}>{text}</div>
+          </div>
+        </Space>
+      ),
       sorter: (a, b) => a.email.localeCompare(b.email),
     },
     {
@@ -338,10 +343,17 @@ const UsersListPage: React.FC = () => {
       title: 'Requested Role',
       dataIndex: 'requested_role',
       key: 'requested_role',
-      render: (val?: string) => {
-        if (!val) return '-';
-        return val.replace('_', ' ').toUpperCase();
-      }
+      render: (requestedRole?: string) => {
+        if (!requestedRole) return <span style={{ color: '#999' }}>-</span>;
+        const roleColors: Record<string, string> = {
+          project_manager: 'blue',
+          qa_engineer: 'green',
+          viewer: 'default'
+        };
+        const label = requestedRole.replace('_', ' ').toUpperCase();
+        const color = roleColors[requestedRole] || 'default';
+        return <Tag color={color}>{label}</Tag>;
+      },
     },
     {
       title: 'Created',
@@ -360,7 +372,7 @@ const UsersListPage: React.FC = () => {
       width: 80,
       render: (_, record) => (
         <Dropdown 
-          menu={getActionMenu(record)} 
+          menu={{ items: getActionMenu(record).items }}
           trigger={['click']}
           placement="bottomRight"
         >
@@ -461,6 +473,7 @@ const UsersListPage: React.FC = () => {
         onOk={confirmApprove}
         onCancel={() => { setApproveModalVisible(false); setSelectedUser(null); }}
         okText="Approve"
+        cancelText="Cancel"
       >
         <p>Approve <strong>{selectedUser?.email}</strong> with role:</p>
         <Select
@@ -473,9 +486,6 @@ const UsersListPage: React.FC = () => {
           <Select.Option value="project_manager">Project Manager</Select.Option>
           <Select.Option value="tenant_admin">Tenant Admin</Select.Option>
         </Select>
-        {selectedUser?.requested_role && (
-          <p style={{ marginTop: 12, color: '#666', fontSize: 12 }}>Requested role: {selectedUser.requested_role}</p>
-        )}
       </Modal>
 
       {/* Change Role Modal */}
@@ -485,6 +495,7 @@ const UsersListPage: React.FC = () => {
         onOk={confirmChangeRole}
         onCancel={() => { setChangeRoleModalVisible(false); setSelectedUser(null); }}
         okText="Change Role"
+        cancelText="Cancel"
       >
         <p>Change role for <strong>{selectedUser?.email}</strong>:</p>
         <Select
@@ -497,6 +508,22 @@ const UsersListPage: React.FC = () => {
           <Select.Option value="project_manager">Project Manager</Select.Option>
           <Select.Option value="tenant_admin">Tenant Admin</Select.Option>
         </Select>
+      </Modal>
+
+      {/* Reject User Modal */}
+      <Modal
+        title="Reject User"
+        open={rejectModalVisible}
+        onOk={confirmReject}
+        onCancel={() => { setRejectModalVisible(false); setSelectedUser(null); }}
+        okText="Reject & Delete"
+        okType="danger"
+        cancelText="Cancel"
+      >
+        <p>Are you sure you want to reject and permanently delete <strong>{selectedUser?.email}</strong>?</p>
+        <p style={{ color: '#ff4d4f', marginTop: 12 }}>
+          ⚠️ This action cannot be undone. The user will be permanently removed from the system.
+        </p>
       </Modal>
     </div>
   );

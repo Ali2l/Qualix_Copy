@@ -326,3 +326,4 @@ service-account-key.json
 config.local.json
 settings.local.json
 qualix-app-54546-firebase-adminsdk-fbsvc-47d85f966d.json
+backend/scripts/fix_user_claims.py

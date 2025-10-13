@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { Form, Input, Button, Card, Alert, Typography, Switch } from 'antd';
+import { Form, Input, Button, Card, Alert, Typography, Switch, message } from 'antd';
 import { UserOutlined, LockOutlined, BulbOutlined } from '@ant-design/icons';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
 import { useTheme } from '../../contexts/ThemeContext';
+import { sendPasswordResetEmail } from 'firebase/auth';
+import { auth } from '../../firebase';
 
 const { Title } = Typography;
 
@@ -15,9 +17,10 @@ interface LoginFormData {
 const LoginForm: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [resetLoading, setResetLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
-  const { theme, toggleTheme, isDarkMode } = useTheme();
+  const { toggleTheme, isDarkMode } = useTheme();
 
   const onFinish = async (values: LoginFormData) => {
     setLoading(true);
@@ -30,6 +33,32 @@ const LoginForm: React.FC = () => {
       setError(err.message || 'Login failed. Please try again.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleForgotPassword = async (email: string) => {
+    if (!email) {
+      message.error('Please enter your email address first');
+      return;
+    }
+
+    setResetLoading(true);
+    try {
+      await sendPasswordResetEmail(auth, email);
+      message.success('Password reset email sent! Check your inbox.');
+    } catch (err: any) {
+      console.error('Password reset error:', err);
+      let errorMessage = 'Failed to send password reset email.';
+      
+      if (err.code === 'auth/user-not-found') {
+        errorMessage = 'No account found with this email address.';
+      } else if (err.code === 'auth/invalid-email') {
+        errorMessage = 'Please enter a valid email address.';
+      }
+      
+      message.error(errorMessage);
+    } finally {
+      setResetLoading(false);
     }
   };
 
@@ -108,6 +137,22 @@ const LoginForm: React.FC = () => {
               Sign In
             </Button>
           </Form.Item>
+
+          <div style={{ textAlign: 'center', marginBottom: 16 }}>
+            <Button 
+              type="link" 
+              onClick={() => {
+                const form = document.querySelector('form');
+                const emailInput = form?.querySelector('input[type="email"]') as HTMLInputElement;
+                const email = emailInput?.value || '';
+                handleForgotPassword(email);
+              }}
+              loading={resetLoading}
+              style={{ padding: 0 }}
+            >
+              Forgot your password?
+            </Button>
+          </div>
 
           <div style={{ textAlign: 'center' }}>
             <span style={{ color: '#666' }}>Don't have an account? </span>
