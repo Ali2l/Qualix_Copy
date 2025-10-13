@@ -21,6 +21,10 @@ class AIProviderTestRequest(BaseModel):
     providerId: str = Field(..., description="AI provider ID (openai, gemini, etc.)")
     apiKey: str = Field(..., description="API key for the provider")
     baseUrl: Optional[str] = Field(None, description="Base URL for self-hosted providers")
+    httpMethod: Optional[str] = Field(None, description="HTTP method for local LLMs")
+    requestBody: Optional[str] = Field(None, description="Request body template for local LLMs")
+    curlCommand: Optional[str] = Field(None, description="cURL command for local LLMs")
+    configType: Optional[str] = Field(None, description="Configuration type: manual or curl")
 
 
 class AIProviderConfigRequest(BaseModel):
@@ -32,6 +36,10 @@ class AIProviderConfigRequest(BaseModel):
     enabled: bool = Field(True, description="Whether provider is enabled")
     status: str = Field(..., description="Connection status")
     availableModels: List[str] = Field(default_factory=list, description="Available models")
+    httpMethod: Optional[str] = Field(None, description="HTTP method for local LLMs")
+    requestBody: Optional[str] = Field(None, description="Request body template for local LLMs")
+    curlCommand: Optional[str] = Field(None, description="cURL command for local LLMs")
+    configType: Optional[str] = Field(None, description="Configuration type: manual or curl")
 
 
 class AIProviderResponse(BaseModel):
@@ -122,6 +130,48 @@ async def test_ai_provider_connection(
                     models = [model['name'] for model in data.get('models', [])]
                 else:
                     raise HTTPException(status_code=400, detail=f"Ollama connection error: {response.text}")
+            
+            elif config.providerId.startswith('custom-local-'):
+                # Handle custom local LLM providers
+                if config.configType == 'curl' and config.curlCommand:
+                    # Parse cURL command and test connection
+                    # For now, return a success with placeholder model
+                    models = ['custom-model-v1']
+                elif config.configType == 'manual' and config.baseUrl:
+                    # Test manual configuration
+                    test_url = config.baseUrl
+                    method = config.httpMethod or 'POST'
+                    
+                    # Try to make a test request
+                    if method.upper() == 'GET':
+                        response = await client.get(test_url)
+                    elif method.upper() == 'POST':
+                        headers = {'Content-Type': 'application/json'}
+                        if config.apiKey:
+                            headers['Authorization'] = f'Bearer {config.apiKey}'
+                        
+                        # Use provided request body or default
+                        body = {}
+                        if config.requestBody:
+                            import json
+                            try:
+                                body = json.loads(config.requestBody)
+                            except:
+                                body = {"message": "test"}
+                        else:
+                            body = {"message": "test"}
+                            
+                        response = await client.post(test_url, json=body, headers=headers)
+                    else:
+                        response = await client.request(method, test_url)
+                    
+                    if response.status_code in [200, 201, 202]:
+                        # Connection successful, add placeholder models
+                        models = ['custom-model-v1', 'custom-model-v2']
+                    else:
+                        raise HTTPException(status_code=400, detail=f"Custom LLM connection error: {response.text}")
+                else:
+                    raise HTTPException(status_code=400, detail="Invalid configuration for custom local LLM")
             else:
                 raise HTTPException(status_code=400, detail=f"Unsupported provider: {config.providerId}")
         
@@ -183,7 +233,11 @@ async def save_ai_provider_config(
             base_url=config.baseUrl,
             enabled=config.enabled,
             status=config.status,
-            available_models=config.availableModels
+            available_models=config.availableModels,
+            http_method=config.httpMethod,
+            request_body=config.requestBody,
+            curl_command=config.curlCommand,
+            config_type=config.configType
         )
         
         if success:

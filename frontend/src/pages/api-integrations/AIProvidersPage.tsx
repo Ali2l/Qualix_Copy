@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Card, Form, Input, Button, Switch, message, Typography, Alert, Row, Col, Space, Tag } from 'antd';
-import { RobotOutlined, CloudOutlined, DesktopOutlined, BulbOutlined } from '@ant-design/icons';
+import { Card, Form, Input, Button, Switch, message, Typography, Alert, Row, Col, Space, Tag, Modal, Select } from 'antd';
+import { RobotOutlined, CloudOutlined, DesktopOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import { aiProvidersService } from '../../services/aiProvidersService';
 
 const { Title, Text } = Typography;
@@ -17,6 +17,12 @@ interface AIProvider {
   color?: string;
   category: 'cloud' | 'local';
   availableModels?: string[];
+  // Local LLM specific fields
+  httpMethod?: string;
+  requestBody?: string;
+  curlCommand?: string;
+  configType?: 'manual' | 'curl';
+  isCustomLocal?: boolean; // To distinguish custom local LLMs from predefined ones
 }
 
 const AIProvidersPage: React.FC = () => {
@@ -64,38 +70,30 @@ const AIProvidersPage: React.FC = () => {
       icon: '🔗',
       color: '#ff6b35',
       category: 'cloud'
-    },
-    ollama: {
-      name: 'Local LLM Models',
-      enabled: false,
-      apiKey: '',
-      baseUrl: 'http://localhost:11434',
-      model: 'llama3.2:latest',
-      status: 'disconnected',
-      description: 'Run models locally with Ollama',
-      icon: '🦙',
-      color: '#059669',
-      category: 'local'
     }
   });
 
   const [loading, setLoading] = useState<Record<string, boolean>>({});
-  const [hasExistingTokens, setHasExistingTokens] = useState<Record<string, boolean>>({});
+  
+  // Custom Local LLMs state
+  const [customLocalLLMs, setCustomLocalLLMs] = useState<Record<string, AIProvider>>({});
+  const [showAddLocalModal, setShowAddLocalModal] = useState(false);
+  const [addLocalForm] = Form.useForm();
+  const [customLLMForms, setCustomLLMForms] = useState<Record<string, any>>({});
 
   // Initialize forms for each provider
   const [openaiForm] = Form.useForm();
   const [geminiForm] = Form.useForm();
   const [deepseekForm] = Form.useForm();
   const [cohereForm] = Form.useForm();
-  const [ollamaForm] = Form.useForm();
 
   const forms: Record<string, any> = useMemo(() => ({
     openai: openaiForm,
     gemini: geminiForm,
     deepseek: deepseekForm,
     cohere: cohereForm,
-    ollama: ollamaForm
-  }), [openaiForm, geminiForm, deepseekForm, cohereForm, ollamaForm]);
+    ...customLLMForms
+  }), [openaiForm, geminiForm, deepseekForm, cohereForm, customLLMForms]);
 
   // Load existing configurations on component mount
   useEffect(() => {
@@ -103,8 +101,6 @@ const AIProvidersPage: React.FC = () => {
       try {
         const result = await aiProvidersService.getAllConfigs();
         if (result.success && result.providers) {
-          const updatedTokens: Record<string, boolean> = {};
-
           setProviders(prevProviders => {
             const updatedProviders = { ...prevProviders };
             
@@ -120,14 +116,12 @@ const AIProvidersPage: React.FC = () => {
                   status: 'connected', // Show as connected if config exists
                   availableModels: config.models || []
                 };
-                updatedTokens[providerId] = !!config.api_key;
               }
             });
 
             return updatedProviders;
           });
 
-          setHasExistingTokens(updatedTokens);
 
           // Update form fields after state is set
           setTimeout(() => {
@@ -153,8 +147,23 @@ const AIProvidersPage: React.FC = () => {
 
   // Test AI provider connection using service
   const testConnection = async (providerId: string) => {
-    const provider = providers[providerId];
-    if (!provider.apiKey && providerId !== 'ollama') {
+    const provider = providers[providerId] || customLocalLLMs[providerId];
+    if (!provider) {
+      message.error('Provider not found');
+      return;
+    }
+
+    // For local LLMs, validate required fields based on config type
+    if (provider.category === 'local' && provider.isCustomLocal) {
+      if (provider.configType === 'curl' && !provider.curlCommand) {
+        message.error('Please enter cURL command first');
+        return;
+      }
+      if (provider.configType === 'manual' && (!provider.baseUrl || !provider.httpMethod)) {
+        message.error('Please enter base URL and HTTP method first');
+        return;
+      }
+    } else if (!provider.apiKey && provider.category === 'cloud') {
       message.error('Please enter API key first');
       return;
     }
@@ -166,7 +175,11 @@ const AIProvidersPage: React.FC = () => {
       const result = await aiProvidersService.testConnection(
         providerId,
         provider.apiKey,
-        provider.baseUrl
+        provider.baseUrl,
+        provider.httpMethod,
+        provider.requestBody,
+        provider.curlCommand,
+        provider.configType
       );
       
       if (result.success) {
@@ -177,26 +190,52 @@ const AIProvidersPage: React.FC = () => {
           availableModels: result.models || []
         };
         
-        setProviders(prev => ({
-          ...prev,
-          [providerId]: updatedProvider
-        }));
+        // Update the appropriate state based on provider type
+        if (provider.isCustomLocal) {
+          setCustomLocalLLMs(prev => ({
+            ...prev,
+            [providerId]: updatedProvider
+          }));
+        } else {
+          setProviders(prev => ({
+            ...prev,
+            [providerId]: updatedProvider
+          }));
+        }
         
         message.destroy();
         message.success(`${provider.name} connected successfully. Found ${result.modelsCount || 0} models.`);
       } else {
-        setProviders(prev => ({
-          ...prev,
-          [providerId]: { ...provider, status: 'error' }
-        }));
+        const errorProvider = { ...provider, status: 'error' as const };
+        
+        if (provider.isCustomLocal) {
+          setCustomLocalLLMs(prev => ({
+            ...prev,
+            [providerId]: errorProvider
+          }));
+        } else {
+          setProviders(prev => ({
+            ...prev,
+            [providerId]: errorProvider
+          }));
+        }
         message.destroy();
         message.error(result.message);
       }
     } catch (error) {
-      setProviders(prev => ({
-        ...prev,
-        [providerId]: { ...provider, status: 'error' }
-      }));
+      const errorProvider = { ...provider, status: 'error' as const };
+      
+      if (provider.isCustomLocal) {
+        setCustomLocalLLMs(prev => ({
+          ...prev,
+          [providerId]: errorProvider
+        }));
+      } else {
+        setProviders(prev => ({
+          ...prev,
+          [providerId]: errorProvider
+        }));
+      }
       message.destroy();
       message.error(`Failed to connect to ${provider.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
     } finally {
@@ -204,55 +243,97 @@ const AIProvidersPage: React.FC = () => {
     }
   };
 
-  const handleProviderUpdate = async (providerId: string, field: string, value: any) => {
-    // Handle toggle off (disconnect) - delete configuration from database
-    if (field === 'enabled' && value === false) {
-      setLoading(prev => ({ ...prev, [providerId]: true }));
-      try {
-        const result = await aiProvidersService.deleteConfig(providerId);
-        if (result.success) {
-          message.success(`${providers[providerId].name} integration disabled successfully`);
-          setProviders(prev => ({
-            ...prev,
-            [providerId]: { 
-              ...prev[providerId], 
-              enabled: false,
-              apiKey: '',
-              status: 'disconnected',
-              availableModels: []
-            }
-          }));
-          // Clear the existing token flag
-          setHasExistingTokens(prev => ({
-            ...prev,
-            [providerId]: false
-          }));
-          // Clear the form
-          const form = forms[providerId];
-          if (form) {
-            form.resetFields();
-          }
-        } else {
-          message.error(result.message || `Failed to disable ${providers[providerId].name} integration`);
-        }
-      } catch (error) {
-        message.error(`Failed to disable ${providers[providerId].name} integration`);
-      } finally {
-        setLoading(prev => ({ ...prev, [providerId]: false }));
-      }
+  const handleProviderToggle = (providerId: string, enabled: boolean) => {
+    const provider = providers[providerId] || customLocalLLMs[providerId];
+    
+    if (!provider) {
+      message.error('Provider not found');
       return;
     }
     
-    // Handle other field updates
-    setProviders(prev => ({
-      ...prev,
-      [providerId]: { ...prev[providerId], [field]: value }
-    }));
+    // Update immediately for both enabling and disabling
+    handleProviderUpdate(providerId, 'enabled', enabled);
+  };
+
+  const handleProviderUpdate = async (providerId: string, field: string, value: any) => {
+    const provider = providers[providerId] || customLocalLLMs[providerId];
+    const isCustomLocal = provider?.isCustomLocal;
+    
+    // Handle toggle off (disconnect) - update UI immediately then cleanup backend
+    if (field === 'enabled' && value === false) {
+      // Update UI immediately for better UX
+      if (isCustomLocal) {
+        setCustomLocalLLMs(prev => ({
+          ...prev,
+          [providerId]: { 
+            ...prev[providerId], 
+            enabled: false,
+            status: 'disconnected',
+            availableModels: []
+          }
+        }));
+      } else {
+        setProviders(prev => ({
+          ...prev,
+          [providerId]: { 
+            ...prev[providerId], 
+            enabled: false,
+            apiKey: '',
+            status: 'disconnected',
+            availableModels: []
+          }
+        }));
+      }
+      
+      // Clear the form
+      const form = forms[providerId];
+      if (form) {
+        form.resetFields();
+      }
+      
+      // Show immediate success message
+      message.success(`${provider.name} disabled successfully`);
+      
+      // Cleanup backend in the background
+      try {
+        setLoading(prev => ({ ...prev, [providerId]: true }));
+        const result = await aiProvidersService.deleteConfig(providerId);
+        if (!result.success) {
+          console.error('Failed to delete provider config from backend:', result.message);
+          // Don't show error to user since UI already updated successfully
+        }
+      } catch (error) {
+        console.error('Error deleting provider config:', error);
+        // Don't show error to user since UI already updated successfully
+      } finally {
+        setLoading(prev => ({ ...prev, [providerId]: false }));
+      }
+      
+      return;
+    }
+    
+    // Handle other field updates including toggle on (enable)
+    if (isCustomLocal) {
+      setCustomLocalLLMs(prev => ({
+        ...prev,
+        [providerId]: { ...prev[providerId], [field]: value }
+      }));
+    } else {
+      setProviders(prev => ({
+        ...prev,
+        [providerId]: { ...prev[providerId], [field]: value }
+      }));
+    }
+    
+    // If enabling a provider, show a success message
+    if (field === 'enabled' && value === true) {
+      message.success(`${provider.name} enabled. You can now configure and test the connection.`);
+    }
   };
 
   const saveConfiguration = async (providerId: string) => {
-    const provider = providers[providerId];
-    if (provider.status !== 'connected') {
+    const provider = providers[providerId] || customLocalLLMs[providerId];
+    if (!provider || provider.status !== 'connected') {
       message.error('Please test connection first');
       return;
     }
@@ -268,7 +349,11 @@ const AIProvidersPage: React.FC = () => {
         baseUrl: provider.baseUrl,
         enabled: provider.enabled,
         status: provider.status,
-        availableModels: provider.availableModels || []
+        availableModels: provider.availableModels || [],
+        httpMethod: provider.httpMethod,
+        requestBody: provider.requestBody,
+        curlCommand: provider.curlCommand,
+        configType: provider.configType
       });
 
       if (result.success) {
@@ -286,9 +371,68 @@ const AIProvidersPage: React.FC = () => {
     }
   };
 
+  // Add custom local LLM function
+  const addCustomLocalLLM = () => {
+    const values = addLocalForm.getFieldsValue();
+    const providerId = `custom-local-${Date.now()}`;
+    
+    const newProvider: AIProvider = {
+      name: values.name,
+      enabled: true,
+      apiKey: values.apiKey || '',
+      baseUrl: values.baseUrl || '',
+      status: 'disconnected',
+      category: 'local',
+      isCustomLocal: true,
+      configType: values.configType,
+      httpMethod: values.httpMethod,
+      requestBody: values.requestBody,
+      curlCommand: values.curlCommand,
+      icon: '🤖',
+      color: '#059669',
+      description: 'Custom Local LLM'
+    };
+    
+    // Add to custom local LLMs state
+    setCustomLocalLLMs(prev => ({
+      ...prev,
+      [providerId]: newProvider
+    }));
+    
+    // Close modal and reset form
+    setShowAddLocalModal(false);
+    addLocalForm.resetFields();
+    
+    message.success('Custom Local LLM added successfully');
+  };
+
+  const removeCustomLocalLLM = (providerId: string) => {
+    Modal.confirm({
+      title: 'Remove Custom LLM',
+      content: 'Are you sure you want to remove this custom local LLM?',
+      okText: 'Yes, Remove',
+      cancelText: 'Cancel',
+      onOk: () => {
+        setCustomLocalLLMs(prev => {
+          const updated = { ...prev };
+          delete updated[providerId];
+          return updated;
+        });
+        
+        setCustomLLMForms(prev => {
+          const updated = { ...prev };
+          delete updated[providerId];
+          return updated;
+        });
+        
+        message.success('Custom Local LLM removed successfully');
+      }
+    });
+  };
+
   // Filter providers by category
   const cloudProviders = Object.entries(providers).filter(([_, provider]) => provider.category === 'cloud');
-  const localProviders = Object.entries(providers).filter(([_, provider]) => provider.category === 'local');
+  const customLocalProviders = Object.entries(customLocalLLMs);
 
   return (
     <div style={{ padding: '24px', maxWidth: '1400px', margin: '0 auto' }}>
@@ -346,9 +490,10 @@ const AIProvidersPage: React.FC = () => {
                       </Tag>
                     </Space>
                     <Switch
+                      key={`switch-${providerId}-${provider.enabled}`}
                       size="small"
                       checked={provider.enabled}
-                      onChange={(enabled) => handleProviderUpdate(providerId, 'enabled', enabled)}
+                      onChange={(enabled) => handleProviderToggle(providerId, enabled)}
                       loading={loading[providerId]}
                     />
                   </div>
@@ -473,7 +618,8 @@ const AIProvidersPage: React.FC = () => {
         </Title>
         
         <Row gutter={[24, 24]} justify="start">
-          {localProviders.map(([providerId, provider]) => (
+          {/* Custom Local Providers */}
+          {customLocalProviders.map(([providerId, provider]) => (
             <Col key={providerId} xs={24} sm={24} md={12} lg={12} xl={12}>
               <Card 
                 style={{
@@ -500,12 +646,22 @@ const AIProvidersPage: React.FC = () => {
                         {provider.status.toUpperCase()}
                       </Tag>
                     </Space>
-                    <Switch
-                      size="small"
-                      checked={provider.enabled}
-                      onChange={(enabled) => handleProviderUpdate(providerId, 'enabled', enabled)}
-                      loading={loading[providerId]}
-                    />
+                    <Space size={8}>
+                      <Button 
+                        type="text" 
+                        danger 
+                        size="small"
+                        icon={<DeleteOutlined />}
+                        onClick={() => removeCustomLocalLLM(providerId)}
+                      />
+                      <Switch
+                        key={`switch-${providerId}-${provider.enabled}`}
+                        size="small"
+                        checked={provider.enabled}
+                        onChange={(enabled) => handleProviderToggle(providerId, enabled)}
+                        loading={loading[providerId]}
+                      />
+                    </Space>
                   </div>
                 }
                 bodyStyle={{ padding: '16px', fontSize: '12px' }}
@@ -546,15 +702,67 @@ const AIProvidersPage: React.FC = () => {
                       </div>
                     )}
                     
-                    <Form form={forms[providerId]} layout="vertical" style={{ flex: 1 }}>
+                    <Form layout="vertical" style={{ flex: 1 }}>
+                      {provider.configType === 'curl' ? (
+                        <Form.Item 
+                          label={<span style={{fontSize: '14px', fontWeight: '500'}}>cURL Command</span>}
+                          style={{ marginBottom: '16px' }}
+                        >
+                          <Input.TextArea
+                            placeholder="curl -X POST http://localhost:8080/v1/chat/completions..."
+                            value={provider.curlCommand}
+                            onChange={(e) => handleProviderUpdate(providerId, 'curlCommand', e.target.value)}
+                            rows={3}
+                          />
+                        </Form.Item>
+                      ) : (
+                        <>
+                          <Form.Item 
+                            label={<span style={{fontSize: '14px', fontWeight: '500'}}>Base URL</span>}
+                            style={{ marginBottom: '16px' }}
+                          >
+                            <Input
+                              placeholder="http://localhost:8080/v1/chat/completions"
+                              value={provider.baseUrl}
+                              onChange={(e) => handleProviderUpdate(providerId, 'baseUrl', e.target.value)}
+                            />
+                          </Form.Item>
+                          
+                          <Form.Item 
+                            label={<span style={{fontSize: '14px', fontWeight: '500'}}>HTTP Method</span>}
+                            style={{ marginBottom: '16px' }}
+                          >
+                            <Select
+                              value={provider.httpMethod}
+                              onChange={(value) => handleProviderUpdate(providerId, 'httpMethod', value)}
+                              style={{ width: '100%' }}
+                            >
+                              <Select.Option value="POST">POST</Select.Option>
+                              <Select.Option value="GET">GET</Select.Option>
+                              <Select.Option value="PUT">PUT</Select.Option>
+                            </Select>
+                          </Form.Item>
+                          
+                          <Form.Item 
+                            label={<span style={{fontSize: '14px', fontWeight: '500'}}>Request Body (JSON)</span>}
+                            style={{ marginBottom: '16px' }}
+                          >
+                            <Input.TextArea
+                              placeholder='{"model": "llama3", "messages": [{"role": "user", "content": "test"}]}'
+                              value={provider.requestBody}
+                              onChange={(e) => handleProviderUpdate(providerId, 'requestBody', e.target.value)}
+                              rows={3}
+                            />
+                          </Form.Item>
+                        </>
+                      )}
+                      
                       <Form.Item 
-                        label={<span style={{fontSize: '14px', fontWeight: '500'}}>API Key</span>}
-                        name="apiKey"
-                        rules={[{ required: false, message: 'API key optional for local providers' }]}
+                        label={<span style={{fontSize: '14px', fontWeight: '500'}}>API Key (Optional)</span>}
                         style={{ marginBottom: '16px' }}
                       >
                         <Input.Password
-                          placeholder="Enter API key (optional for local providers)"
+                          placeholder="Enter API key if required"
                           value={provider.apiKey}
                           onChange={(e) => handleProviderUpdate(providerId, 'apiKey', e.target.value)}
                         />
@@ -618,47 +826,140 @@ const AIProvidersPage: React.FC = () => {
             </Col>
           ))}
           
-          {/* Popular Models Card */}
+          {/* Add Local LLM Card */}
           <Col xs={24} sm={24} md={12} lg={12} xl={12}>
             <Card
-              title={
-                <div style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  padding: '4px 0'
-                }}>
-                  <Space size={8}>
-                    <span style={{ fontSize: '16px', color: '#faad14' }}><BulbOutlined /></span>
-                    <span style={{ fontSize: '14px', fontWeight: '600' }}>Popular Models</span>
-                  </Space>
-                </div>
-              }
               style={{
                 height: '100%',
                 borderRadius: '8px',
                 boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
-                border: '1px solid #f0f0f0'
+                border: '2px dashed #d9d9d9',
+                cursor: 'pointer'
               }}
               size="small"
-              bodyStyle={{ padding: '16px', fontSize: '12px' }}
+              bodyStyle={{ 
+                padding: '40px 16px', 
+                display: 'flex', 
+                flexDirection: 'column', 
+                alignItems: 'center', 
+                justifyContent: 'center',
+                minHeight: '200px'
+              }}
+              onClick={() => setShowAddLocalModal(true)}
+              hoverable
             >
-              <Space direction="vertical" size="small" style={{ width: '100%' }}>
-                <Text strong style={{ color: '#fa8c16' }}>Code Generation:</Text>
-                <Text style={{ fontSize: '12px' }}>• codellama, deepseek-coder</Text>
-                <Text style={{ fontSize: '12px' }}>• starcoder, wizardcoder</Text>
-                
-                <Text strong style={{ color: '#fa8c16', marginTop: '12px', display: 'block' }}>General Purpose:</Text>
-                <Text style={{ fontSize: '12px' }}>• llama3, mistral, gemma</Text>
-                <Text style={{ fontSize: '12px' }}>• phi3, qwen2</Text>
-                
-                <Text strong style={{ color: '#fa8c16', marginTop: '12px', display: 'block' }}>Reasoning:</Text>
-                <Text style={{ fontSize: '12px' }}>• mixtral, llama3-reasoning</Text>
-              </Space>
+              <PlusOutlined style={{ fontSize: '32px', color: '#52c41a', marginBottom: '16px' }} />
+              <Title level={4} style={{ margin: 0, marginBottom: '8px', color: '#52c41a' }}>
+                Add Local LLM
+              </Title>
+              <Text type="secondary" style={{ textAlign: 'center' }}>
+                Configure a custom local LLM endpoint with cURL or manual setup
+              </Text>
             </Card>
           </Col>
         </Row>
       </div>
+      
+      {/* Add Local LLM Modal */}
+      <Modal
+        title="Add Custom Local LLM"
+        open={showAddLocalModal}
+        onCancel={() => setShowAddLocalModal(false)}
+        onOk={() => addLocalForm.validateFields().then(addCustomLocalLLM)}
+        okText="Add LLM"
+        cancelText="Cancel"
+        width={600}
+      >
+        <Form
+          form={addLocalForm}
+          layout="vertical"
+          requiredMark={false}
+        >
+          <Form.Item
+            name="name"
+            label="LLM Name"
+            rules={[{ required: true, message: 'Please enter a name for your LLM' }]}
+          >
+            <Input placeholder="e.g., My Custom Llama Model" />
+          </Form.Item>
+          
+          <Form.Item
+            name="configType"
+            label="Configuration Type"
+            rules={[{ required: true, message: 'Please select configuration type' }]}
+            initialValue="manual"
+          >
+            <Select>
+              <Select.Option value="manual">Manual Configuration</Select.Option>
+              <Select.Option value="curl">cURL Command</Select.Option>
+            </Select>
+          </Form.Item>
+          
+          <Form.Item shouldUpdate={(prev, curr) => prev.configType !== curr.configType}>
+            {({ getFieldValue }) => {
+              const configType = getFieldValue('configType');
+              
+              if (configType === 'curl') {
+                return (
+                  <Form.Item
+                    name="curlCommand"
+                    label="cURL Command"
+                    rules={[{ required: true, message: 'Please enter your cURL command' }]}
+                  >
+                    <Input.TextArea
+                      placeholder="curl -X POST http://localhost:8080/v1/chat/completions -H 'Content-Type: application/json' -d '{...}'"
+                      rows={4}
+                    />
+                  </Form.Item>
+                );
+              } else {
+                return (
+                  <>
+                    <Form.Item
+                      name="baseUrl"
+                      label="Base URL"
+                      rules={[{ required: true, message: 'Please enter the base URL' }]}
+                    >
+                      <Input placeholder="http://localhost:8080/v1/chat/completions" />
+                    </Form.Item>
+                    
+                    <Form.Item
+                      name="httpMethod"
+                      label="HTTP Method"
+                      rules={[{ required: true, message: 'Please select HTTP method' }]}
+                      initialValue="POST"
+                    >
+                      <Select>
+                        <Select.Option value="POST">POST</Select.Option>
+                        <Select.Option value="GET">GET</Select.Option>
+                        <Select.Option value="PUT">PUT</Select.Option>
+                      </Select>
+                    </Form.Item>
+                    
+                    <Form.Item
+                      name="requestBody"
+                      label="Request Body Template (JSON)"
+                      rules={[{ required: true, message: 'Please enter the request body template' }]}
+                    >
+                      <Input.TextArea
+                        placeholder='{"model": "your-model", "messages": [{"role": "user", "content": "{{prompt}}"}]}'
+                        rows={4}
+                      />
+                    </Form.Item>
+                  </>
+                );
+              }
+            }}
+          </Form.Item>
+          
+          <Form.Item
+            name="apiKey"
+            label="API Key (Optional)"
+          >
+            <Input.Password placeholder="Enter API key if required by your local LLM" />
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   );
 };

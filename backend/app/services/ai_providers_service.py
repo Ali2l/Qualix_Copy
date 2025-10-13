@@ -26,7 +26,11 @@ class AIProvidersService:
         base_url: Optional[str] = None,
         enabled: bool = True,
         status: str = "connected",
-        available_models: List[str] = None
+        available_models: List[str] = None,
+        http_method: Optional[str] = None,
+        request_body: Optional[str] = None,
+        curl_command: Optional[str] = None,
+        config_type: Optional[str] = None
     ) -> bool:
         """
         Save AI provider configuration and models to database
@@ -56,6 +60,10 @@ class AIProvidersService:
                 "enabled": enabled,
                 "status": status,
                 "models_count": len(available_models),
+                "http_method": http_method,
+                "request_body": request_body,
+                "curl_command": curl_command,
+                "config_type": config_type,
                 "updated_at": datetime.utcnow(),
                 "created_at": datetime.utcnow()
             }

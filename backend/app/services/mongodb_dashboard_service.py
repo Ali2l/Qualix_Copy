@@ -360,6 +360,15 @@ class MongoDBDashboardService:
     async def get_available_releases(self, request: Request, project_id: Optional[str] = None) -> List[str]:
         """Get available releases for filtering from all dev tool sources."""
         try:
+            # Debug logging for request state
+            has_db = hasattr(request.state, "db")
+            has_tenant_info = hasattr(request.state, "tenant_info")
+            logger.info(f"[AvailableReleases] request.state - has_db: {has_db}, has_tenant_info: {has_tenant_info}")
+            
+            if has_tenant_info:
+                tenant_info = request.state.tenant_info
+                logger.info(f"[AvailableReleases] tenant_info: {tenant_info}")
+            
             db = await self._get_db_from_request(request)
             releases = set()
             
@@ -367,7 +376,7 @@ class MongoDBDashboardService:
             base_filter = {}
             if project_id and project_id != "all":
                 base_filter["project_id"] = project_id
-            logging.info(f"[AvailableReleases] db={getattr(db, 'name', '?')} base_filter={base_filter}")
+            logger.info(f"[AvailableReleases] db={getattr(db, 'name', '?')} base_filter={base_filter}")
             
             # Get releases from JIRA collections
             jira_collections = ['raw_user_stories', 'tasks', 'bugs', 'versions']
@@ -390,24 +399,26 @@ class MongoDBDashboardService:
                     logger.debug(f"Skipping {collection_name}: {e}")
             
             # Get releases from test cases
-            testcases_cursor = db.generated_testcases.find(
-                base_filter,
-                {"release": 1}
-            )
+            try:
+                testcases_cursor = db.generated_testcases.find(
+                    base_filter,
+                    {"release": 1}
+                )
+                
+                async for testcase in testcases_cursor:
+                    release = testcase.get("release")
+                    if release:
+                        releases.add(release)
+            except Exception as e:
+                logger.debug(f"Skipping generated_testcases: {e}")
             
-            async for testcase in testcases_cursor:
-                release = testcase.get("release")
-                if release:
-                    releases.add(release)
-            
+            logger.info(f"[AvailableReleases] Found {len(releases)} releases: {sorted(list(releases))}")
             return sorted(list(releases))
             
         except Exception as e:
             logger.error(f"Failed to get available releases: {e}")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to get available releases: {str(e)}"
-            )
+            # Return empty list instead of raising exception to prevent dashboard from breaking
+            return []
     
     async def get_all_projects(self, request: Request) -> List[Dict[str, Any]]:
         """
