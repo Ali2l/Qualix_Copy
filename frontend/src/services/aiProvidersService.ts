@@ -12,6 +12,11 @@ export interface AIProviderConfig {
   enabled: boolean;
   status: 'connected' | 'disconnected' | 'error';
   availableModels?: string[];
+  // Local LLM specific fields
+  httpMethod?: string;
+  requestBody?: string;
+  curlCommand?: string;
+  configType?: 'manual' | 'curl';
 }
 
 export interface AIProviderConfigRequest {
@@ -22,6 +27,11 @@ export interface AIProviderConfigRequest {
   enabled: boolean;
   status: string;
   availableModels: string[];
+  // Local LLM specific fields
+  httpMethod?: string;
+  requestBody?: string;
+  curlCommand?: string;
+  configType?: 'manual' | 'curl';
 }
 
 export interface AIProviderConfigResponse {
@@ -44,14 +54,26 @@ class AIProvidersService {
   /**
    * Test connection to AI provider and fetch available models
    */
-  async testConnection(providerId: string, apiKey: string, baseUrl?: string): Promise<AIProviderTestResponse> {
+  async testConnection(
+    providerId: string, 
+    apiKey: string, 
+    baseUrl?: string,
+    httpMethod?: string,
+    requestBody?: string,
+    curlCommand?: string,
+    configType?: 'manual' | 'curl'
+  ): Promise<AIProviderTestResponse> {
     try {
       const response = await apiClient.post<AIProviderTestResponse>(
         `${this.baseURL}/test`,
         {
           providerId,
           apiKey,
-          baseUrl
+          baseUrl,
+          httpMethod,
+          requestBody,
+          curlCommand,
+          configType
         }
       );
       return response.data;
@@ -128,12 +150,15 @@ class AIProvidersService {
   async deleteConfig(providerId: string): Promise<AIProviderConfigResponse> {
     try {
       const response = await apiClient.delete<AIProviderConfigResponse>(
-        `/ai-providers/config/${providerId}`
+        `${this.baseURL}/config/${providerId}`
       );
       return response.data;
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error deleting AI provider config:', error);
-      throw error;
+      return {
+        success: false,
+        message: error.response?.data?.message || 'Failed to delete AI provider configuration'
+      };
     }
   }
 
