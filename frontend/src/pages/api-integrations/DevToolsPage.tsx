@@ -337,161 +337,90 @@ const DevToolsPage: React.FC = () => {
     loadConfigs();
   }, [jiraForm, gitlabForm, asanaForm, notionForm, azureDevOpsForm, githubForm, setHasExistingJiraToken, setHasExistingGitLabToken, setHasExistingAsanaToken, setHasExistingNotionToken, setHasExistingAzureDevOpsToken, setHasExistingGitHubToken]);
 
-  const handleToolUpdate = async (toolId: string, values: Partial<DevTool>) => {
-    if (toolId === 'jira') {
-      // Handle JIRA toggle
-      if (values.enabled === false) {
-        // Disable JIRA integration
-        setLoading({ ...loading, [toolId]: true });
-        try {
-          const result = await jiraService.disableIntegration();
-          if (result.success) {
-            message.success('JIRA integration disabled successfully');
-            setTools({
-              ...tools,
-              [toolId]: { ...tools[toolId], ...values, status: 'disconnected' }
-            });
-          } else {
-            message.error(result.message || 'Failed to disable JIRA integration');
-          }
-        } catch (error) {
-          message.error('Failed to disable JIRA integration');
-        } finally {
-          setLoading({ ...loading, [toolId]: false });
+  const handleToolUpdate = async (toolId: string, field: string, value: any) => {
+    // Handle toggle off (disconnect) - delete configuration from database
+    if (field === 'enabled' && value === false) {
+      setLoading(prev => ({ ...prev, [toolId]: true }));
+      try {
+        let result;
+        switch (toolId) {
+          case 'jira':
+            result = await jiraService.disableIntegration();
+            break;
+          case 'gitlab':
+            result = await gitlabService.disableIntegration();
+            break;
+          case 'asana':
+            result = await asanaService.disableIntegration();
+            break;
+          case 'notion':
+            result = await notionService.disableIntegration();
+            break;
+          case 'azuredevops':
+            result = await azureDevOpsService.disableIntegration();
+            break;
+          case 'github':
+            result = await githubService.disableIntegration();
+            break;
+          default:
+            result = { success: false, message: 'Unknown tool' };
         }
-        return;
-      }
-    }
 
-    if (toolId === 'gitlab') {
-      // Handle GitLab toggle
-      if (values.enabled === false) {
-        // Disable GitLab integration
-        setLoading({ ...loading, [toolId]: true });
-        try {
-          const result = await gitlabService.disableIntegration();
-          if (result.success) {
-            message.success('GitLab integration disabled successfully');
-            setTools({
-              ...tools,
-              [toolId]: { ...tools[toolId], ...values, status: 'disconnected' }
-            });
-          } else {
-            message.error(result.message || 'Failed to disable GitLab integration');
+        if (result.success) {
+          message.success(`${tools[toolId].name} integration disabled successfully`);
+          setTools(prev => ({
+            ...prev,
+            [toolId]: { 
+              ...prev[toolId], 
+              enabled: false,
+              apiKey: '',
+              status: 'disconnected'
+            }
+          }));
+          
+          // Clear existing token flags and forms
+          switch (toolId) {
+            case 'jira':
+              setHasExistingJiraToken(false);
+              jiraForm.resetFields();
+              break;
+            case 'gitlab':
+              setHasExistingGitLabToken(false);
+              gitlabForm.resetFields();
+              break;
+            case 'asana':
+              setHasExistingAsanaToken(false);
+              asanaForm.resetFields();
+              break;
+            case 'notion':
+              setHasExistingNotionToken(false);
+              notionForm.resetFields();
+              break;
+            case 'azuredevops':
+              setHasExistingAzureDevOpsToken(false);
+              azureDevOpsForm.resetFields();
+              break;
+            case 'github':
+              setHasExistingGitHubToken(false);
+              githubForm.resetFields();
+              break;
           }
-        } catch (error) {
-          message.error('Failed to disable GitLab integration');
-        } finally {
-          setLoading({ ...loading, [toolId]: false });
+        } else {
+          message.error(result.message || `Failed to disable ${tools[toolId].name} integration`);
         }
-        return;
+      } catch (error) {
+        message.error(`Failed to disable ${tools[toolId].name} integration`);
+      } finally {
+        setLoading(prev => ({ ...prev, [toolId]: false }));
       }
-    }
-
-    if (toolId === 'asana') {
-      // Handle Asana toggle
-      if (values.enabled === false) {
-        // Disable Asana integration
-        setLoading({ ...loading, [toolId]: true });
-        try {
-          const result = await asanaService.disableIntegration();
-          if (result.success) {
-            message.success('Asana integration disabled successfully');
-            setTools({
-              ...tools,
-              [toolId]: { ...tools[toolId], ...values, status: 'disconnected' }
-            });
-          } else {
-            message.error(result.message || 'Failed to disable Asana integration');
-          }
-        } catch (error) {
-          message.error('Failed to disable Asana integration');
-        } finally {
-          setLoading({ ...loading, [toolId]: false });
-        }
-        return;
-      }
-    }
-
-    if (toolId === 'notion') {
-      // Handle Notion toggle
-      if (values.enabled === false) {
-        // Disable Notion integration
-        setLoading({ ...loading, [toolId]: true });
-        try {
-          const result = await notionService.disableIntegration();
-          if (result.success) {
-            message.success('Notion integration disabled successfully');
-            setTools({
-              ...tools,
-              [toolId]: { ...tools[toolId], ...values, status: 'disconnected' }
-            });
-          } else {
-            message.error(result.message || 'Failed to disable Notion integration');
-          }
-        } catch (error) {
-          message.error('Failed to disable Notion integration');
-        } finally {
-          setLoading({ ...loading, [toolId]: false });
-        }
-        return;
-      }
-    }
-
-    if (toolId === 'azuredevops') {
-      // Handle Azure DevOps toggle
-      if (values.enabled === false) {
-        // Disable Azure DevOps integration
-        setLoading({ ...loading, [toolId]: true });
-        try {
-          const result = await azureDevOpsService.disableIntegration();
-          if (result.success) {
-            message.success('Azure DevOps integration disabled successfully');
-            setTools({
-              ...tools,
-              [toolId]: { ...tools[toolId], ...values, status: 'disconnected' }
-            });
-          } else {
-            message.error(result.message || 'Failed to disable Azure DevOps integration');
-          }
-        } catch (error) {
-          message.error('Failed to disable Azure DevOps integration');
-        } finally {
-          setLoading({ ...loading, [toolId]: false });
-        }
-        return;
-      }
-    }
-
-    if (toolId === 'github') {
-      // Handle GitHub toggle
-      if (values.enabled === false) {
-        // Disable GitHub integration
-        setLoading({ ...loading, [toolId]: true });
-        try {
-          const result = await githubService.disableIntegration();
-          if (result.success) {
-            message.success('GitHub integration disabled successfully');
-            setTools({
-              ...tools,
-              [toolId]: { ...tools[toolId], ...values, status: 'disconnected' }
-            });
-          } else {
-            message.error(result.message || 'Failed to disable GitHub integration');
-          }
-        } catch (error) {
-          message.error('Failed to disable GitHub integration');
-        } finally {
-          setLoading({ ...loading, [toolId]: false });
-        }
-        return;
-      }
+      return;
     }
     
-    setTools({
-      ...tools,
-      [toolId]: { ...tools[toolId], ...values }
-    });
+    // Handle other field updates (including toggle on)
+    setTools(prev => ({
+      ...prev,
+      [toolId]: { ...prev[toolId], [field]: value }
+    }));
   };
 
   const testConnection = async (toolId: string) => {
@@ -1323,7 +1252,7 @@ const DevToolsPage: React.FC = () => {
                   <Switch
                     size="small"
                     checked={tool.enabled}
-                    onChange={(enabled) => handleToolUpdate(toolId, { enabled })}
+                    onChange={(enabled) => handleToolUpdate(toolId, 'enabled', enabled)}
                     loading={loading[toolId]}
                   />
                 </div>
@@ -2021,7 +1950,7 @@ const DevToolsPage: React.FC = () => {
                           <Input
                             placeholder="Enter base URL"
                             value={tool.baseUrl}
-                            onChange={(e) => handleToolUpdate(toolId, { baseUrl: e.target.value })}
+                            onChange={(e) => handleToolUpdate(toolId, 'baseUrl', e.target.value)}
                           />
                         </Form.Item>
                       )}
@@ -2035,7 +1964,7 @@ const DevToolsPage: React.FC = () => {
                           <Input
                             placeholder="Enter organization name"
                             value={tool.organization}
-                            onChange={(e) => handleToolUpdate(toolId, { organization: e.target.value })}
+                            onChange={(e) => handleToolUpdate(toolId, 'organization', e.target.value)}
                           />
                         </Form.Item>
                       )}
@@ -2049,7 +1978,7 @@ const DevToolsPage: React.FC = () => {
                         <Input.Password
                           placeholder="Enter API token"
                           value={tool.apiKey}
-                          onChange={(e) => handleToolUpdate(toolId, { apiKey: e.target.value })}
+                          onChange={(e) => handleToolUpdate(toolId, 'apiKey', e.target.value)}
                         />
                       </Form.Item>
                     </Form>
