@@ -19,7 +19,7 @@ export interface UserProfile {
   email: string;
   displayName: string;
   role: UserRole;
-  status: 'approved' | 'pending' | 'rejected';
+  status: 'pending' | 'approved' | 'active' | 'rejected' | 'suspended';
   createdAt: string;
   approvedAt: string | null;
   approvedBy: string | null;
@@ -36,7 +36,7 @@ export interface AuthUser {
   tenantId?: string | null;
   customClaims?: Record<string, any>;
   profile?: UserProfile;
-  status?: 'approved' | 'pending' | 'rejected';
+  status?: 'pending' | 'approved' | 'active' | 'rejected' | 'suspended';
   mustChangePassword?: boolean;
   getIdToken: (forceRefresh?: boolean) => Promise<string>;
   getIdTokenResult: (forceRefresh?: boolean) => Promise<IdTokenResult>;
@@ -47,7 +47,7 @@ interface AuthContextType {
   currentUser: AuthUser | null;
   user: AuthUser | null; // Alias for currentUser
   role: UserRole | undefined;
-  status: 'approved' | 'pending' | 'rejected' | undefined;
+  status: 'pending' | 'approved' | 'active' | 'rejected' | 'suspended' | undefined;
   displayName: string | undefined;
   tenant_id: string | undefined;
   mustChangePassword?: boolean;
@@ -91,7 +91,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       const user = userCredential.user;
 
       // Get custom claims to verify user has proper role and approval status
-      const tokenResult = await user.getIdTokenResult();
+      const tokenResult = await user.getIdTokenResult(true);
       const customClaims = tokenResult.claims;
       
       console.log('User claims after login:', customClaims);
@@ -184,8 +184,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // Extract user profile from custom claims only (no Firestore)
   const extractUserProfile = async (user: User): Promise<AuthUser> => {
     try {
-      // Get custom claims from ID token
-      const tokenResult = await user.getIdTokenResult();
+      // Get custom claims from ID token (force refresh to pick up new claims)
+      const tokenResult = await user.getIdTokenResult(true);
       const customClaims = tokenResult.claims;
       
       console.log('Raw custom claims:', customClaims);
@@ -298,7 +298,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   // Check if the current user is approved
   const isApproved = (): boolean => {
-    return currentUser?.status === 'approved';
+    // User is approved if status is 'active' or 'approved'
+    return currentUser?.status === 'active' || currentUser?.status === 'approved';
   };
 
   // Context value

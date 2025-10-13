@@ -3,6 +3,8 @@
 from fastapi import APIRouter, Request, HTTPException, status
 from pydantic import BaseModel
 from typing import Optional
+from firebase_admin import auth
+from datetime import datetime
 from ..services.mongodb_user_service import MongoDBUserService
 from ..middleware.auth_middleware import get_current_user
 from ..middleware.authorization import require_permission, require_tenant_context
@@ -19,6 +21,13 @@ class UpdateRoleRequest(BaseModel):
 
 class UpdateStatusRequest(BaseModel):
     status: str
+
+class CreateUserRequest(BaseModel):
+    name: str
+    email: str
+    password: str
+    role: str
+    status: str  # 'pending' or 'approved'
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
 
@@ -71,7 +80,7 @@ async def approve_user(request: Request, payload: ApproveUserRequest):
     current_user = get_current_user(request)
     service = MongoDBUserService()
     
-    logger.info(f"Approving user {payload.uid} with role {payload.role} by {current_user.get('email')}")
+    logger.info(f"Approving user uid={payload.uid} with role {payload.role} by {current_user.get('email')}")
     
     updated_user = await service.approve_user_with_role(
         request=request,
@@ -82,9 +91,10 @@ async def approve_user(request: Request, payload: ApproveUserRequest):
     )
     
     if not updated_user:
+        logger.error(f"User with uid={payload.uid} not found in database")
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found"
+            detail=f"User not found with uid: {payload.uid}"
         )
     
     return {
@@ -144,8 +154,16 @@ async def update_user_role(request: Request, uid: str, payload: UpdateRoleReques
     tenant_info = request.state.tenant_info if hasattr(request.state, "tenant_info") else {}
     tenant_id = tenant_info.get("tenant_id", "master")
     
-    from firebase_admin import auth
-    auth.set_custom_user_claims(uid, {'role': payload.role, 'tenant_id': tenant_id})
+    # Try to set Firebase custom claims (may fail for ObjectId-based users)
+    try:
+        from firebase_admin import auth
+        if len(uid) != 24:  # Not an ObjectId
+            auth.set_custom_user_claims(uid, {'role': payload.role, 'tenant_id': tenant_id})
+            logger.info(f"Updated Firebase claims for uid={uid}")
+        else:
+            logger.warning(f"Skipping Firebase claims update for ObjectId-based user: {uid}")
+    except Exception as e:
+        logger.warning(f"Failed to update Firebase claims: {e}")
     
     return {
         "success": True,
@@ -181,3 +199,84 @@ async def update_user_status(request: Request, uid: str, payload: UpdateStatusRe
         "message": f"Status updated to {payload.status}",
         "user": updated_user
     }
+
+@router.post("/", status_code=status.HTTP_201_CREATED)
+@require_permission("USER_WRITE")
+@require_tenant_context
+async def create_user(request: Request, user_data: CreateUserRequest):
+    """Create a new user with Firebase account and MongoDB profile."""
+    current_user = get_current_user(request)
+    service = MongoDBUserService()
+    
+    logger.info(f"Creating user {user_data.email} with role {user_data.role} and status {user_data.status} by {current_user.get('email')}")
+    
+    try:
+        # Step 1: Create Firebase user with email and password
+        firebase_user = auth.create_user(
+            email=user_data.email,
+            password=user_data.password,
+            display_name=user_data.name,
+            email_verified=True  # Admin-created users are pre-verified
+        )
+        
+        logger.info(f"Created Firebase user: {firebase_user.email} (UID: {firebase_user.uid})")
+        
+        # Step 2: Create MongoDB user profile
+        user_doc = {
+            "uid": firebase_user.uid,
+            "firebase_uid": firebase_user.uid,
+            "email": user_data.email,
+            "name": user_data.name,
+            "role": user_data.role,
+            "status": "active" if user_data.status == "approved" else "pending",
+            "created_at": datetime.utcnow(),
+            "created_by": current_user.get('email', 'admin')
+        }
+        
+        # Get tenant-specific database
+        from ..db.tenant_router import tenant_router
+        db = await tenant_router.get_tenant_db_from_request(request)
+        result = await db.users.insert_one(user_doc)
+        
+        logger.info(f"Created MongoDB user profile with ID: {result.inserted_id}")
+        
+        # Step 3: Set Firebase custom claims if user is approved
+        if user_data.status == "approved":
+            tenant_info = request.state.tenant_info if hasattr(request.state, "tenant_info") else {}
+            tenant_id = tenant_info.get("tenant_id", "master")
+            
+            custom_claims = {
+                "role": user_data.role,
+                "approved": True,
+                "tenant_id": tenant_id
+            }
+            
+            auth.set_custom_user_claims(firebase_user.uid, custom_claims)
+            logger.info(f"Set Firebase custom claims for {firebase_user.uid}: {custom_claims}")
+        
+        return {
+            "success": True,
+            "message": f"User {user_data.name} created successfully",
+            "uid": firebase_user.uid,
+            "status": user_doc["status"]
+        }
+        
+    except auth.EmailAlreadyExistsError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A user with this email already exists"
+        )
+    except Exception as e:
+        logger.error(f"Failed to create user: {e}")
+        # Clean up Firebase user if MongoDB creation failed
+        try:
+            if 'firebase_user' in locals():
+                auth.delete_user(firebase_user.uid)
+                logger.info(f"Cleaned up Firebase user {firebase_user.uid} after error")
+        except Exception as cleanup_error:
+            logger.error(f"Failed to cleanup Firebase user: {cleanup_error}")
+        
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to create user: {str(e)}"
+        )
