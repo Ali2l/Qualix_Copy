@@ -7,7 +7,6 @@ import type { MenuDataItem } from '@ant-design/pro-components';
 import type { MenuProps } from 'antd';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import ThemeToggle from './components/common/ThemeToggle';
-import LanguageSwitcher from './components/common/LanguageSwitcher';
 import { getThemeConfig } from './styles/theme';
 import './styles/rtl.css';
 import './i18n';
@@ -21,9 +20,6 @@ import {
   UserAddOutlined,
   SafetyOutlined,
   ApiOutlined,
-  SettingOutlined,
-  BarChartOutlined,
-  QuestionCircleOutlined,
   BranchesOutlined,
 } from '@ant-design/icons';
 
@@ -45,16 +41,9 @@ import { TenantListPage, CreateTenantPage } from './pages/tenant-management';
 import TenantViewPage from './pages/tenant-management/TenantViewPage';
 import TenantEditPage from './pages/tenant-management/TenantEditPage';
 import { AIProvidersPage, DevToolsPage } from './pages/api-integrations';
-import SettingsPage from './pages/settings/SettingsPage';
-import GeneralSettingsPage from './pages/settings/GeneralSettingsPage';
-import AIModelsSettingsPage from './pages/settings/AIModelsSettingsPage';
-import SecuritySettingsPage from './pages/settings/SecuritySettingsPage';
-import SystemSettingsPage from './pages/settings/SystemSettingsPage';
-import SupportPage from './pages/support/SupportPage';
-import ReportsPage from './pages/reports/ReportsPage';
 import SearchResultsPage from './pages/search/SearchResultsPage';
 import ActivityLogsPage from './pages/admin/ActivityLogsPage';
-import ProjectSummariesPage from './pages/ProjectSummariesPage';
+import { ProjectsListPage } from './pages/projects';
 
 import { RequireAuth, RequireRole, LoginForm, RegisterForm } from './components/auth';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -124,8 +113,8 @@ const getMenuData = (userRole?: string): MenuDataItem[] => {
     });
   }
 
-  // Projects - super_admin only (for cross-tenant project summaries)
-  if (hasAccess(role, ['super_admin'])) {
+  // Projects - accessible to tenant_admin, project_manager, qa_engineer, and viewer
+  if (hasAccess(role, ['viewer', 'qa_engineer', 'project_manager', 'tenant_admin', 'super_admin'])) {
     menu.push({
       path: '/projects',
       name: 'Projects',
@@ -215,51 +204,6 @@ const getMenuData = (userRole?: string): MenuDataItem[] => {
     path: '/profile',
     name: 'Profile',
     icon: <UserOutlined />,
-  });
-
-  // Settings - all authenticated users
-  menu.push({
-    path: '/settings',
-    name: 'Settings',
-    icon: <SettingOutlined />,
-    children: [
-      {
-        path: '/settings/general',
-        name: 'General',
-        icon: <SettingOutlined />,
-      },
-      {
-        path: '/settings/ai-models',
-        name: 'AI Models',
-        icon: <RobotOutlined />,
-      },
-      {
-        path: '/settings/security',
-        name: 'Security & Privacy',
-        icon: <SafetyOutlined />,
-      },
-      {
-        path: '/settings/system',
-        name: 'System',
-        icon: <SettingOutlined />,
-      },
-    ],
-  });
-
-  // Reports & Analytics - project_manager and above
-  if (hasAccess(role, ['project_manager', 'tenant_admin', 'super_admin'])) {
-    menu.push({
-      path: '/reports',
-      name: 'Reports & Analytics',
-      icon: <BarChartOutlined />,
-    });
-  }
-
-  // Support - all authenticated users
-  menu.push({
-    path: '/support',
-    name: 'Support',
-    icon: <QuestionCircleOutlined />,
   });
 
   return menu;
@@ -367,7 +311,6 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       }}
       actionsRender={() => [
         <ThemeToggle key="theme-toggle" size="large" />,
-        <LanguageSwitcher key="language-switcher" size="middle" />,
         <Dropdown key="user-dropdown" menu={userDropdownMenuProps} placement="bottomRight" arrow>
           <span style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}>
             <Avatar src={currentUser.photoURL} icon={!currentUser.photoURL && <UserOutlined />} size="small" />
@@ -453,10 +396,10 @@ const AppWithTheme: React.FC = () => {
                       </RequireRole>
                     } />
 
-                    {/* Projects - super_admin only (for cross-tenant project summaries) */}
+                    {/* Projects - accessible to tenant_admin, project_manager, qa_engineer, and viewer */}
                     <Route path="/projects" element={
-                      <RequireRole allowedRoles={['super_admin']}>
-                        <ProjectSummariesPage />
+                      <RequireRole allowedRoles={['viewer', 'qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
+                        <ProjectsListPage />
                       </RequireRole>
                     } />
 
@@ -532,46 +475,6 @@ const AppWithTheme: React.FC = () => {
                       </RequireRole>
                     } />
 
-                    {/* Settings Routes - separated sub-pages */}
-                    <Route path="/settings" element={
-                      <RequireRole allowedRoles={['viewer', 'qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
-                        <SettingsPage />
-                      </RequireRole>
-                    } />
-                    <Route path="/settings/general" element={
-                      <RequireRole allowedRoles={['viewer', 'qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
-                        <GeneralSettingsPage />
-                      </RequireRole>
-                    } />
-                    <Route path="/settings/ai-models" element={
-                      <RequireRole allowedRoles={['viewer', 'qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
-                        <AIModelsSettingsPage />
-                      </RequireRole>
-                    } />
-                    <Route path="/settings/security" element={
-                      <RequireRole allowedRoles={['viewer', 'qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
-                        <SecuritySettingsPage />
-                      </RequireRole>
-                    } />
-                    <Route path="/settings/system" element={
-                      <RequireRole allowedRoles={['viewer', 'qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
-                        <SystemSettingsPage />
-                      </RequireRole>
-                    } />
-
-                    {/* Reports & Analytics - project_manager and above */}
-                    <Route path="/reports" element={
-                      <RequireRole allowedRoles={['project_manager', 'tenant_admin', 'super_admin']}>
-                        <ReportsPage />
-                      </RequireRole>
-                    } />
-
-                    {/* Support - all authenticated users */}
-                    <Route path="/support" element={
-                      <RequireRole allowedRoles={['viewer', 'qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}>
-                        <SupportPage />
-                      </RequireRole>
-                    } />
 
                     {/* Search Results - all authenticated users */}
                     <Route path="/search" element={

@@ -625,6 +625,17 @@ const ProjectsListPageContent: React.FC = () => {
     const userRole = currentUser?.role;
     
     switch (userRole) {
+      case 'viewer':
+        return {
+          subtitle: 'View project summaries and details (read-only access)',
+          showAlert: true,
+          alertMessage: 'You have read-only access to project summaries. Contact your project manager for full project access.',
+          alertType: 'info' as const,
+          canCreate: false,
+          canEdit: false,
+          canDelete: false,
+          canView: true
+        };
       case 'qa_engineer':
         return {
           subtitle: 'View project information and details (read-only access)',
@@ -1055,7 +1066,7 @@ const ProjectsListPageContent: React.FC = () => {
 const ProjectsListPage: React.FC = () => {
   return (
     <RequireRole
-      allowedRoles={['qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}
+      allowedRoles={['viewer', 'qa_engineer', 'project_manager', 'tenant_admin', 'super_admin']}
       showUnauthorized={true}
     >
       <ProjectsListPageContent />
