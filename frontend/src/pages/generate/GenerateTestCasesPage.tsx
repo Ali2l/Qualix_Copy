@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useAuth } from '../../contexts/AuthContext';
 import { PageContainer } from '@ant-design/pro-components';
 import {
   Card,
@@ -149,16 +148,12 @@ const fetchUserStories = async (filters: FilterForm, tenantSlug?: string): Promi
 
 const GenerateTestCasesPage: React.FC = () => {
   const navigate = useNavigate();
-  const { currentUser } = useAuth();
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [userStories, setUserStories] = useState<UserStory[]>([]);
   const [selectedTenant, setSelectedTenant] = useState<string | undefined>(undefined);
   const [selectedProject, setSelectedProject] = useState<string>('');
   const [selectedProjectName, setSelectedProjectName] = useState<string>('');
-  
-  // Determine if user should see tenant selection (only super_admin)
-  const showTenantSelection = currentUser?.role === 'super_admin';
   
   // Get projects data to resolve project names
   const { data: projects = [] } = useAdminDashboardProjects(selectedTenant);
@@ -908,23 +903,21 @@ const GenerateTestCasesPage: React.FC = () => {
           }}
         >
           <Row gutter={[16, 16]}>
-            {showTenantSelection && (
-              <Col xs={24} sm={12} md={8}>
-                <Form.Item
-                  name="tenant"
-                  label="Tenant"
-                  rules={[{ required: true, message: 'Please select a tenant' }]}
-                >
-                  <TenantSelect 
-                    value={selectedTenant} 
-                    onChange={handleTenantChange} 
-                    style={{ width: '100%' }} 
-                  />
-                </Form.Item>
-              </Col>
-            )}
+            <Col xs={24} sm={12} md={8}>
+              <Form.Item
+                name="tenant"
+                label="Tenant"
+                rules={[{ required: true, message: 'Please select a tenant' }]}
+              >
+                <TenantSelect 
+                  value={selectedTenant} 
+                  onChange={handleTenantChange} 
+                  style={{ width: '100%' }} 
+                />
+              </Form.Item>
+            </Col>
 
-            <Col xs={24} sm={showTenantSelection ? 12 : 16} md={showTenantSelection ? 8 : 12}>
+            <Col xs={24} sm={12} md={8}>
               <Form.Item
                 name="project"
                 label="Project"
@@ -935,13 +928,13 @@ const GenerateTestCasesPage: React.FC = () => {
                   value={selectedProject} 
                   onChange={handleProjectChange} 
                   allowAll={false} 
-                  disabled={showTenantSelection && !selectedTenant} 
+                  disabled={!selectedTenant} 
                   style={{ width: '100%' }} 
                 />
               </Form.Item>
             </Col>
 
-            <Col xs={24} md={showTenantSelection ? 8 : 12}>
+            <Col xs={24} md={8}>
               <Button 
                 htmlType="button"
                 icon={<ClearOutlined />} 

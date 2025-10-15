@@ -434,9 +434,6 @@ class MongoDBDashboardService:
             # JIRA Projects
             jira_projects = await db.projects.find({}).to_list(None)
             for project in jira_projects:
-                # Convert ObjectId to string for JSON serialization
-                if "_id" in project:
-                    project["_id"] = str(project["_id"])
                 project["source"] = "jira"
                 project["display_name"] = f"{project.get('name', '')} (JIRA)"
                 all_projects.append(project)
@@ -445,9 +442,6 @@ class MongoDBDashboardService:
             try:
                 asana_projects = await db.asana_projects.find({}).to_list(None)
                 for project in asana_projects:
-                    # Convert ObjectId to string for JSON serialization
-                    if "_id" in project:
-                        project["_id"] = str(project["_id"])
                     project["source"] = "asana"
                     project["display_name"] = f"{project.get('name', '')} (Asana)"
                     all_projects.append(project)
@@ -458,9 +452,6 @@ class MongoDBDashboardService:
             try:
                 gitlab_projects = await db.gitlab_projects.find({}).to_list(None)
                 for project in gitlab_projects:
-                    # Convert ObjectId to string for JSON serialization
-                    if "_id" in project:
-                        project["_id"] = str(project["_id"])
                     project["source"] = "gitlab"
                     project["display_name"] = f"{project.get('name', '')} (GitLab)"
                     all_projects.append(project)
@@ -471,9 +462,6 @@ class MongoDBDashboardService:
             try:
                 azure_projects = await db.azure_devops_projects.find({}).to_list(None)
                 for project in azure_projects:
-                    # Convert ObjectId to string for JSON serialization
-                    if "_id" in project:
-                        project["_id"] = str(project["_id"])
                     project["source"] = "azure_devops"
                     project["display_name"] = f"{project.get('name', '')} (Azure DevOps)"
                     all_projects.append(project)
