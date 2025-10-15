@@ -44,6 +44,7 @@ import { generationJobsService } from '../../services/generationJobs';
 import { aiProvidersService } from '../../services/aiProvidersService';
 import { projectMemoryService, GenerationContext } from '../../services/projectMemoryService';
 import { useAdminDashboardProjects } from '../../hooks/queries/useAdminDashboard';
+import { useAuth } from '../../contexts/AuthContext';
 
 const { Text, Paragraph } = Typography;
 const { Option } = Select;
@@ -66,14 +67,6 @@ interface UserStory {
 
 interface FilterForm {
   project: string;
-}
-
-interface AIModel {
-  id: string;
-  name: string;
-  provider: 'default' | 'openai' | 'anthropic' | 'local';
-  description: string;
-  enabled: boolean;
 }
 
 interface GenerationJob {
@@ -148,12 +141,16 @@ const fetchUserStories = async (filters: FilterForm, tenantSlug?: string): Promi
 
 const GenerateTestCasesPage: React.FC = () => {
   const navigate = useNavigate();
+  const { currentUser } = useAuth();
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [userStories, setUserStories] = useState<UserStory[]>([]);
   const [selectedTenant, setSelectedTenant] = useState<string | undefined>(undefined);
   const [selectedProject, setSelectedProject] = useState<string>('');
   const [selectedProjectName, setSelectedProjectName] = useState<string>('');
+  
+  // Check if user is super admin to show tenant selection
+  const isSuperAdmin = currentUser?.role === 'super_admin';
   
   // Get projects data to resolve project names
   const { data: projects = [] } = useAdminDashboardProjects(selectedTenant);
@@ -678,7 +675,9 @@ const GenerateTestCasesPage: React.FC = () => {
   const handleClear = () => {
     setUserStories([]);
     form.resetFields();
-    setSelectedTenant(undefined);
+    if (isSuperAdmin) {
+      setSelectedTenant(undefined);
+    }
     setSelectedProject('');
     setCurrentJob(null);
     // setGeneratedTestCases([]);
@@ -903,21 +902,24 @@ const GenerateTestCasesPage: React.FC = () => {
           }}
         >
           <Row gutter={[16, 16]}>
-            <Col xs={24} sm={12} md={8}>
-              <Form.Item
-                name="tenant"
-                label="Tenant"
-                rules={[{ required: true, message: 'Please select a tenant' }]}
-              >
-                <TenantSelect 
-                  value={selectedTenant} 
-                  onChange={handleTenantChange} 
-                  style={{ width: '100%' }} 
-                />
-              </Form.Item>
-            </Col>
+            {/* Tenant selection - only show for super admin */}
+            {isSuperAdmin && (
+              <Col xs={24} sm={12} md={8}>
+                <Form.Item
+                  name="tenant"
+                  label="Tenant"
+                  rules={[{ required: isSuperAdmin, message: 'Please select a tenant' }]}
+                >
+                  <TenantSelect 
+                    value={selectedTenant} 
+                    onChange={handleTenantChange} 
+                    style={{ width: '100%' }} 
+                  />
+                </Form.Item>
+              </Col>
+            )}
 
-            <Col xs={24} sm={12} md={8}>
+            <Col xs={24} sm={12} md={isSuperAdmin ? 8 : 12}>
               <Form.Item
                 name="project"
                 label="Project"
@@ -928,7 +930,7 @@ const GenerateTestCasesPage: React.FC = () => {
                   value={selectedProject} 
                   onChange={handleProjectChange} 
                   allowAll={false} 
-                  disabled={!selectedTenant} 
+                  disabled={isSuperAdmin && !selectedTenant} 
                   style={{ width: '100%' }} 
                 />
               </Form.Item>
@@ -1155,7 +1157,7 @@ const GenerateTestCasesPage: React.FC = () => {
             description={
               <div style={{ textAlign: 'center' }}>
                 <Text strong style={{ fontSize: '16px', marginBottom: '12px', display: 'block' }}>
-                  Please select a tenant and project first
+                  {isSuperAdmin ? 'Please select a tenant and project first' : 'Please select a project first'}
                 </Text>
                 <Text type="secondary">
                   User stories will appear here after you select a project and search
