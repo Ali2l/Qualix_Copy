@@ -270,7 +270,7 @@ const DashboardPage: React.FC = () => {
             <Col xs={12} sm={12} md={6} lg={3}>
               <Card>
                 <Statistic
-                  title="Total Projects"
+                  title="Total Projects Count"
                   value={enhancedStats?.totalProjects || 0}
                   prefix={<ProjectOutlined />}
                   valueStyle={{ color: token.colorPrimary }}
@@ -304,7 +304,7 @@ const DashboardPage: React.FC = () => {
                   value={enhancedStats?.validationProgress || 0}
                   suffix="%"
                   precision={1}
-                  prefix={<PercentageOutlined />}
+                  // prefix={<PercentageOutlined />}
                   valueStyle={{ 
                     color: (enhancedStats?.validationProgress || 0) > 70 
                       ? token.colorSuccess 
@@ -332,7 +332,7 @@ const DashboardPage: React.FC = () => {
                   value={enhancedStats?.aiGenerationSuccess || 0}
                   suffix="%"
                   precision={1}
-                  prefix={<RobotOutlined />}
+                  // prefix={<RobotOutlined />}
                   valueStyle={{ color: token.colorSuccess }}
                 />
               </Card>
@@ -354,7 +354,7 @@ const DashboardPage: React.FC = () => {
                   value={enhancedStats?.avgAIConfidence || 0}
                   suffix="%"
                   precision={1}
-                  prefix={<ThunderboltOutlined />}
+                  // prefix={<ThunderboltOutlined />}
                   valueStyle={{ color: '#fadb14' }}
                 />
               </Card>

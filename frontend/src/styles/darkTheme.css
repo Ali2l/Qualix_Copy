@@ -5,10 +5,21 @@
   --card-bg-light: #ffffff;
   --border-color-light: #ebedf0;
   
-  --bg-color-dark: #141414;
-  --text-color-dark: rgba(255, 255, 255, 0.85);
-  --card-bg-dark: #1f1f1f;
-  --border-color-dark: #303030;
+  --bg-color-dark: #1a1a1a;
+  --text-color-dark: rgba(255, 255, 255, 0.87);
+  --card-bg-dark: #262626;
+  --border-color-dark: #3a3a3a;
+  
+  /* Material Design Dark elevation surfaces - Lighter */
+  --surface-01dp: #262626;
+  --surface-02dp: #2a2a2a;
+  --surface-03dp: #2c2c2c;
+  --surface-04dp: #2f2f2f;
+  --surface-06dp: #343434;
+  --surface-08dp: #363636;
+  --surface-12dp: #3a3a3a;
+  --surface-16dp: #3d3d3d;
+  --surface-24dp: #3f3f3f;
 }
 
 /* Light theme default values */
@@ -32,29 +43,301 @@ body.dark-theme,
 }
 
 /* Apply dark theme to elements that might not get covered by Ant Design */
-.dark-theme .ant-card:not(.ant-card-bordered) {
-  background-color: var(--card-bg-dark);
-}
 
-.dark-theme .ant-table {
-  background-color: var(--card-bg-dark);
+/* Cards - Force dark backgrounds */
+.dark-theme .ant-card {
+  background-color: var(--card-bg-dark) !important;
+  border-color: var(--border-color-dark) !important;
   color: var(--text-color-dark);
 }
 
+.dark-theme .ant-card-bordered {
+  border-color: var(--border-color-dark) !important;
+}
+
+.dark-theme .ant-card-head {
+  background-color: var(--surface-02dp) !important;
+  border-color: var(--border-color-dark) !important;
+  color: var(--text-color-dark);
+}
+
+.dark-theme .ant-card-head-title {
+  color: var(--text-color-dark);
+}
+
+.dark-theme .ant-card-body {
+  background-color: var(--card-bg-dark) !important;
+  color: var(--text-color-dark);
+}
+
+/* Page Container */
+.dark-theme .page-content {
+  background-color: var(--bg-color-dark) !important;
+}
+
+.dark-theme .ant-pro-page-container {
+  background-color: var(--bg-color-dark) !important;
+}
+
+.dark-theme .ant-pro-page-container-children-content {
+  background-color: var(--bg-color-dark) !important;
+}
+
+/* Tables */
+.dark-theme .ant-table {
+  background-color: var(--card-bg-dark) !important;
+  color: var(--text-color-dark);
+}
+
+.dark-theme .ant-table-thead > tr > th {
+  background-color: var(--surface-02dp) !important;
+  color: var(--text-color-dark);
+  border-color: var(--border-color-dark);
+}
+
+.dark-theme .ant-table-tbody > tr > td {
+  background-color: var(--card-bg-dark) !important;
+  border-color: var(--border-color-dark);
+  color: var(--text-color-dark);
+}
+
+.dark-theme .ant-table-tbody > tr:hover > td {
+  background-color: var(--surface-02dp) !important;
+}
+
+/* Empty states */
 .dark-theme .ant-empty-description {
   color: rgba(255, 255, 255, 0.65);
 }
 
+/* Modals and Drawers */
 .dark-theme .ant-modal-content,
 .dark-theme .ant-drawer-content {
-  background-color: var(--card-bg-dark);
+  background-color: var(--card-bg-dark) !important;
+}
+
+.dark-theme .ant-modal-header {
+  background-color: var(--surface-02dp) !important;
+  border-color: var(--border-color-dark);
+}
+
+.dark-theme .ant-drawer-header {
+  background-color: var(--surface-02dp) !important;
+  border-color: var(--border-color-dark);
+}
+
+/* Form Elements - Critical for profile, create tenant, AI providers, dev tools */
+.dark-theme .ant-form-item-label > label {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-input,
+.dark-theme .ant-input-affix-wrapper {
+  background-color: var(--surface-01dp) !important;
+  border-color: var(--border-color-dark) !important;
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-input::placeholder,
+.dark-theme .ant-input-affix-wrapper input::placeholder {
+  color: rgba(255, 255, 255, 0.45) !important;
+}
+
+.dark-theme .ant-input:hover,
+.dark-theme .ant-input-affix-wrapper:hover {
+  border-color: #4096ff !important;
+}
+
+.dark-theme .ant-input:focus,
+.dark-theme .ant-input-affix-wrapper:focus,
+.dark-theme .ant-input-affix-wrapper-focused {
+  border-color: #4096ff !important;
+  box-shadow: 0 0 0 2px rgba(64, 150, 255, 0.2) !important;
+}
+
+.dark-theme .ant-input-password {
+  background-color: var(--surface-01dp) !important;
+  border-color: var(--border-color-dark) !important;
+}
+
+.dark-theme .ant-input-password input {
+  background-color: var(--surface-01dp) !important;
+  color: var(--text-color-dark) !important;
+}
+
+/* TextArea */
+.dark-theme .ant-input-textarea,
+.dark-theme textarea.ant-input {
+  background-color: var(--surface-01dp) !important;
+  border-color: var(--border-color-dark) !important;
+  color: var(--text-color-dark) !important;
+}
+
+/* Select Dropdowns */
+.dark-theme .ant-select-selector {
+  background-color: var(--surface-01dp) !important;
+  border-color: var(--border-color-dark) !important;
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-select-selection-item {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-select-selection-placeholder {
+  color: rgba(255, 255, 255, 0.45) !important;
+}
+
+.dark-theme .ant-select-arrow {
+  color: rgba(255, 255, 255, 0.65) !important;
+}
+
+.dark-theme .ant-select-dropdown {
+  background-color: var(--card-bg-dark) !important;
+  border-color: var(--border-color-dark) !important;
+}
+
+.dark-theme .ant-select-item {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-select-item-option-active {
+  background-color: var(--surface-02dp) !important;
+}
+
+.dark-theme .ant-select-item-option-selected {
+  background-color: #111b26 !important;
+  color: #1890ff !important;
+}
+
+/* Buttons */
+.dark-theme .ant-btn {
+  border-color: var(--border-color-dark);
+}
+
+.dark-theme .ant-btn-default {
+  background-color: var(--surface-01dp) !important;
+  border-color: var(--border-color-dark) !important;
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-btn-default:hover {
+  background-color: var(--surface-02dp) !important;
+  border-color: #4096ff !important;
+  color: var(--text-color-dark) !important;
+}
+
+/* Alerts - For the bright tip boxes */
+.dark-theme .ant-alert {
+  background-color: var(--surface-02dp) !important;
+  border-color: var(--border-color-dark) !important;
+}
+
+.dark-theme .ant-alert-message {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-alert-description {
+  color: rgba(255, 255, 255, 0.85) !important;
+}
+
+.dark-theme .ant-alert-info {
+  background-color: rgba(24, 144, 255, 0.15) !important;
+  border-color: rgba(24, 144, 255, 0.3) !important;
+}
+
+.dark-theme .ant-alert-success {
+  background-color: rgba(82, 196, 26, 0.15) !important;
+  border-color: rgba(82, 196, 26, 0.3) !important;
+}
+
+.dark-theme .ant-alert-warning {
+  background-color: rgba(250, 173, 20, 0.15) !important;
+  border-color: rgba(250, 173, 20, 0.3) !important;
+}
+
+.dark-theme .ant-alert-error {
+  background-color: rgba(255, 77, 79, 0.15) !important;
+  border-color: rgba(255, 77, 79, 0.3) !important;
+}
+
+/* Descriptions - For profile page */
+.dark-theme .ant-descriptions {
+  background-color: var(--card-bg-dark) !important;
+}
+
+.dark-theme .ant-descriptions-item-label {
+  background-color: var(--surface-02dp) !important;
+  color: rgba(255, 255, 255, 0.65) !important;
+}
+
+.dark-theme .ant-descriptions-item-content {
+  background-color: var(--card-bg-dark) !important;
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-descriptions-bordered .ant-descriptions-item-label,
+.dark-theme .ant-descriptions-bordered .ant-descriptions-item-content {
+  border-color: var(--border-color-dark) !important;
+}
+
+/* Typography */
+.dark-theme .ant-typography {
+  color: var(--text-color-dark);
+}
+
+.dark-theme h1.ant-typography,
+.dark-theme h2.ant-typography,
+.dark-theme h3.ant-typography,
+.dark-theme h4.ant-typography,
+.dark-theme h5.ant-typography,
+.dark-theme h6.ant-typography {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-typography-secondary {
+  color: rgba(255, 255, 255, 0.65) !important;
+}
+
+/* Paragraphs */
+.dark-theme p {
+  color: var(--text-color-dark);
+}
+
+/* Collapse - For user story cards */
+.dark-theme .ant-collapse {
+  background-color: var(--card-bg-dark) !important;
+  border-color: var(--border-color-dark) !important;
+}
+
+.dark-theme .ant-collapse-item {
+  border-color: var(--border-color-dark) !important;
+}
+
+.dark-theme .ant-collapse-header {
+  background-color: var(--surface-01dp) !important;
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-collapse-header-text {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-collapse-content {
+  background-color: var(--card-bg-dark) !important;
+  border-color: var(--border-color-dark) !important;
+}
+
+.dark-theme .ant-collapse-content-box {
+  background-color: var(--card-bg-dark) !important;
+  color: var(--text-color-dark) !important;
 }
 
 /* Adjustments for code displays and editors in dark mode */
 .dark-theme pre, 
 .dark-theme code {
-  background-color: #262626;
-  color: #e6e6e6;
+  background-color: var(--surface-02dp);
+  color: rgba(255, 255, 255, 0.87);
 }
 
 /* Theme switch styling */
@@ -69,20 +352,160 @@ body.dark-theme,
   border-color: var(--border-color-dark);
 }
 
+/* Tabs */
+.dark-theme .ant-tabs {
+  color: var(--text-color-dark);
+}
+
+.dark-theme .ant-tabs-nav {
+  background-color: var(--card-bg-dark) !important;
+}
+
+.dark-theme .ant-tabs-nav::before {
+  border-color: var(--border-color-dark) !important;
+}
+
 .dark-theme .ant-tabs-nav .ant-tabs-tab {
-  color: rgba(255, 255, 255, 0.65);
+  color: rgba(255, 255, 255, 0.65) !important;
 }
 
 .dark-theme .ant-tabs-nav .ant-tabs-tab-active {
-  color: #1890ff;
+  color: #1890ff !important;
 }
 
+.dark-theme .ant-tabs-nav .ant-tabs-tab:hover {
+  color: rgba(255, 255, 255, 0.85) !important;
+}
+
+.dark-theme .ant-tabs-content-holder {
+  background-color: var(--card-bg-dark) !important;
+}
+
+.dark-theme .ant-tabs-ink-bar {
+  background: #1890ff !important;
+}
+
+.dark-theme .ant-tabs-tab-btn {
+  color: inherit !important;
+}
+
+/* Statistics */
 .dark-theme .ant-statistic-title {
-  color: rgba(255, 255, 255, 0.65);
+  color: rgba(255, 255, 255, 0.65) !important;
 }
 
 .dark-theme .ant-statistic-content {
-  color: rgba(255, 255, 255, 0.85);
+  color: rgba(255, 255, 255, 0.85) !important;
+}
+
+/* Lists */
+.dark-theme .ant-list {
+  color: var(--text-color-dark);
+}
+
+.dark-theme .ant-list-item {
+  border-color: var(--border-color-dark) !important;
+  color: var(--text-color-dark);
+}
+
+.dark-theme .ant-list-item-meta-title {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-list-item-meta-title > a {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-list-item-meta-description {
+  color: rgba(255, 255, 255, 0.65) !important;
+}
+
+.dark-theme .ant-list-item-action > li {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+/* Badges */
+.dark-theme .ant-badge-status-text {
+  color: var(--text-color-dark) !important;
+}
+
+/* Tags */
+.dark-theme .ant-tag {
+  border-color: var(--border-color-dark);
+}
+
+/* Divider */
+.dark-theme .ant-divider {
+  border-color: var(--border-color-dark) !important;
+}
+
+.dark-theme .ant-divider-inner-text {
+  color: var(--text-color-dark);
+}
+
+/* Spinners */
+.dark-theme .ant-spin-text {
+  color: rgba(255, 255, 255, 0.65) !important;
+}
+
+.dark-theme .ant-spin-dot-item {
+  background-color: #1890ff;
+}
+
+/* Tooltips */
+.dark-theme .ant-tooltip-inner {
+  background-color: var(--surface-06dp) !important;
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-tooltip-arrow-content {
+  background-color: var(--surface-06dp) !important;
+}
+
+/* Popovers */
+.dark-theme .ant-popover-inner {
+  background-color: var(--card-bg-dark) !important;
+}
+
+.dark-theme .ant-popover-inner-content {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-popover-arrow-content {
+  background-color: var(--card-bg-dark) !important;
+}
+
+/* Progress */
+.dark-theme .ant-progress-text {
+  color: var(--text-color-dark) !important;
+}
+
+/* Upload */
+.dark-theme .ant-upload {
+  background-color: var(--surface-01dp) !important;
+  border-color: var(--border-color-dark) !important;
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-upload-drag {
+  background-color: var(--surface-01dp) !important;
+  border-color: var(--border-color-dark) !important;
+}
+
+.dark-theme .ant-upload-drag:hover {
+  border-color: #4096ff !important;
+}
+
+.dark-theme .ant-upload-drag-icon {
+  color: rgba(255, 255, 255, 0.45) !important;
+}
+
+.dark-theme .ant-upload-text {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-upload-hint {
+  color: rgba(255, 255, 255, 0.65) !important;
 }
 
 /* Login Page dark mode styling */
@@ -101,4 +524,236 @@ body.dark-theme,
 
 .dark-theme .login-card p {
   color: rgba(255, 255, 255, 0.65);
+}
+
+/* Checkboxes */
+.dark-theme .ant-checkbox-wrapper {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-checkbox-inner {
+  background-color: var(--surface-01dp) !important;
+  border-color: var(--border-color-dark) !important;
+}
+
+.dark-theme .ant-checkbox-checked .ant-checkbox-inner {
+  background-color: #1890ff !important;
+  border-color: #1890ff !important;
+}
+
+.dark-theme .ant-checkbox-wrapper:hover .ant-checkbox-inner {
+  border-color: #4096ff !important;
+}
+
+/* Radio Buttons */
+.dark-theme .ant-radio-wrapper {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-radio-inner {
+  background-color: var(--surface-01dp) !important;
+  border-color: var(--border-color-dark) !important;
+}
+
+.dark-theme .ant-radio-checked .ant-radio-inner {
+  border-color: #1890ff !important;
+}
+
+.dark-theme .ant-radio-wrapper:hover .ant-radio-inner {
+  border-color: #4096ff !important;
+}
+
+/* Switches */
+.dark-theme .ant-switch {
+  background-color: rgba(255, 255, 255, 0.25) !important;
+}
+
+.dark-theme .ant-switch-checked {
+  background-color: #1890ff !important;
+}
+
+/* Pagination */
+.dark-theme .ant-pagination-item {
+  background-color: var(--surface-01dp) !important;
+  border-color: var(--border-color-dark) !important;
+}
+
+.dark-theme .ant-pagination-item a {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-pagination-item-active {
+  background-color: #1890ff !important;
+  border-color: #1890ff !important;
+}
+
+.dark-theme .ant-pagination-item-active a {
+  color: #ffffff !important;
+}
+
+.dark-theme .ant-pagination-prev,
+.dark-theme .ant-pagination-next {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-pagination-prev button,
+.dark-theme .ant-pagination-next button {
+  background-color: var(--surface-01dp) !important;
+  border-color: var(--border-color-dark) !important;
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-pagination-disabled button {
+  color: rgba(255, 255, 255, 0.25) !important;
+}
+
+/* Breadcrumb */
+.dark-theme .ant-breadcrumb {
+  color: var(--text-color-dark);
+}
+
+.dark-theme .ant-breadcrumb a {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.dark-theme .ant-breadcrumb a:hover {
+  color: #1890ff;
+}
+
+.dark-theme .ant-breadcrumb-separator {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+/* Steps */
+.dark-theme .ant-steps-item-title {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-steps-item-description {
+  color: rgba(255, 255, 255, 0.65) !important;
+}
+
+.dark-theme .ant-steps-item-icon {
+  border-color: var(--border-color-dark) !important;
+}
+
+/* Menu (if used in page content) */
+.dark-theme .ant-menu {
+  background-color: var(--card-bg-dark) !important;
+  color: var(--text-color-dark);
+}
+
+.dark-theme .ant-menu-item {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-menu-item:hover {
+  background-color: var(--surface-02dp) !important;
+}
+
+.dark-theme .ant-menu-item-selected {
+  background-color: #111b26 !important;
+  color: #1890ff !important;
+}
+
+/* Ant Design Pro Components */
+.dark-theme .ant-pro-card {
+  background-color: var(--card-bg-dark) !important;
+  border-color: var(--border-color-dark) !important;
+}
+
+.dark-theme .ant-pro-card-header {
+  background-color: var(--surface-02dp) !important;
+  border-color: var(--border-color-dark) !important;
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-pro-card-body {
+  background-color: var(--card-bg-dark) !important;
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-pro-field-label {
+  color: rgba(255, 255, 255, 0.65) !important;
+}
+
+.dark-theme .ant-pro-field-text {
+  color: var(--text-color-dark) !important;
+}
+
+/* Time Picker / Date Picker */
+.dark-theme .ant-picker {
+  background-color: var(--surface-01dp) !important;
+  border-color: var(--border-color-dark) !important;
+}
+
+.dark-theme .ant-picker input {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-picker-panel-container {
+  background-color: var(--card-bg-dark) !important;
+}
+
+.dark-theme .ant-picker-panel {
+  background-color: var(--card-bg-dark) !important;
+  border-color: var(--border-color-dark) !important;
+}
+
+.dark-theme .ant-picker-header {
+  color: var(--text-color-dark) !important;
+  border-color: var(--border-color-dark) !important;
+}
+
+.dark-theme .ant-picker-content th,
+.dark-theme .ant-picker-content td {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-picker-cell:hover:not(.ant-picker-cell-selected):not(.ant-picker-cell-range-start):not(.ant-picker-cell-range-end) .ant-picker-cell-inner {
+  background-color: var(--surface-02dp) !important;
+}
+
+/* Notification */
+.dark-theme .ant-notification-notice {
+  background-color: var(--card-bg-dark) !important;
+  border-color: var(--border-color-dark) !important;
+}
+
+.dark-theme .ant-notification-notice-message {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-notification-notice-description {
+  color: rgba(255, 255, 255, 0.85) !important;
+}
+
+/* Message */
+.dark-theme .ant-message-notice-content {
+  background-color: var(--card-bg-dark) !important;
+  color: var(--text-color-dark) !important;
+}
+
+/* Skeleton */
+.dark-theme .ant-skeleton-content .ant-skeleton-title,
+.dark-theme .ant-skeleton-content .ant-skeleton-paragraph > li {
+  background: linear-gradient(90deg, var(--surface-02dp) 25%, var(--surface-04dp) 37%, var(--surface-02dp) 63%) !important;
+}
+
+/* Tree */
+.dark-theme .ant-tree {
+  background-color: var(--card-bg-dark) !important;
+  color: var(--text-color-dark);
+}
+
+.dark-theme .ant-tree-node-content-wrapper {
+  color: var(--text-color-dark) !important;
+}
+
+.dark-theme .ant-tree-node-content-wrapper:hover {
+  background-color: var(--surface-02dp) !important;
+}
+
+.dark-theme .ant-tree-node-selected {
+  background-color: #111b26 !important;
 }

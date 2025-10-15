@@ -100,7 +100,14 @@
     "invalid": "غير صحيح",
     "percentage": "النسبة المئوية",
     "testCases": "حالات الاختبار",
-    "testCasesGenerated": "حالات الاختبار المولدة"
+    "testCasesGenerated": "حالات الاختبار المولدة",
+    "welcome": "مرحباً بك في كواليكس",
+    "overview": "نظرة عامة",
+    "recentActivity": "النشاط الأخير",
+    "statistics": "الإحصائيات",
+    "quickActions": "الإجراءات السريعة",
+    "totalUsers": "إجمالي المستخدمين",
+    "activeIntegrations": "التكاملات النشطة"
   },
   "activityLogs": {
     "title": "سجلات النشاط",
@@ -199,5 +206,93 @@
   "footer": {
     "copyright": "© {{year}} كواليكس - منصة أتمتة الاختبارات",
     "allRightsReserved": "جميع الحقوق محفوظة"
+  },
+  "projects": {
+    "title": "المشاريع",
+    "create": "إنشاء مشروع",
+    "edit": "تعديل المشروع",
+    "delete": "حذف المشروع",
+    "name": "اسم المشروع",
+    "description": "وصف المشروع",
+    "status": "الحالة",
+    "owner": "المالك",
+    "members": "الأعضاء",
+    "createdAt": "تاريخ الإنشاء",
+    "updatedAt": "تاريخ التحديث"
+  },
+  "userStories": {
+    "title": "قصص المستخدم",
+    "create": "إنشاء قصة مستخدم",
+    "edit": "تعديل القصة",
+    "delete": "حذف القصة",
+    "priority": "الأولوية",
+    "status": "الحالة",
+    "acceptanceCriteria": "معايير القبول",
+    "epic": "الملحمة",
+    "sprint": "السبرينت",
+    "assignee": "المكلف",
+    "story": "القصة"
+  },
+  "generate": {
+    "title": "إنتاج حالات الاختبار",
+    "selectStories": "اختر قصص المستخدم",
+    "selectModel": "اختر نموذج الذكاء الاصطناعي",
+    "generating": "جاري الإنتاج...",
+    "success": "تم إنتاج حالات الاختبار بنجاح",
+    "error": "فشل في إنتاج حالات الاختبار",
+    "noStoriesSelected": "لم يتم اختيار أي قصص",
+    "aiMemoryContext": "سياق ذاكرة الذكاء الاصطناعي",
+    "projectKnowledge": "معرفة المشروع",
+    "relatedStories": "القصص ذات الصلة",
+    "testPatterns": "أنماط الاختبار"
+  },
+  "integrations": {
+    "title": "التكاملات",
+    "apiProviders": "مزودو واجهة البرمجة",
+    "devTools": "أدوات التطوير",
+    "configure": "تكوين",
+    "test": "اختبار",
+    "connected": "متصل",
+    "disconnected": "منقطع",
+    "jira": "جيرا",
+    "gitlab": "جت لاب",
+    "github": "جت هاب",
+    "asana": "أسانا",
+    "notion": "نوشن",
+    "azure": "أزور ديفأوبس"
+  },
+  "tenants": {
+    "title": "المستأجرون",
+    "create": "إنشاء مستأجر",
+    "edit": "تعديل المستأجر",
+    "delete": "حذف المستأجر",
+    "name": "اسم المستأجر",
+    "domain": "النطاق",
+    "admin": "المدير",
+    "subscription": "الاشتراك",
+    "plan": "الخطة",
+    "active": "نشط",
+    "inactive": "غير نشط"
+  },
+  "reports": {
+    "title": "التقارير",
+    "analytics": "التحليلات",
+    "export": "تصدير",
+    "filter": "تصفية",
+    "dateRange": "النطاق الزمني",
+    "project": "المشروع",
+    "testCoverage": "تغطية الاختبار",
+    "qualityMetrics": "مقاييس الجودة"
+  },
+  "profile": {
+    "title": "الملف الشخصي",
+    "personalInfo": "المعلومات الشخصية",
+    "changePassword": "تغيير كلمة المرور",
+    "preferences": "التفضيلات",
+    "notifications": "الإشعارات",
+    "firstName": "الاسم الأول",
+    "lastName": "الاسم الأخير",
+    "phone": "الهاتف",
+    "timezone": "المنطقة الزمنية"
   }
 }

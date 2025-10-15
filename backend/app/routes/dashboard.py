@@ -1,9 +1,12 @@
 """Dashboard API routes."""
 
+import logging
 from typing import Optional
 from fastapi import APIRouter, Request
 from ..services.mongodb_dashboard_service import MongoDBDashboardService
 from ..middleware.auth_middleware import get_current_user
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
 
@@ -169,12 +172,17 @@ async def get_all_projects(
     request: Request
 ):
     """Get all projects from all dev tool sources."""
-    user = get_current_user(request)
-    service = MongoDBDashboardService()
-    
-    projects = await service.get_all_projects(request=request)
-    
-    return {"projects": projects}
+    try:
+        user = get_current_user(request)
+        service = MongoDBDashboardService()
+        
+        projects = await service.get_all_projects(request=request)
+        
+        return {"projects": projects}
+    except Exception as e:
+        logger.error(f"Failed to get all projects in dashboard endpoint: {e}")
+        # Return empty projects list instead of 500 error to prevent dashboard breaking
+        return {"projects": []}
 
 
 @router.get("/analytics/cross-tool")
